@@ -1,0 +1,66 @@
+/*
+ * BeatMatch design tokens - "hardware drum machine / Bauhaus poster".
+ *
+ * This is a deliberate anti-AI-slop art direction: warm paper ground (NOT
+ * gray-50/white), flat solid colors (NO gradients), hard ink outlines and
+ * offset shadows (NO blur, NO glow). Constraints are intentional - components
+ * pull from this fixed vocabulary so the result reads designed, not defaulted.
+ * Shape colors here are the single source of truth (referenced by sounds.ts).
+ */
+:root {
+  /* Ground + surfaces: warm cream paper, deliberately not #F9FAFB. */
+  --paper: #e9dcc2;
+  --paper-2: #ddcca8; /* recessed strips / track lanes */
+  --card: #fbf6ea; /* raised panels */
+  --card-2: #f3ebd9;
+
+  /* Ink: a warm near-black used for every border and most text. */
+  --ink: #15120b;
+  --ink-soft: #5d5640;
+  --ink-faint: #8c8567;
+
+  /* Flat, risograph-ish shape palette (also the gameplay color language). */
+  --c-bass: #2b45e6; /* Blue Circle */
+  --c-snare: #ef3829; /* Red Square */
+  --c-hat: #ffc21a; /* Yellow Triangle */
+  --c-clap: #8a3df3; /* Purple Diamond */
+  --c-tom: #11a05e; /* Green Hexagon */
+  --c-openhat: #ff6a18; /* Orange Star */
+
+  /* Brand accent: warm vermillion (NOT blue/purple). */
+  --accent: #ff5b24;
+  --accent-ink: #15120b;
+
+  /* Semantic. */
+  --good: #11a05e;
+  --warn: #ffc21a;
+  --bad: #ef3829;
+
+  /* Borders: chunky, hard. */
+  --bw: 3px;
+  --bw-thin: 2px;
+  --border: var(--bw) solid var(--ink);
+  --border-thin: var(--bw-thin) solid var(--ink);
+
+  /* Hard offset shadows - the tactile signature, never blurred. */
+  --sh: 5px 5px 0 var(--ink);
+  --sh-sm: 3px 3px 0 var(--ink);
+  --sh-lg: 8px 8px 0 var(--ink);
+
+  /* Radii: small, varied per element (not one uniform value everywhere). */
+  --r-card: 3px;
+  --r-btn: 2px;
+  --r-cell: 6px;
+
+  /* Spacing: intentionally NOT all multiples of 4. */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 14px;
+  --s-4: 22px;
+  --s-5: 34px;
+  --s-6: 52px;
+
+  /* Type. */
+  --font-display: "Syne", system-ui, sans-serif;
+  --font-mono: "DM Mono", ui-monospace, "Cascadia Code", monospace;
+}

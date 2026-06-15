@@ -1,0 +1,52 @@
+import type { LevelConfig } from "../types";
+import { SOUNDS } from "../game/sounds";
+import { Shape } from "./Shape";
+
+// Intro screen shown before each level (phase === "intro"). Asymmetric layout
+// (big left headline, shape kit on the right) instead of a centered hero, to
+// avoid the generic AI landing-page look. onStart hands off to building and
+// unlocks audio on the gesture.
+
+interface LevelIntroProps {
+  config: LevelConfig;
+  onStart: () => void;
+}
+
+export function LevelIntro({ config, onStart }: LevelIntroProps) {
+  return (
+    <div className="intro">
+      <div>
+        <span className="intro__eyebrow">Level {config.level}</span>
+        <h1 className="intro__title">
+          Hear it.
+          <br />
+          <em>Recreate it.</em>
+        </h1>
+        <p className="intro__hint">{config.hint}</p>
+      </div>
+
+      <div className="intro__side">
+        <span className="intro__footnote">Your kit</span>
+        <div className="chip-row">
+          {config.sounds.map((id) => {
+            const s = SOUNDS[id];
+            return (
+              <span className="shape-tag" key={id}>
+                <span className="glyph">
+                  <Shape kind={s.shape} color={`var(${s.colorVar})`} />
+                </span>
+                {s.label}
+              </span>
+            );
+          })}
+        </div>
+        <button className="btn btn--primary btn--lg" onClick={onStart}>
+          Start ▸
+        </button>
+        <span className="intro__footnote">
+          {config.steps} steps / {config.bpm} bpm
+        </span>
+      </div>
+    </div>
+  );
+}
