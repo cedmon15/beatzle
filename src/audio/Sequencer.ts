@@ -54,6 +54,19 @@ export class Sequencer {
     }
   }
 
+  /**
+   * Swap the pattern mid-loop without restarting (used by the sandbox so cell
+   * edits are heard on the next pass instead of snapping the playhead back to 0).
+   */
+  updatePattern(pattern: Pattern): void {
+    this.pattern = pattern;
+  }
+
+  /** Change tempo on the fly (sandbox BPM slider). Takes effect next step. */
+  setBpm(bpm: number): void {
+    this.bpm = bpm;
+  }
+
   get isPlaying(): boolean {
     return this.timer !== null;
   }

@@ -33,6 +33,10 @@ button {
   border: none;
   background: none;
   color: inherit;
+  /* Touch ergonomics: kill the blue tap-flash and the 300ms double-tap-zoom
+     delay so grid cells / chips feel instant on phones and tablets. */
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
 }
 
 /* ---------- App shell ---------- */
@@ -48,7 +52,10 @@ button {
   align-items: center;
   justify-content: space-between;
   gap: var(--s-3);
-  padding: var(--s-3) var(--s-4);
+  /* Pad past notches/rounded corners on notched phones (viewport-fit=cover). */
+  padding: var(--s-3) calc(var(--s-4) + env(safe-area-inset-right))
+    var(--s-3) calc(var(--s-4) + env(safe-area-inset-left));
+  padding-top: max(var(--s-3), env(safe-area-inset-top));
   background: var(--card);
   border-bottom: var(--bw) solid var(--ink);
 }
@@ -132,7 +139,11 @@ button {
   width: 100%;
   max-width: 920px;
   margin: 0 auto;
-  padding: var(--s-5) var(--s-4) var(--s-6);
+  /* Side padding folds in env() so content clears notches; clamps small on
+     phones (set in the breakpoint blocks) to maximize the grid's width. */
+  padding: var(--s-5) calc(var(--s-4) + env(safe-area-inset-right))
+    calc(var(--s-6) + env(safe-area-inset-bottom))
+    calc(var(--s-4) + env(safe-area-inset-left));
   display: flex;
   flex-direction: column;
   gap: var(--s-4);
@@ -261,6 +272,13 @@ button {
   padding: 16px 28px;
   font-size: 1.15rem;
 }
+/* Compact control for panel headers (daily grid clear). */
+.btn--sm {
+  padding: 4px 10px;
+  font-size: 0.72rem;
+  box-shadow: var(--sh-sm);
+  min-height: unset;
+}
 
 /* ---------- Panels ---------- */
 .panel {
@@ -298,39 +316,36 @@ button {
   flex: 1;
   min-width: 6px;
 }
-.play-state {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 0.74rem;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--ink-soft);
-  padding: 6px 10px;
-  border: var(--border-thin);
-  border-radius: var(--r-btn);
-  background: var(--paper-2);
-}
-.play-state .dot {
-  width: 10px;
-  height: 10px;
-  border: 2px solid var(--ink);
-  background: var(--card);
-}
-.play-state.is-live .dot {
-  background: var(--good);
-  animation: blink 0.6s steps(2) infinite;
-}
-@keyframes blink {
-  50% {
-    background: var(--card);
-  }
-}
 
 /* ---------- Grid ---------- */
+/* The grid scrolls horizontally only when the steps don't fit (mainly 16-step
+   grids on phones). --label-w / --cell-size are tuned per breakpoint below so
+   small grids fill the width and wide ones stay tappable. The right-edge fade
+   is a flat scroll affordance; it sits above the scrolling content. */
 .grid-wrap {
+  --label-w: 116px;
+  position: relative;
   padding: var(--s-4) var(--s-3);
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+}
+.grid-wrap::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 26px;
+  height: 100%;
+  pointer-events: none;
+  background: linear-gradient(to right, transparent, var(--card));
+  /* Hidden until the lane actually overflows (toggled by .grid-wrap--scroll). */
+  opacity: 0;
+  transition: opacity 0.15s linear;
+}
+.grid-wrap--scroll::after {
+  opacity: 1;
 }
 .grid {
   display: flex;
@@ -343,12 +358,19 @@ button {
   align-items: center;
   gap: var(--s-3);
 }
-/* Each instrument lane is a recessed strip with its color flagged on the left. */
+/* Each instrument lane is a recessed strip with its color flagged on the left.
+   Sticky so the instrument stays visible while the steps scroll under it. */
 .grid__label {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  /* Purely presentational; never swallow a tap meant for a step cell that has
+     scrolled under the sticky label. */
+  pointer-events: none;
   display: flex;
   align-items: center;
   gap: 8px;
-  width: 116px;
+  width: var(--label-w, 116px);
   flex-shrink: 0;
   padding: 6px 8px;
   font-size: 0.78rem;
@@ -362,17 +384,28 @@ button {
 .grid__label .glyph {
   width: 16px;
   height: 16px;
+  flex-shrink: 0;
   display: inline-grid;
   place-items: center;
+}
+.grid__label .grid__label-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .grid__cells {
   display: flex;
   gap: 5px;
+  /* Default (laptop): fixed comfortable cells. Phone/tablet override --cell-size
+     with a fluid clamp that divides the leftover width by --steps. */
+  --cell-size: 36px;
 }
 .cell {
   position: relative;
-  width: 36px;
-  height: 36px;
+  width: var(--cell-size);
+  height: var(--cell-size);
+  flex-shrink: 0;
+  scroll-snap-align: start;
   border-radius: var(--r-cell);
   background: var(--card);
   border: var(--border-thin);
@@ -487,10 +520,15 @@ button {
   inset: 0;
   z-index: 10;
   display: flex;
-  align-items: flex-start;
+  /* Center the result card when it fits; it scrolls internally when taller
+     than the viewport (see .result max-height). */
+  align-items: center;
   justify-content: center;
   overflow-y: auto;
-  padding: var(--s-4);
+  padding: calc(var(--s-4) + env(safe-area-inset-top))
+    calc(var(--s-4) + env(safe-area-inset-right))
+    calc(var(--s-4) + env(safe-area-inset-bottom))
+    calc(var(--s-4) + env(safe-area-inset-left));
   /* Flat ink scrim with the same dot texture - no blur. */
   background-color: rgba(21, 18, 11, 0.55);
 }
@@ -503,6 +541,10 @@ button {
   display: flex;
   flex-direction: column;
   box-shadow: var(--sh-lg);
+  /* Cap to the (dynamic) viewport so the centered overlay never clips the top
+     bar or action buttons; the body scrolls internally instead. */
+  max-height: calc(100dvh - 2 * var(--s-4));
+  overflow: hidden;
 }
 .result__top {
   display: flex;
@@ -525,6 +567,8 @@ button {
   flex-direction: column;
   gap: var(--s-3);
   padding: var(--s-4) var(--s-4) 0;
+  /* Scrolls within the height-capped card so top bar + actions stay pinned. */
+  overflow-y: auto;
 }
 /* Big flat percentage readout (replaces the conic-gradient ring). */
 .score-readout {
@@ -588,6 +632,8 @@ button {
   line-height: 1.3;
   letter-spacing: 2px;
   white-space: pre;
+  /* 16-step emoji rows are wide; scroll instead of bursting the card on phones. */
+  overflow-x: auto;
   padding: var(--s-2) 10px;
 }
 .reveal .label {
@@ -628,18 +674,340 @@ button {
   font-size: 1rem;
 }
 
-@media (max-width: 640px) {
+/* ---------- Brand as Home button ---------- */
+.brand-btn {
+  display: inline-flex;
+  border-radius: var(--r-btn);
+}
+.brand-btn:hover .brand__mark {
+  transform: translate(-1px, -1px);
+}
+
+/* ---------- Home / mode select ---------- */
+.home-hero {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr;
+  gap: var(--s-5);
+  align-items: center;
+  padding: var(--s-4) 0 var(--s-2);
+}
+.home-kit {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--s-2);
+  align-content: center;
+}
+.home-kit__glyph {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  background: var(--card);
+  border: var(--border);
+  border-radius: var(--r-card);
+  box-shadow: var(--sh-sm);
+}
+.home-kit__glyph svg {
+  width: 60%;
+  height: 60%;
+}
+/* Featured daily CTA — the main action on the home screen (Wordle-style). */
+.home-daily {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  padding: var(--s-5) var(--s-4);
+  background: var(--card);
+  border: var(--border);
+  border-radius: var(--r-card);
+  box-shadow: var(--sh-lg);
+  transition: transform 0.05s linear, box-shadow 0.05s linear;
+}
+.home-daily:hover {
+  transform: translate(-3px, -3px);
+  box-shadow: 11px 11px 0 var(--ink);
+}
+.home-daily:active {
+  transform: translate(6px, 6px);
+  box-shadow: 0 0 0 var(--ink);
+}
+.home-daily__eyebrow {
+  font-size: 0.74rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink);
+  background: var(--c-hat);
+  border: var(--border-thin);
+  padding: 3px 10px;
+}
+.home-daily__title {
+  font-family: var(--font-display);
+  font-size: clamp(2.2rem, 6vw, 3.2rem);
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  text-transform: uppercase;
+  line-height: 0.95;
+}
+.home-daily__blurb {
+  font-size: 0.98rem;
+  line-height: 1.45;
+  color: var(--ink);
+  max-width: 42ch;
+}
+.home-daily__cta {
+  margin-top: var(--s-2);
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  background: var(--accent);
+  border: var(--border);
+  padding: 14px 22px;
+  box-shadow: var(--sh);
+}
+
+/* Practice + Sandbox sit below as compact secondary options. */
+.home-secondary {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--s-3);
+}
+.home-secondary__card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  text-align: left;
+  padding: var(--s-3);
+  background: var(--card);
+  border: var(--border-thin);
+  border-radius: var(--r-card);
+  box-shadow: var(--sh-sm);
+  transition: transform 0.05s linear, box-shadow 0.05s linear,
+    background 0.1s linear;
+}
+.home-secondary__card:hover {
+  transform: translate(-1px, -1px);
+  box-shadow: var(--sh);
+  background: var(--card-2);
+}
+.home-secondary__card:active {
+  transform: translate(3px, 3px);
+  box-shadow: 0 0 0 var(--ink);
+}
+.home-secondary__title {
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
+}
+.home-secondary__blurb {
+  font-size: 0.78rem;
+  color: var(--ink-soft);
+}
+
+/* ---------- Sandbox controls ---------- */
+.sandbox-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-3);
+  padding: var(--s-3);
+  border-bottom: var(--border);
+  background: var(--card-2);
+}
+.sandbox-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.pill {
+  padding: 7px 13px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  background: var(--card);
+  border: var(--border-thin);
+  border-radius: 999px;
+  color: var(--ink-soft);
+}
+.pill--active {
+  background: var(--ink);
+  color: var(--card);
+  border-color: var(--ink);
+}
+.sandbox-bpm {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+}
+.sandbox-bpm input[type="range"] {
+  width: 120px;
+  accent-color: var(--accent);
+}
+.sandbox-bpm b {
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  min-width: 2.4ch;
+  text-align: right;
+}
+.sandbox-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+  padding: var(--s-3);
+}
+.sandbox-tools .btn {
+  font-size: 0.82rem;
+  padding: 10px 14px;
+}
+.toast--sandbox {
+  padding: 0 var(--s-1);
+}
+
+/* ============================================================
+   Responsive layers (laptop-first; these tune down for touch/small screens).
+   Order: touch ergonomics -> tablet -> large phone -> small phone.
+   ============================================================ */
+
+/* Touch devices (phones, tablets, touch laptops): meet ~44px tap targets
+   without enlarging the desktop pointer look. */
+@media (pointer: coarse) {
+  .btn,
+  .brand-btn {
+    min-height: 44px;
+  }
+  .chip {
+    min-height: 44px;
+  }
+  .pill {
+    min-height: 40px;
+  }
+  .sandbox-bpm input[type="range"] {
+    height: 28px;
+  }
+}
+
+/* Tablet: the grid gets fluid cells so a 16-step lane fits iPad-portrait width
+   without scrolling; layouts stay roomy. */
+@media (max-width: 900px) {
+  .grid-wrap {
+    --label-w: 104px;
+  }
+  .grid__cells {
+    --cell-size: clamp(
+      34px,
+      calc((100vw - 92px - var(--label-w)) / var(--steps) - 5px),
+      48px
+    );
+  }
+}
+
+/* Collapse the two-column home/intro hero layouts to a single column. */
+@media (max-width: 760px) {
+  .home-secondary {
+    grid-template-columns: 1fr;
+  }
+  .home-hero {
+    grid-template-columns: 1fr;
+  }
   .intro {
     grid-template-columns: 1fr;
     align-items: start;
   }
-  .cell {
-    width: 30px;
-    height: 30px;
+  .sandbox-bpm {
+    margin-left: 0;
+  }
+}
+
+/* Large phones and below: reclaim horizontal space for the grid, stack the
+   playback/result controls into full-width thumb targets, and tighten chrome. */
+@media (max-width: 640px) {
+  .stage {
+    padding-left: calc(var(--s-3) + env(safe-area-inset-left));
+    padding-right: calc(var(--s-3) + env(safe-area-inset-right));
+  }
+
+  /* Header: smaller brand, let the context tags wrap under it if needed. */
+  .header {
+    flex-wrap: wrap;
+    gap: var(--s-2);
+  }
+  .brand__name {
+    font-size: 1.25rem;
+  }
+  .tag {
+    padding: 5px 9px;
+    font-size: 0.68rem;
+  }
+
+  /* Grid: trim side padding + label, size cells to fill small grids and scroll
+     wide ones with a tappable floor. */
+  .grid-wrap {
+    --label-w: 80px;
+    padding: var(--s-3) var(--s-2);
   }
   .grid__label {
-    width: 92px;
-    font-size: 0.7rem;
+    font-size: 0.66rem;
+    gap: 6px;
+  }
+  .grid__cells {
+    --cell-size: clamp(
+      40px,
+      calc((100vw - 64px - var(--label-w)) / var(--steps) - 5px),
+      48px
+    );
+  }
+
+  /* Transport: play buttons span the row; Check it is a full-width primary action. */
+  .transport {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .transport .btn {
+    width: 100%;
+  }
+  .transport__spacer {
+    display: none;
+  }
+
+  /* Sandbox: BPM slider takes the full row; play button spans it too. */
+  .sandbox-controls .btn--primary {
+    width: 100%;
+  }
+  .sandbox-bpm {
+    width: 100%;
+  }
+  .sandbox-bpm input[type="range"] {
+    flex: 1;
+    width: auto;
+  }
+  .sandbox-tools .btn {
+    flex: 1 1 auto;
+  }
+
+  /* Result actions stack full-width for easy thumb reach. */
+  .result__actions {
+    flex-direction: column;
+  }
+  .result__actions .btn {
+    width: 100%;
+  }
+  .result__stats {
+    gap: var(--s-3);
+  }
+
+  /* Let the build prompt wrap rather than overflow. */
+  .build-prompt {
+    flex-wrap: wrap;
   }
 }
 

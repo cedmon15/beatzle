@@ -1,18 +1,35 @@
 import { test, expect } from "@playwright/test";
 
-// Visual QA pass over the core loop. Captures intro -> building -> result so the
-// UI can be reviewed at each phase. These also act as smoke tests that the
-// gameplay state machine wires together end to end.
+// Visual QA pass over the app. The app now opens on a Home/mode-select screen,
+// so each test routes into a mode first. Captures home -> intro -> building ->
+// result for the puzzle loop, plus the sandbox and daily screens. These also act
+// as smoke tests that the routing + state machines wire together end to end.
+//
+// This spec runs across the desktop / tablet / phone projects (see
+// playwright.config.ts), so screenshots are prefixed with the project name to
+// keep one set per device for responsive review.
+const shot = (name: string) =>
+  `e2e/screenshots/${test.info().project.name}-${name}`;
 
-test("intro screen renders and is captured", async ({ page }) => {
+test("home / mode select renders and is captured", async ({ page }) => {
   await page.goto("/");
+  await expect(page.getByRole("button", { name: /daily puzzle/i })).toBeVisible();
+  await expect(page.getByRole("button", { name: /practice/i })).toBeVisible();
+  await expect(page.getByRole("button", { name: /sandbox/i })).toBeVisible();
+  await page.screenshot({ path: shot("00-home.png"), fullPage: true });
+});
+
+test("practice intro screen renders and is captured", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: /practice/i }).click();
   await expect(page.getByText("Hear it.")).toBeVisible();
   await expect(page.getByRole("button", { name: /^start/i })).toBeVisible();
-  await page.screenshot({ path: "e2e/screenshots/01-intro.png", fullPage: true });
+  await page.screenshot({ path: shot("01-intro.png"), fullPage: true });
 });
 
 test("building screen renders grid, transport and palette", async ({ page }) => {
   await page.goto("/");
+  await page.getByRole("button", { name: /practice/i }).click();
   await page.getByRole("button", { name: /^start/i }).click();
 
   await expect(page.getByRole("button", { name: /play the beat/i })).toBeVisible();
@@ -23,11 +40,12 @@ test("building screen renders grid, transport and palette", async ({ page }) => 
   await cells.nth(0).click();
   await cells.nth(2).click();
 
-  await page.screenshot({ path: "e2e/screenshots/02-building.png", fullPage: true });
+  await page.screenshot({ path: shot("02-building.png"), fullPage: true });
 });
 
 test("result overlay renders after checking", async ({ page }) => {
   await page.goto("/");
+  await page.getByRole("button", { name: /practice/i }).click();
   await page.getByRole("button", { name: /^start/i }).click();
 
   // Make at least one placement to enable the Check button, then submit.
@@ -38,11 +56,12 @@ test("result overlay renders after checking", async ({ page }) => {
   await expect(page.getByText("%", { exact: false })).toBeVisible();
   // Let the overlay's fade/rise animation settle before capturing.
   await page.waitForTimeout(600);
-  await page.screenshot({ path: "e2e/screenshots/03-result.png", fullPage: true });
+  await page.screenshot({ path: shot("03-result.png"), fullPage: true });
 });
 
 test("wide 16-step grid renders on a later level", async ({ page }) => {
   await page.goto("/");
+  await page.getByRole("button", { name: /practice/i }).click();
   await page.getByRole("button", { name: /^start/i }).click();
   // Advance to level 6, the first 16-step grid, by checking + moving on.
   for (let i = 0; i < 5; i++) {
@@ -54,5 +73,24 @@ test("wide 16-step grid renders on a later level", async ({ page }) => {
   }
   await expect(page.getByText(/step grid/i).first()).toBeVisible();
   await page.waitForTimeout(300);
-  await page.screenshot({ path: "e2e/screenshots/04-wide-grid.png", fullPage: true });
+  await page.screenshot({ path: shot("04-wide-grid.png"), fullPage: true });
+});
+
+test("sandbox generates a beat and renders the full kit", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: /sandbox/i }).click();
+  await expect(page.getByRole("button", { name: /generate beat/i })).toBeVisible();
+  await page.getByRole("button", { name: /generate beat/i }).click();
+  // The generated grid should now contain placed shapes.
+  await expect(page.getByText(/step grid/i).first()).toBeVisible();
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: shot("05-sandbox.png"), fullPage: true });
+});
+
+test("daily puzzle opens straight to the grid", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: /daily puzzle/i }).click();
+  await expect(page.getByRole("button", { name: /play the beat/i })).toBeVisible();
+  await expect(page.getByText(/step grid/i).first()).toBeVisible();
+  await page.screenshot({ path: shot("06-daily.png"), fullPage: true });
 });

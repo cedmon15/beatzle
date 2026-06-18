@@ -1,0 +1,177 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { Genre, Pattern, SoundId } from "../types";
+import { audioEngine } from "../audio/AudioEngine";
+import { Sequencer } from "../audio/Sequencer";
+import { ALL_SOUND_IDS } from "../game/sounds";
+import { fillLayer, generatePattern, mutatePattern } from "../game/generator";
+import { decodeRemix, encodeRemix } from "../game/share";
+
+// State machine for the free-build Sandbox (no target, no scoring). Reuses the
+// shared AudioEngine + Sequencer and the procedural generator so players get
+// real beat-making tools: Generate a whole groove, Fill one selected layer,
+// add a Variation, or build by hand - then share the result as a remix link.
+
+const STEPS = 16;
+
+function emptyPattern(): Pattern {
+  const p: Pattern = {};
+  for (const id of ALL_SOUND_IDS) p[id] = new Array(STEPS).fill(false);
+  return p;
+}
+
+/** Force every lane to exactly STEPS (pad/truncate) so the grid stays uniform. */
+function normalize(pattern: Pattern): Pattern {
+  const out: Pattern = {};
+  for (const id of ALL_SOUND_IDS) {
+    const src = pattern[id] ?? [];
+    const row = new Array(STEPS).fill(false);
+    for (let i = 0; i < STEPS; i++) row[i] = !!src[i];
+    out[id] = row;
+  }
+  return out;
+}
+
+export function useSandbox() {
+  const seqRef = useRef<Sequencer>();
+  if (!seqRef.current) seqRef.current = new Sequencer();
+  // Advancing seed gives each Generate/Fill/Variation a fresh-but-deterministic
+  // result rather than repeating the same beat.
+  const seedRef = useRef(Math.floor(Math.random() * 0xffffffff));
+  const nextSeed = useCallback(
+    () => (seedRef.current = (seedRef.current + 0x9e3779b1) >>> 0),
+    []
+  );
+
+  const [genre, setGenre] = useState<Genre>("boombap");
+  const [bpm, setBpm] = useState(100);
+  const [pattern, setPattern] = useState<Pattern>(emptyPattern);
+  const [selected, setSelected] = useState<SoundId>("bass");
+  const [playhead, setPlayhead] = useState(-1);
+  const [playing, setPlaying] = useState(false);
+
+  // Load a shared beat from the URL hash on first mount (#remix=...). This is
+  // how remix links open straight into a playable copy with no server.
+  useEffect(() => {
+    const m = window.location.hash.match(/^#remix=(.+)$/);
+    if (!m) return;
+    const state = decodeRemix(m[1]);
+    if (!state) return;
+    setGenre(state.genre);
+    setBpm(state.bpm);
+    setPattern(normalize(state.pattern));
+  }, []);
+
+  // Live editing: push pattern/tempo changes into a running loop so edits and
+  // the BPM slider are heard immediately without snapping the playhead back.
+  useEffect(() => {
+    if (playing) seqRef.current?.updatePattern(pattern);
+  }, [pattern, playing]);
+  useEffect(() => {
+    if (playing) seqRef.current?.setBpm(bpm);
+  }, [bpm, playing]);
+
+  const stop = useCallback(() => {
+    seqRef.current?.stop();
+    setPlayhead(-1);
+    setPlaying(false);
+  }, []);
+
+  const play = useCallback(async () => {
+    await audioEngine.resume();
+    seqRef.current?.stop();
+    setPlaying(true);
+    seqRef.current?.start(pattern, STEPS, bpm, {
+      loop: true,
+      onStep: setPlayhead,
+    });
+  }, [pattern, bpm]);
+
+  const toggleCell = useCallback((sound: SoundId, step: number) => {
+    setPattern((prev) => {
+      const row = (prev[sound] ?? new Array(STEPS).fill(false)).slice();
+      const turningOn = !row[step];
+      row[step] = turningOn;
+      if (turningOn) {
+        void audioEngine
+          .resume()
+          .then(() => audioEngine.trigger(sound, audioEngine.currentTime + 0.01));
+      }
+      return { ...prev, [sound]: row };
+    });
+  }, []);
+
+  // Fill the whole grid with a fresh good-sounding beat for the current genre.
+  const generate = useCallback(() => {
+    setPattern(
+      normalize(generatePattern(nextSeed(), genre, STEPS, ALL_SOUND_IDS))
+    );
+  }, [genre, nextSeed]);
+
+  // Replace just the selected lane with a genre-appropriate part for that sound.
+  const fillSelected = useCallback(() => {
+    setPattern((prev) => ({
+      ...prev,
+      [selected]: fillLayer(selected, genre, STEPS, nextSeed()),
+    }));
+  }, [selected, genre, nextSeed]);
+
+  // Small musical tweaks to whatever is currently on the grid.
+  const variation = useCallback(() => {
+    setPattern((prev) =>
+      normalize(mutatePattern(prev, ALL_SOUND_IDS, STEPS, nextSeed()))
+    );
+  }, [nextSeed]);
+
+  const clear = useCallback(() => setPattern(emptyPattern()), []);
+
+  const selectSound = useCallback((id: SoundId) => {
+    setSelected(id);
+    void audioEngine
+      .resume()
+      .then(() => audioEngine.trigger(id, audioEngine.currentTime + 0.01));
+  }, []);
+
+  // Build a self-contained remix link and reflect it in the address bar so the
+  // page can be bookmarked/shared without a backend.
+  const buildLink = useCallback(() => {
+    const code = encodeRemix({ genre, steps: STEPS, bpm, pattern });
+    const url = `${window.location.origin}${window.location.pathname}#remix=${code}`;
+    try {
+      window.history.replaceState(null, "", `#remix=${code}`);
+    } catch {
+      /* ignore: history may be unavailable in some embeds */
+    }
+    return url;
+  }, [genre, bpm, pattern]);
+
+  // Tidy up the scheduler if the sandbox unmounts mid-loop.
+  useEffect(() => () => seqRef.current?.stop(), []);
+
+  const sounds = useMemo(() => ALL_SOUND_IDS, []);
+  const hasHits = sounds.some((id) => pattern[id]?.some(Boolean));
+
+  return {
+    genre,
+    bpm,
+    steps: STEPS,
+    pattern,
+    selected,
+    playhead,
+    playing,
+    sounds,
+    hasHits,
+    actions: {
+      play,
+      stop,
+      toggleCell,
+      selectSound,
+      generate,
+      fillSelected,
+      variation,
+      clear,
+      setGenre,
+      setBpm,
+      buildLink,
+    },
+  };
+}

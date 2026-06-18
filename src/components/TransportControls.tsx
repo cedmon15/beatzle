@@ -38,15 +38,6 @@ export function TransportControls({
 
       <div className="transport__spacer" />
 
-      <span className={`play-state${source ? " is-live" : ""}`}>
-        <span className="dot" />
-        {source === "target"
-          ? "Target playing"
-          : source === "player"
-            ? "Your beat playing"
-            : "Stopped"}
-      </span>
-
       <button className="btn btn--primary" onClick={onCheck} disabled={!canCheck}>
         Check it ✓
       </button>

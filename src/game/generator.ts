@@ -1,12 +1,59 @@
-import type { Genre, Pattern, SoundId } from "../types";
+import type { Genre, Pattern, Role, SoundId } from "../types";
 import { mulberry32 } from "./rng";
 
 // Procedural beat generator. Produces musically-plausible drum patterns from
 // per-genre rules so we never need hand-authored levels or audio assets. Given
 // the same seed it always returns the same Pattern (see rng.ts), which is what
 // makes the daily puzzle and shareable results fair across players.
+//
+// Placement is keyed off a sound's musical ROLE (kick, backbeat, keep-time,
+// accent, perc, cymbal, melodic) rather than its specific id. This is the
+// "scalable generation" change: adding a new sound only requires mapping it to a
+// role + density below, and it instantly gets genre-aware, good-sounding
+// placement everywhere the generator is used (daily puzzle, endless levels, and
+// the sandbox's Generate/Fill-layer tools).
 
 type Rng = () => number;
+
+/**
+ * Each sound's groove role. Multiple sounds can share a role (e.g. hat + shaker
+ * both keep time); they're differentiated by SOUND_DENSITY below.
+ */
+const SOUND_ROLE: Record<SoundId, Role> = {
+  bass: "kick",
+  snare: "backbeat",
+  clap: "backbeat",
+  hat: "keepTime",
+  shaker: "keepTime",
+  openHat: "accent",
+  tom: "perc",
+  rim: "perc",
+  cowbell: "perc",
+  crash: "cymbal",
+  pluck: "melodic",
+  chord: "melodic",
+};
+
+/**
+ * 0..1 weight scaling how busy a sound is within its role. Lets two sounds in
+ * the same role read differently (a sparse pad "Glow" vs a busier "Blip"; a
+ * thinned offbeat shaker under a steady hat), which keeps layered beats from
+ * turning to mud.
+ */
+const SOUND_DENSITY: Record<SoundId, number> = {
+  bass: 1,
+  snare: 1,
+  clap: 0.9,
+  hat: 1,
+  shaker: 0.5,
+  openHat: 0.7,
+  tom: 0.6,
+  rim: 0.7,
+  cowbell: 0.5,
+  crash: 0.4,
+  pluck: 0.6,
+  chord: 0.3,
+};
 
 /** Empty step array of the given length. */
 function row(steps: number): boolean[] {
@@ -28,85 +75,141 @@ function maybe(arr: boolean[], i: number, p: number, rng: Rng): void {
   if (rng() < p) set(arr, i);
 }
 
+/** In-place Fisher-Yates using the seeded rng (keeps generation deterministic). */
+function shuffle<T>(items: T[], rng: Rng): void {
+  for (let i = items.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [items[i], items[j]] = [items[j], items[i]];
+  }
+}
+
 /**
- * Per-genre placement for one sound. Only called for sounds present in the
- * level's palette, so a level with just "bass" still gets a genre-appropriate
- * kick pattern.
+ * Place one role's hits for a genre. `density` (0..1) thins/thickens the role so
+ * sounds sharing a role still differ. All randomness goes through `rng` so the
+ * result is reproducible for a given seed.
  */
-function placeSound(
-  id: SoundId,
+function placeRole(
+  role: Role,
   genre: Genre,
   steps: number,
-  rng: Rng
+  rng: Rng,
+  density: number
 ): boolean[] {
   const arr = row(steps);
   const b = beatStep(steps); // one beat
-  const eighth = Math.max(1, Math.round(b / 2));
+  const e = Math.max(1, Math.round(b / 2)); // one eighth (the offbeat offset)
 
-  switch (genre) {
-    case "boombap": {
-      if (id === "bass") {
-        set(arr, 0);
-        maybe(arr, b * 2 + eighth, 0.7, rng); // syncopated kick before beat 3
+  switch (role) {
+    case "kick": {
+      set(arr, 0); // groove anchor: kick always lands on beat 1
+      if (genre === "disco" || genre === "house" || genre === "techno") {
+        for (let i = 0; i < steps; i += b) set(arr, i); // four-on-the-floor
+      } else if (genre === "boombap" || genre === "lofi") {
+        // lofi is a lazier boombap: same shape, lighter syncopation.
+        maybe(arr, b * 2 + e, genre === "lofi" ? 0.5 : 0.7, rng); // syncopated kick before beat 3
         maybe(arr, b * 3, 0.3, rng);
+      } else if (genre === "trap") {
+        maybe(arr, e * 3, 0.6, rng);
+        maybe(arr, b * 2 + e, 0.5, rng);
+        maybe(arr, b * 3, 0.4, rng);
+      } else if (genre === "dnb") {
+        // breakbeat two-step: anchor on 1 plus syncopated kicks around beat 3.
+        maybe(arr, b * 2 + e, 0.6, rng);
+        maybe(arr, b + e, 0.3, rng);
+      } else if (genre === "reggaeton") {
+        set(arr, b * 2); // kick on beats 1 and 3
+      } else {
+        // synthwave
+        set(arr, b * 2);
+        maybe(arr, b * 2 + e, 0.4, rng);
       }
-      if (id === "snare" || id === "clap") {
+      break;
+    }
+
+    case "backbeat": {
+      if (genre === "trap") {
+        set(arr, b * 2); // half-time snare on beat 3
+        maybe(arr, b * 3 + e, 0.2, rng);
+      } else if (genre === "reggaeton") {
+        // dembow: 2 & 4 plus the syncopated "and" that gives the signature lilt.
+        set(arr, b);
+        set(arr, b * 3);
+        set(arr, b * 2 + e);
+        maybe(arr, e, 0.4, rng);
+      } else {
         set(arr, b); // beat 2
         set(arr, b * 3); // beat 4
       }
-      if (id === "hat") for (let i = 0; i < steps; i += eighth) set(arr, i);
-      if (id === "openHat") maybe(arr, b * 3 + eighth, 0.5, rng);
-      if (id === "tom") maybe(arr, steps - 1, 0.25, rng);
       break;
     }
-    case "trap": {
-      if (id === "bass") {
-        set(arr, 0);
-        maybe(arr, eighth * 3, 0.6, rng);
-        maybe(arr, b * 2 + eighth, 0.5, rng);
-        maybe(arr, b * 3, 0.4, rng);
-      }
-      if (id === "snare" || id === "clap") {
-        set(arr, b * 2); // half-time snare on beat 3
-        maybe(arr, b * 3 + eighth, 0.2, rng);
-      }
-      if (id === "hat") {
-        for (let i = 0; i < steps; i += eighth) set(arr, i);
-        // hi-hat rolls: occasionally fill a run with 16ths
+
+    case "keepTime": {
+      for (let i = 0; i < steps; i += e) set(arr, i); // steady eighths
+      if ((genre === "trap" || genre === "dnb") && steps >= 16 && rng() < 0.6) {
+        // hi-hat roll: fill one random beat with 16ths (trap/dnb fast feel)
         const rollStart = Math.floor(rng() * 4) * b;
-        if (steps >= 16 && rng() < 0.7)
-          for (let i = rollStart; i < rollStart + b; i++) set(arr, i);
+        for (let i = rollStart; i < rollStart + b; i++) set(arr, i);
       }
-      if (id === "openHat") maybe(arr, b * 3 + eighth, 0.5, rng);
-      if (id === "tom") maybe(arr, steps - eighth, 0.3, rng);
+      if (genre === "lofi") {
+        // lazy, swung feel: thin out some of the steady eighths.
+        for (let i = 0; i < steps; i += e) if (rng() < 0.3) set(arr, i, false);
+      }
+      // A low-density keep-time voice (e.g. shaker under a hat) drops to the
+      // offbeats so the two layers interlock instead of doubling.
+      if (density < 0.6) {
+        arr.fill(false);
+        for (let i = e; i < steps; i += b) set(arr, i);
+      }
       break;
     }
-    case "disco": {
-      if (id === "bass") for (let i = 0; i < steps; i += b) set(arr, i); // 4-on-floor
-      if (id === "snare" || id === "clap") {
-        set(arr, b);
-        set(arr, b * 3);
+
+    case "accent": {
+      if (genre === "disco" || genre === "house" || genre === "techno") {
+        for (let i = e; i < steps; i += b) set(arr, i); // open hat on every offbeat
+      } else {
+        maybe(arr, b * 3 + e, 0.5, rng);
+        maybe(arr, b + e, 0.25, rng);
       }
-      if (id === "openHat") for (let i = eighth; i < steps; i += b) set(arr, i); // offbeats
-      if (id === "hat") for (let i = 0; i < steps; i += eighth) set(arr, i);
-      if (id === "tom") maybe(arr, b * 3 + eighth, 0.3, rng);
       break;
     }
-    case "synthwave": {
-      if (id === "bass") {
+
+    case "perc": {
+      // Syncopated colour: offbeat eighths only, never on the beats (that's the
+      // kick/backbeat's job), capped so fills stay tasteful.
+      const cand: number[] = [];
+      for (let i = e; i < steps; i += e) if (i % b !== 0) cand.push(i);
+      if (
+        (genre === "trap" || genre === "techno" || genre === "dnb") &&
+        steps >= 16
+      )
+        for (let i = 1; i < steps; i += 2)
+          if (!cand.includes(i)) cand.push(i);
+      shuffle(cand, rng);
+      const cap = Math.max(1, Math.round(cand.length * 0.4 * density));
+      for (let k = 0; k < cap; k++) set(arr, cand[k]);
+      break;
+    }
+
+    case "cymbal": {
+      // A single bar-start wash, most of the time. Deliberately sparse.
+      if (rng() < 0.7) set(arr, 0);
+      break;
+    }
+
+    case "melodic": {
+      if (density <= 0.35) {
+        // Pad-like (e.g. "Glow"): root on beat 1, sometimes beat 3.
         set(arr, 0);
-        set(arr, b * 2);
-        maybe(arr, b * 2 + eighth, 0.4, rng);
-      }
-      if (id === "snare" || id === "clap") {
-        set(arr, b);
-        set(arr, b * 3);
-      }
-      if (id === "hat") for (let i = 0; i < steps; i += eighth) set(arr, i);
-      if (id === "openHat") for (let i = b; i < steps; i += b * 2) set(arr, i);
-      if (id === "tom") {
-        maybe(arr, steps - eighth * 2, 0.4, rng);
-        maybe(arr, steps - eighth, 0.4, rng);
+        maybe(arr, b * 2, 0.6, rng);
+      } else {
+        // Pluck-like (e.g. "Blip"): strong beats plus a few offbeats.
+        set(arr, 0);
+        for (const s of [b, b * 2, b * 3]) maybe(arr, s, 0.5, rng);
+        const offs: number[] = [];
+        for (let i = e; i < steps; i += b) offs.push(i);
+        shuffle(offs, rng);
+        const cap = Math.max(1, Math.round(offs.length * 0.4 * density));
+        for (let k = 0; k < cap; k++) set(arr, offs[k]);
       }
       break;
     }
@@ -130,10 +233,54 @@ export function generatePattern(
   const rng = mulberry32(seed);
   const pattern: Pattern = {};
   for (const id of sounds) {
-    pattern[id] = placeSound(id, genre, steps, rng);
+    pattern[id] = placeRole(SOUND_ROLE[id], genre, steps, rng, SOUND_DENSITY[id]);
   }
   // Guarantee the puzzle is never empty: ensure at least one hit exists.
   const hasHit = sounds.some((id) => pattern[id]?.some(Boolean));
   if (!hasHit && sounds[0]) set(pattern[sounds[0]]!, 0);
   return pattern;
 }
+
+/**
+ * Generate just one sound's row using its role. Powers the sandbox "Fill layer"
+ * tool so a player can build a beat up one instrument at a time and have each
+ * layer land in musically sensible spots.
+ */
+export function fillLayer(
+  id: SoundId,
+  genre: Genre,
+  steps: number,
+  seed: number
+): boolean[] {
+  const rng = mulberry32(seed);
+  return placeRole(SOUND_ROLE[id], genre, steps, rng, SOUND_DENSITY[id]);
+}
+
+/**
+ * Nudge an existing pattern with a few biased toggles. Powers the sandbox
+ * "Variation" tool: tweaks land on the eighth grid (so they stay in time) and
+ * the kick anchor on beat 1 is always preserved so the groove never falls apart.
+ */
+export function mutatePattern(
+  pattern: Pattern,
+  sounds: SoundId[],
+  steps: number,
+  seed: number
+): Pattern {
+  const rng = mulberry32(seed);
+  const e = Math.max(1, Math.round(beatStep(steps) / 2));
+  const next: Pattern = {};
+  for (const id of sounds) {
+    const arr = (pattern[id] ?? row(steps)).slice();
+    const tweaks = 1 + Math.floor(rng() * 2);
+    for (let k = 0; k < tweaks; k++) {
+      const pos = Math.floor(rng() * Math.ceil(steps / e)) * e;
+      if (pos < steps) arr[pos] = !arr[pos];
+    }
+    next[id] = arr;
+  }
+  for (const id of sounds) if (SOUND_ROLE[id] === "kick") set(next[id]!, 0);
+  return next;
+}
+
+export { SOUND_ROLE, SOUND_DENSITY };

@@ -8,13 +8,58 @@ export type ShapeKind =
   | "triangle"
   | "diamond"
   | "hexagon"
-  | "star";
+  | "star"
+  | "cross"
+  | "pentagon"
+  | "chevron"
+  | "burst"
+  | "heart"
+  | "flower";
 
-/** Stable identifiers for each synthesized drum voice. */
-export type SoundId = "bass" | "snare" | "hat" | "clap" | "tom" | "openHat";
+/** Stable identifiers for each synthesized drum/instrument voice. */
+export type SoundId =
+  | "bass"
+  | "snare"
+  | "hat"
+  | "clap"
+  | "tom"
+  | "openHat"
+  | "rim"
+  | "cowbell"
+  | "shaker"
+  | "crash"
+  | "pluck"
+  | "chord";
+
+/**
+ * Musical role a sound plays in a groove. The procedural generator places
+ * sounds by role (not by id), so newly added sounds inherit sensible,
+ * genre-aware placement automatically by mapping to one of these roles.
+ * See SOUND_ROLE in game/generator.ts.
+ */
+export type Role =
+  | "kick" // low-end anchor (bass)
+  | "backbeat" // 2 & 4 / half-time accent (snare, clap)
+  | "keepTime" // steady 8th/16th pulse (hat, shaker)
+  | "accent" // sparse offbeat colour (openHat)
+  | "perc" // syncopated percussion fills (tom, rim, cowbell)
+  | "cymbal" // bar-start wash (crash)
+  | "melodic"; // tonal stabs on strong beats (pluck, chord)
 
 /** Genres the procedural generator knows how to build patterns for. */
-export type Genre = "boombap" | "trap" | "disco" | "synthwave";
+export type Genre =
+  | "boombap"
+  | "trap"
+  | "disco"
+  | "synthwave"
+  | "house"
+  | "techno"
+  | "dnb"
+  | "reggaeton"
+  | "lofi";
+
+/** Top-level screen the app is showing. Drives routing in App.tsx. */
+export type Mode = "menu" | "daily" | "practice" | "sandbox";
 
 /**
  * A synthesis voice: schedules a single hit on the Web Audio graph at `time`,

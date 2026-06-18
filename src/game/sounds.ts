@@ -49,6 +49,48 @@ export const SOUNDS: Record<SoundId, Sound> = {
     colorVar: "--c-openhat",
     voice: VOICES.openHat,
   },
+  rim: {
+    id: "rim",
+    label: "Knock",
+    shape: "cross",
+    colorVar: "--c-rim",
+    voice: VOICES.rim,
+  },
+  cowbell: {
+    id: "cowbell",
+    label: "Bell",
+    shape: "pentagon",
+    colorVar: "--c-cowbell",
+    voice: VOICES.cowbell,
+  },
+  shaker: {
+    id: "shaker",
+    label: "Shake",
+    shape: "chevron",
+    colorVar: "--c-shaker",
+    voice: VOICES.shaker,
+  },
+  crash: {
+    id: "crash",
+    label: "Wash",
+    shape: "burst",
+    colorVar: "--c-crash",
+    voice: VOICES.crash,
+  },
+  pluck: {
+    id: "pluck",
+    label: "Blip",
+    shape: "heart",
+    colorVar: "--c-pluck",
+    voice: VOICES.pluck,
+  },
+  chord: {
+    id: "chord",
+    label: "Glow",
+    shape: "flower",
+    colorVar: "--c-chord",
+    voice: VOICES.chord,
+  },
 };
 
 export const ALL_SOUND_IDS = Object.keys(SOUNDS) as SoundId[];

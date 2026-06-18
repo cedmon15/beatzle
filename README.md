@@ -7,7 +7,32 @@ accuracy score and a Wordle-style shareable result.
 All sounds are synthesized in the browser with the Web Audio API, so there are
 no audio asset files. Target beats are generated procedurally from genre rules
 (Boom Bap, Trap, Disco, Synthwave) and seeded deterministically, so a given
-level always produces the same beat for everyone.
+level (and the daily puzzle) always produces the same beat for everyone.
+
+## Modes
+
+- **Daily Puzzle** - one date-seeded beat per day; everyone gets the same one,
+  so scores are comparable. No account or backend required - the puzzle is
+  derived from the date, not stored in a database.
+- **Practice** - a gentle level ramp that grows the grid and the kit as you go.
+- **Sandbox** - a free beat-builder with the full kit and no scoring. Generate a
+  whole groove, fill a single layer, nudge a variation, or build by hand, then
+  copy a self-contained **remix link** (the beat is encoded in the URL hash, so
+  links are shareable with no server).
+
+## Sound kit
+
+Twelve synthesized voices, each mapped to a shape + color: Boom, Crack, Tick,
+Clap, Thump, Shimmer, Knock, Bell, Shake, Wash, and two melodic voices (Blip,
+Glow) pinned to a fixed key so they always sound consonant.
+
+## Procedural generation
+
+The generator places sounds by **musical role** (kick, backbeat, keep-time,
+accent, perc, cymbal, melodic) rather than by name, with per-genre templates and
+musical guards (groove anchors, density caps, interlocking layers). Adding a new
+sound only means mapping it to a role + density, after which it gets
+good-sounding placement everywhere - levels, the daily, and the sandbox tools.
 
 ## Stack
 
@@ -35,28 +60,32 @@ npm run dev        # start the dev server at http://localhost:5173
 
 ## How to play
 
-1. Read the level intro and press **Start the puzzle**.
-2. Press **Play the beat** to hear the target loop.
+1. From the menu pick **Daily Puzzle**, **Practice**, or **Sandbox**.
+2. In a puzzle, press **Start**, then **Play the beat** to hear the target loop.
 3. Tap grid cells to place each sound's shape on the steps where you hear it.
-   Each row is one sound; the **Your shapes** legend auditions them.
+   Each row is one sound; the **Your kit** palette auditions them.
 4. Press **Play yours** to compare, then **Check it** to score.
-5. Review your accuracy and emoji result, **Share results**, and move to the
-   **Next level**. The grid and palette grow as you progress.
+5. Review your accuracy and emoji result, **Share**, and (in Practice) move to
+   the **Next level**. The grid and palette grow as you progress.
+6. In the **Sandbox**, use **Generate beat**, **Fill** (the selected sound),
+   **Variation**, and **Clear**, set genre + tempo, then **Copy remix link**.
 
 ## Project layout
 
 ```
 src/
   audio/      AudioEngine, synthesized voices, look-ahead Sequencer
-  game/       sound catalog, seeded RNG, procedural generator, levels, scoring, share
-  components/ Shape, Grid/Cell, Palette, TransportControls, ResultModal, Header, LevelIntro
-  hooks/      useGame state machine (intro -> building -> result)
+  game/       sound catalog, seeded RNG, role-based generator, levels, scoring, share/remix
+  components/ Shape, Grid/Cell, Palette, TransportControls, ResultModal, Header,
+              LevelIntro, Home, Puzzle, Sandbox
+  hooks/      useGame (intro -> building -> result), useSandbox (free build)
   styles/     design tokens + global styles
 e2e/          Playwright config + visual QA spec
 ```
 
 ## Scope
 
-This is the single-player MVP: the core "Hear It, Recreate It" loop, procedural
-beats, accuracy scoring, and shareable results. Deferred for later: sandbox
-level creator, online crowd-sourced levels, and versus modes.
+The single-player loop ("Hear It, Recreate It"), a date-seeded daily puzzle (no
+database), procedural beats, accuracy scoring, shareable results, and a local
+sandbox beat-builder with shareable remix links. Deferred for later:
+online/crowd-sourced sandbox levels, and versus modes.

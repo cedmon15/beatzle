@@ -12,7 +12,26 @@ export default defineConfig({
     viewport: { width: 1100, height: 900 },
     trace: "off",
   },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  // Responsive QA: the same flows are captured on a phone and a tablet (touch,
+  // smaller viewports) alongside the laptop baseline so the mobile-first CSS can
+  // be eyeballed in e2e/screenshots/. All three run on Chromium so only one
+  // browser needs installing (tablet uses an iPad-portrait viewport + touch).
+  projects: [
+    { name: "desktop", use: { ...devices["Desktop Chrome"] } },
+    {
+      name: "tablet",
+      use: {
+        ...devices["Desktop Chrome"],
+        viewport: { width: 820, height: 1180 },
+        isMobile: true,
+        hasTouch: true,
+      },
+    },
+    {
+      name: "phone",
+      use: { ...devices["Pixel 7"], defaultBrowserType: "chromium" },
+    },
+  ],
   webServer: {
     command: "npm run dev",
     url: "http://localhost:5173",

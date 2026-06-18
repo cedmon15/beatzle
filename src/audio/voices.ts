@@ -132,6 +132,117 @@ const tom: Voice = (ctx, t, out) => {
   o.stop(t + 0.3);
 };
 
+/** Tight "Knock" rimshot: a click of bandpassed noise plus a tiny pitched body. */
+const rim: Voice = (ctx, t, out) => {
+  const noise = noiseSource(ctx);
+  const f = ctx.createBiquadFilter();
+  f.type = "bandpass";
+  f.frequency.value = 1800;
+  f.Q.value = 3;
+  const ng = ctx.createGain();
+  ng.gain.setValueAtTime(0.7, t);
+  ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
+  noise.connect(f).connect(ng).connect(out);
+
+  const o = ctx.createOscillator();
+  o.type = "triangle";
+  o.frequency.setValueAtTime(400, t);
+  const og = ctx.createGain();
+  og.gain.setValueAtTime(0.4, t);
+  og.gain.exponentialRampToValueAtTime(0.0001, t + 0.04);
+  o.connect(og).connect(out);
+
+  noise.start(t);
+  noise.stop(t + 0.06);
+  o.start(t);
+  o.stop(t + 0.05);
+};
+
+/** Metallic "Bell" cowbell: two detuned squares through a bandpass. */
+const cowbell: Voice = (ctx, t, out) => {
+  const f = ctx.createBiquadFilter();
+  f.type = "bandpass";
+  f.frequency.value = 1800;
+  f.Q.value = 1.5;
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.45, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.3);
+  f.connect(g).connect(out);
+  for (const freq of [540, 800]) {
+    const o = ctx.createOscillator();
+    o.type = "square";
+    o.frequency.value = freq;
+    o.connect(f);
+    o.start(t);
+    o.stop(t + 0.32);
+  }
+};
+
+/** Soft "Shake" shaker: short burst of highpassed noise with a gentle attack. */
+const shaker: Voice = (ctx, t, out) => {
+  const noise = noiseSource(ctx);
+  const f = ctx.createBiquadFilter();
+  f.type = "highpass";
+  f.frequency.value = 6000;
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(0.32, t + 0.02);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
+  noise.connect(f).connect(g).connect(out);
+  noise.start(t);
+  noise.stop(t + 0.1);
+};
+
+/** Long bright "Wash" crash cymbal: sustained highpassed noise with a long tail. */
+const crash: Voice = (ctx, t, out) => {
+  const noise = noiseSource(ctx);
+  const f = ctx.createBiquadFilter();
+  f.type = "highpass";
+  f.frequency.value = 5000;
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.5, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 1.1);
+  noise.connect(f).connect(g).connect(out);
+  noise.start(t);
+  noise.stop(t + 1.15);
+};
+
+// Melodic voices are pinned to a fixed A-minor pentatonic set so any combination
+// of "Blip"/"Glow" hits is always consonant - no clashing notes for casual play.
+const PLUCK_HZ = 440; // A4
+const CHORD_HZ = [220, 261.63, 329.63]; // A minor triad (A3, C4, E4)
+
+/** Plucky "Blip": a short triangle note with a quick decay (fixed pitch). */
+const pluck: Voice = (ctx, t, out) => {
+  const o = ctx.createOscillator();
+  const g = ctx.createGain();
+  o.type = "triangle";
+  o.frequency.value = PLUCK_HZ;
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(0.4, t + 0.005);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.28);
+  o.connect(g).connect(out);
+  o.start(t);
+  o.stop(t + 0.3);
+};
+
+/** Warm "Glow" pad stab: a soft sine triad that swells and fades. */
+const chord: Voice = (ctx, t, out) => {
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(0.22, t + 0.04);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.6);
+  g.connect(out);
+  for (const freq of CHORD_HZ) {
+    const o = ctx.createOscillator();
+    o.type = "sine";
+    o.frequency.value = freq;
+    o.connect(g);
+    o.start(t);
+    o.stop(t + 0.62);
+  }
+};
+
 /** Lookup used by AudioEngine.trigger to resolve a sound id to its synth. */
 export const VOICES: Record<SoundId, Voice> = {
   bass,
@@ -140,4 +251,10 @@ export const VOICES: Record<SoundId, Voice> = {
   openHat,
   clap,
   tom,
+  rim,
+  cowbell,
+  shaker,
+  crash,
+  pluck,
+  chord,
 };

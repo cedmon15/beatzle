@@ -2,7 +2,11 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <!-- Responsive setup: allow pinch-zoom (a11y) and extend under notches with
+         viewport-fit=cover. The CSS uses env(safe-area-inset-*) to clear cutouts. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#e9dcc2" />
+    <meta name="color-scheme" content="light" />
     <meta
       name="description"
       content="BeatMatch - hear a beat, recreate it. A hyper-casual audio puzzle game."

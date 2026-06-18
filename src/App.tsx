@@ -1,87 +1,37 @@
-import { useGame } from "./hooks/useGame";
-import { Header } from "./components/Header";
-import { LevelIntro } from "./components/LevelIntro";
-import { Grid } from "./components/Grid";
-import { Palette } from "./components/Palette";
-import { TransportControls } from "./components/TransportControls";
-import { ResultModal } from "./components/ResultModal";
+import { useEffect, useState } from "react";
+import type { Mode } from "./types";
+import { Home } from "./components/Home";
+import { Puzzle } from "./components/Puzzle";
+import { Sandbox } from "./components/Sandbox";
 
-// Root component: owns the game state via useGame and renders the screen for the
-// current phase (intro / building / result). The build UI stays mounted under
-// the result overlay so the reveal animates in over the player's own grid.
+// Top-level router. Owns the current mode and renders one screen at a time;
+// each screen renders its own Header (so it can show the right context) and
+// returns to the menu via onHome. Switching modes remounts the screen, which
+// resets its game/sandbox state cleanly.
 export default function App() {
-  const game = useGame(1);
-  const { config, phase, player, target, selected, playhead, source, score, actions } =
-    game;
+  // Open straight into the sandbox if the URL carries a shared remix link,
+  // otherwise show the menu. (See useSandbox for how the link is decoded.)
+  const [mode, setMode] = useState<Mode>(() =>
+    window.location.hash.startsWith("#remix=") ? "sandbox" : "menu"
+  );
+  const home = () => setMode("menu");
 
-  const hasHits = config.sounds.some((id) => player[id]?.some(Boolean));
+  // Leaving the sandbox clears any remix hash so navigating back to the menu and
+  // forward into other modes doesn't re-trigger the sandbox deep-link.
+  useEffect(() => {
+    if (mode !== "sandbox" && window.location.hash.startsWith("#remix=")) {
+      window.history.replaceState(null, "", window.location.pathname);
+    }
+  }, [mode]);
 
   return (
     <div className="app">
-      <Header level={config.level} genre={config.genre} />
-
-      {phase === "intro" ? (
-        <main className="stage">
-          <LevelIntro config={config} onStart={actions.begin} />
-        </main>
-      ) : (
-        <main className="stage">
-          <div className="build-prompt">
-            <b>{config.steps}-step grid.</b>
-            <span>{config.hint}</span>
-          </div>
-
-          <div className="panel">
-            <TransportControls
-              source={source}
-              canCheck={hasHits}
-              onPlayTarget={actions.playTarget}
-              onPlayPlayer={actions.playPlayer}
-              onStop={actions.stop}
-              onCheck={actions.check}
-            />
-          </div>
-
-          <div className="panel">
-            <div className="panel__head">
-              <span className="label">Step grid</span>
-              <span className="label">Tap to place a shape</span>
-            </div>
-            <div className="grid-wrap">
-              <Grid
-                sounds={config.sounds}
-                pattern={player}
-                steps={config.steps}
-                playhead={source === "player" ? playhead : -1}
-                onToggle={actions.toggleCell}
-              />
-            </div>
-          </div>
-
-          <div className="panel">
-            <div className="panel__head">
-              <span className="label">Your kit</span>
-              <span className="label">Tap a shape to hear it</span>
-            </div>
-            <Palette
-              sounds={config.sounds}
-              selected={selected}
-              onSelect={actions.selectSound}
-            />
-          </div>
-        </main>
+      {mode === "menu" && <Home onPick={setMode} />}
+      {mode === "daily" && <Puzzle puzzle={{ kind: "daily" }} onHome={home} />}
+      {mode === "practice" && (
+        <Puzzle puzzle={{ kind: "level", level: 1 }} onHome={home} />
       )}
-
-      {phase === "result" && score && (
-        <ResultModal
-          level={config.level}
-          score={score}
-          config={config}
-          target={target}
-          onRetry={actions.retry}
-          onNext={actions.nextLevel}
-        />
-      )}
+      {mode === "sandbox" && <Sandbox onHome={home} />}
     </div>
   );
 }

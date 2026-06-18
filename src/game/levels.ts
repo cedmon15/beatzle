@@ -1,5 +1,6 @@
 import type { Genre, LevelConfig, SoundId } from "../types";
-import { dailySeed, hashString } from "./rng";
+import { ALL_SOUND_IDS } from "./sounds";
+import { dailySeed, hashString, mulberry32 } from "./rng";
 
 // Level progression. Encodes the "incredibly gentle learning curve" from the
 // product plan: level 1 is a 4-step grid with a single sound, then steps and
@@ -75,10 +76,123 @@ const CURATED: Omit<LevelConfig, "level">[] = [
     bpm: 142,
     hint: "Listen for hi-hat rolls - clusters of fast Ticks.",
   },
+  {
+    steps: 16,
+    sounds: ["bass", "snare", "hat", "rim"],
+    genre: "boombap",
+    bpm: 90,
+    hint: "New shape: the Knock adds a syncopated, off-beat tap.",
+  },
+  {
+    steps: 16,
+    sounds: ["bass", "snare", "hat", "shaker"],
+    genre: "disco",
+    bpm: 118,
+    hint: "The Shake slips between the Ticks on the off-beats.",
+  },
+  {
+    steps: 16,
+    sounds: ["bass", "snare", "hat", "clap", "cowbell"],
+    genre: "trap",
+    bpm: 138,
+    hint: "The Bell rings out a sparse, metallic accent.",
+  },
+  {
+    steps: 16,
+    sounds: ["bass", "snare", "hat", "openHat", "crash"],
+    genre: "synthwave",
+    bpm: 116,
+    hint: "The Wash usually splashes once, right on the downbeat.",
+  },
+  {
+    steps: 16,
+    sounds: ["bass", "snare", "hat", "pluck", "chord"],
+    genre: "synthwave",
+    bpm: 112,
+    hint: "Two melodic shapes: the Blip and the Glow land on strong beats.",
+  },
 ];
 
-const ALL: SoundId[] = ["bass", "snare", "hat", "clap", "tom", "openHat"];
-const GENRE_CYCLE: Genre[] = ["boombap", "disco", "synthwave", "trap"];
+// Endless levels draw from the full kit so advanced play keeps surprising.
+const ALL: SoundId[] = ALL_SOUND_IDS;
+const GENRE_CYCLE: Genre[] = [
+  "boombap",
+  "disco",
+  "synthwave",
+  "trap",
+  "house",
+  "techno",
+  "dnb",
+  "reggaeton",
+  "lofi",
+];
+
+// Daily tempo per genre so fast/slow styles feel right (dnb races, lofi drags).
+const DAILY_BPM: Record<Genre, number> = {
+  boombap: 90,
+  trap: 140,
+  disco: 120,
+  synthwave: 115,
+  house: 124,
+  techno: 130,
+  dnb: 172,
+  reggaeton: 95,
+  lofi: 75,
+};
+
+// Daily kit pools (existing sound ids only). Every daily is bass (kick) + one
+// backbeat + two distinct extras; pools are curated per genre so any seeded
+// pick still grooves. Each extras pool has >= 2 entries so a 2-pick succeeds.
+const DAILY_BACKBEAT: Record<Genre, SoundId[]> = {
+  boombap: ["snare"],
+  trap: ["clap", "snare"],
+  disco: ["clap", "snare"],
+  synthwave: ["snare", "clap"],
+  house: ["clap", "snare"],
+  techno: ["clap", "snare"],
+  dnb: ["snare"],
+  reggaeton: ["snare", "clap"],
+  lofi: ["snare"],
+};
+
+const DAILY_EXTRAS: Record<Genre, SoundId[]> = {
+  boombap: ["hat", "rim", "openHat"],
+  trap: ["hat", "openHat", "cowbell"],
+  disco: ["hat", "openHat", "shaker", "cowbell"],
+  synthwave: ["hat", "pluck", "chord", "crash", "openHat"],
+  house: ["hat", "openHat", "shaker", "cowbell"],
+  techno: ["hat", "openHat", "rim", "cowbell"],
+  dnb: ["hat", "openHat", "rim", "crash"],
+  reggaeton: ["hat", "cowbell", "rim", "openHat"],
+  lofi: ["hat", "rim", "shaker", "pluck"],
+};
+
+/**
+ * Deterministically choose a daily's 4-sound kit: always bass (kick), one
+ * genre backbeat, and two distinct genre extras. Seeded independently of the
+ * pattern seed (so tweaking kit logic never shifts the generated beat), and
+ * sorted into ALL_SOUND_IDS order for stable top-to-bottom grid lanes.
+ */
+function pickDailyKit(date: Date, genre: Genre): SoundId[] {
+  const rng = mulberry32(dailySeed(date) ^ 0x9e3779b9);
+  const pick = <T>(arr: T[]): T => arr[Math.floor(rng() * arr.length)];
+
+  const chosen = new Set<SoundId>(["bass"]);
+  chosen.add(pick(DAILY_BACKBEAT[genre]));
+
+  const extras = DAILY_EXTRAS[genre].slice();
+  // Seeded Fisher-Yates so the 2-pick is varied but reproducible per day.
+  for (let i = extras.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [extras[i], extras[j]] = [extras[j], extras[i]];
+  }
+  for (const id of extras) {
+    if (chosen.size >= 4) break;
+    chosen.add(id);
+  }
+
+  return ALL_SOUND_IDS.filter((id) => chosen.has(id));
+}
 
 /** Deterministic seed for a numbered level. */
 export function levelSeed(level: number): number {
@@ -105,12 +219,17 @@ export function getLevel(level: number): LevelConfig {
 
 /** A featured daily puzzle (seeded by the date) for share-driven replay. */
 export function getDailyLevel(date = new Date()): LevelConfig & { seed: number } {
+  // Genre rotates daily; the kit + tempo follow from it. Capped at 4 instruments
+  // to keep the daily a ~2-4 min solve (each extra layer multiplies transcription
+  // load); pickDailyKit rotates which 4 sounds appear per day (always Boom + a
+  // genre backbeat + 2 genre extras) so the puzzle stays fresh.
+  const genre = GENRE_CYCLE[date.getDate() % GENRE_CYCLE.length];
   return {
     level: 0,
     steps: 16,
-    sounds: ["bass", "snare", "hat", "clap"],
-    genre: GENRE_CYCLE[date.getDate() % GENRE_CYCLE.length],
-    bpm: 110,
+    sounds: pickDailyKit(date, genre),
+    genre,
+    bpm: DAILY_BPM[genre],
     hint: "Today's beat. Everyone gets the same one - share your score!",
     seed: dailySeed(date),
   };

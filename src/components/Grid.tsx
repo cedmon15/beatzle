@@ -1,3 +1,5 @@
+import { useEffect, useRef } from "react";
+import type { CSSProperties } from "react";
 import type { Pattern, SoundId } from "../types";
 import { SOUNDS } from "../game/sounds";
 import { Cell } from "./Cell";
@@ -27,8 +29,31 @@ export function Grid({
   readOnly,
   mini,
 }: GridProps) {
+  const gridRef = useRef<HTMLDivElement>(null);
+
+  // Toggle the right-edge scroll fade on the enclosing .grid-wrap (rendered by
+  // Puzzle/Sandbox) only while the lane actually overflows and isn't scrolled to
+  // the end. The result-preview (mini) grid has no .grid-wrap, so this no-ops.
+  useEffect(() => {
+    const wrap = gridRef.current?.closest<HTMLElement>(".grid-wrap");
+    if (!wrap) return;
+    const sync = () => {
+      const overflow = wrap.scrollWidth - wrap.clientWidth;
+      const atEnd = wrap.scrollLeft >= overflow - 1;
+      wrap.classList.toggle("grid-wrap--scroll", overflow > 1 && !atEnd);
+    };
+    sync();
+    wrap.addEventListener("scroll", sync, { passive: true });
+    const ro = new ResizeObserver(sync);
+    ro.observe(wrap);
+    return () => {
+      wrap.removeEventListener("scroll", sync);
+      ro.disconnect();
+    };
+  }, [steps, sounds.length]);
+
   return (
-    <div className={`grid${mini ? " grid--mini" : ""}`}>
+    <div ref={gridRef} className={`grid${mini ? " grid--mini" : ""}`}>
       {sounds.map((id) => {
         const sound = SOUNDS[id];
         const row = pattern[id] ?? [];
@@ -39,9 +64,14 @@ export function Grid({
               <span className="glyph">
                 <Shape kind={sound.shape} color={color} />
               </span>
-              {sound.label}
+              <span className="grid__label-text">{sound.label}</span>
             </div>
-            <div className="grid__cells">
+            {/* --steps lets the CSS size cells to fill the width on small grids
+                (4/8 steps) yet keep a tappable min, scrolling only when needed. */}
+            <div
+              className="grid__cells"
+              style={{ "--steps": steps } as CSSProperties}
+            >
               {Array.from({ length: steps }).map((_, i) => (
                 <Cell
                   key={i}

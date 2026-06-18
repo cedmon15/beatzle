@@ -3,10 +3,19 @@ import type { GamePhase, Pattern, Score, SoundId } from "../types";
 import { audioEngine } from "../audio/AudioEngine";
 import { Sequencer } from "../audio/Sequencer";
 import { generatePattern } from "../game/generator";
-import { getLevel, levelSeed } from "../game/levels";
+import { getDailyLevel, getLevel, levelSeed } from "../game/levels";
 import { scorePattern } from "../game/scoring";
 
 export type PlaySource = "target" | "player" | null;
+
+/**
+ * What puzzle this game instance is running. "level" walks the campaign and
+ * supports Next; "daily" is the single date-seeded puzzle (no Next). App picks
+ * one when routing to a mode; switching modes remounts the screen.
+ */
+export type Puzzle =
+  | { kind: "level"; level: number }
+  | { kind: "daily" };
 
 /** Build an all-false grid for the given sounds/steps (the player starts empty). */
 function emptyPattern(sounds: SoundId[], steps: number): Pattern {
@@ -21,24 +30,35 @@ function emptyPattern(sounds: SoundId[], steps: number): Pattern {
  * the target beat and auditioning the player's grid; the UI (App + components)
  * reads this state and calls the returned actions.
  */
-export function useGame(startLevel = 1) {
+export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
   const seqRef = useRef<Sequencer>();
   if (!seqRef.current) seqRef.current = new Sequencer();
 
-  const [level, setLevel] = useState(startLevel);
-  const [phase, setPhase] = useState<GamePhase>("intro");
+  const isDaily = puzzle.kind === "daily";
+  const [level, setLevel] = useState(
+    puzzle.kind === "level" ? puzzle.level : 0
+  );
+  // Daily skips the intro screen — the home CTA already committed the player.
+  const [phase, setPhase] = useState<GamePhase>(isDaily ? "building" : "intro");
   const [player, setPlayer] = useState<Pattern>({});
   const [selected, setSelected] = useState<SoundId>("bass");
   const [playhead, setPlayhead] = useState(-1);
   const [source, setSource] = useState<PlaySource>(null);
   const [score, setScore] = useState<Score | null>(null);
 
-  const config = useMemo(() => getLevel(level), [level]);
-  // Target is derived deterministically from the level seed so it's stable and
-  // shareable; regenerated only when the level changes.
+  // The daily puzzle is fixed for the session (seeded by today's date). Computing
+  // it once keeps config/seed stable across renders.
+  const daily = useMemo(() => getDailyLevel(), []);
+  const config = useMemo(
+    () => (isDaily ? daily : getLevel(level)),
+    [isDaily, daily, level]
+  );
+  const seed = isDaily ? daily.seed : levelSeed(level);
+  // Target is derived deterministically from the seed so it's stable and
+  // shareable; regenerated only when the puzzle (config/seed) changes.
   const target = useMemo(
-    () => generatePattern(levelSeed(level), config.genre, config.steps, config.sounds),
-    [level, config]
+    () => generatePattern(seed, config.genre, config.steps, config.sounds),
+    [seed, config]
   );
 
   // Reset the working grid and selection whenever we move to a new level.
@@ -100,12 +120,21 @@ export function useGame(startLevel = 1) {
     setPhase("result");
   }, [stop, target, player, config]);
 
-  const retry = useCallback(() => {
+  const clear = useCallback(() => {
     stop();
     setPlayer(emptyPattern(config.sounds, config.steps));
+  }, [stop, config]);
+
+  const retry = useCallback(() => {
+    stop();
     setScore(null);
     setPhase("building");
-  }, [stop, config]);
+    // Daily retry keeps the grid so players can tweak and resubmit; practice
+    // still wipes the board for a fresh attempt at the level.
+    if (!isDaily) {
+      setPlayer(emptyPattern(config.sounds, config.steps));
+    }
+  }, [stop, config, isDaily]);
 
   const nextLevel = useCallback(() => {
     stop();
@@ -120,6 +149,7 @@ export function useGame(startLevel = 1) {
     level,
     config,
     phase,
+    isDaily,
     target,
     player,
     selected,
@@ -135,6 +165,7 @@ export function useGame(startLevel = 1) {
       toggleCell,
       selectSound: setSelected,
       check,
+      clear,
       retry,
       nextLevel,
     },

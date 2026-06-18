@@ -13,10 +13,15 @@ interface LevelIntroProps {
 }
 
 export function LevelIntro({ config, onStart }: LevelIntroProps) {
+  // config.level === 0 is the date-seeded daily puzzle (see getDailyLevel).
+  const isDaily = config.level === 0;
+  const eyebrow = isDaily
+    ? `Daily · ${new Date().toLocaleDateString()}`
+    : `Level ${config.level}`;
   return (
     <div className="intro">
       <div>
-        <span className="intro__eyebrow">Level {config.level}</span>
+        <span className="intro__eyebrow">{eyebrow}</span>
         <h1 className="intro__title">
           Hear it.
           <br />

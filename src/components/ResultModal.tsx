@@ -13,8 +13,11 @@ interface ResultModalProps {
   score: Score;
   config: LevelConfig;
   target: Pattern;
+  /** Daily puzzles have no "Next" - they offer Share + Back to menu instead. */
+  daily?: boolean;
   onRetry: () => void;
   onNext: () => void;
+  onHome?: () => void;
 }
 
 const BAR_SEGMENTS = 20;
@@ -24,15 +27,17 @@ export function ResultModal({
   score,
   config,
   target,
+  daily,
   onRetry,
   onNext,
+  onHome,
 }: ResultModalProps) {
   const [toast, setToast] = useState("");
   const shareGrid = buildShareGrid(score, config.steps);
   const filled = Math.round((score.accuracy / 100) * BAR_SEGMENTS);
 
   const copy = async () => {
-    const text = buildShareText(level, score, config.steps);
+    const text = buildShareText(level, score, config.steps, daily);
     try {
       await navigator.clipboard.writeText(text);
       setToast("Copied to clipboard");
@@ -48,7 +53,7 @@ export function ResultModal({
         <div className="result__top">
           <span className="result__grade">{gradeLabel(score.accuracy)}</span>
           <span className="label" style={{ color: "var(--paper-2)" }}>
-            Level {level}
+            {daily ? "Daily" : `Level ${level}`}
           </span>
         </div>
 
@@ -99,15 +104,33 @@ export function ResultModal({
         </div>
 
         <div className="result__actions">
-          <button className="btn" onClick={copy}>
-            Share
-          </button>
-          <button className="btn" onClick={onRetry}>
-            Retry
-          </button>
-          <button className="btn btn--primary" onClick={onNext}>
-            Next ▸
-          </button>
+          {daily ? (
+            <>
+              <button className="btn" onClick={onRetry}>
+                Retry
+              </button>
+              {onHome && (
+                <button className="btn" onClick={onHome}>
+                  Menu
+                </button>
+              )}
+              <button className="btn btn--primary" onClick={copy}>
+                Share
+              </button>
+            </>
+          ) : (
+            <>
+              <button className="btn" onClick={copy}>
+                Share
+              </button>
+              <button className="btn" onClick={onRetry}>
+                Retry
+              </button>
+              <button className="btn btn--primary" onClick={onNext}>
+                Next ▸
+              </button>
+            </>
+          )}
         </div>
       </div>
     </div>

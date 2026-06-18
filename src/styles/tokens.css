@@ -26,6 +26,12 @@
   --c-clap: #8a3df3; /* Purple Diamond */
   --c-tom: #11a05e; /* Green Hexagon */
   --c-openhat: #ff6a18; /* Orange Star */
+  --c-rim: #00b3a4; /* Teal Cross (Knock) */
+  --c-cowbell: #b5651d; /* Bronze Pentagon (Bell) */
+  --c-shaker: #d4a017; /* Mustard Chevron (Shake) */
+  --c-crash: #e84a8a; /* Pink Burst (Wash) */
+  --c-pluck: #5bbf2f; /* Lime Heart (Blip, melodic) */
+  --c-chord: #6a5acd; /* Slate Flower (Glow, melodic pad) */
 
   /* Brand accent: warm vermillion (NOT blue/purple). */
   --accent: #ff5b24;
@@ -52,13 +58,15 @@
   --r-btn: 2px;
   --r-cell: 6px;
 
-  /* Spacing: intentionally NOT all multiples of 4. */
+  /* Spacing: intentionally NOT all multiples of 4. The two largest steps are
+     fluid so vertical rhythm tightens on phones while staying identical to the
+     old fixed values at laptop widths (clamp tops out at 34px / 52px). */
   --s-1: 4px;
   --s-2: 8px;
   --s-3: 14px;
   --s-4: 22px;
-  --s-5: 34px;
-  --s-6: 52px;
+  --s-5: clamp(20px, 5vw, 34px);
+  --s-6: clamp(32px, 7vw, 52px);
 
   /* Type. */
   --font-display: "Syne", system-ui, sans-serif;
