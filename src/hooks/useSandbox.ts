@@ -45,6 +45,8 @@ export function useSandbox() {
   const [genre, setGenre] = useState<Genre>("boombap");
   const [bpm, setBpm] = useState(100);
   const [pattern, setPattern] = useState<Pattern>(emptyPattern);
+  const patternRef = useRef(pattern);
+  patternRef.current = pattern;
   const [selected, setSelected] = useState<SoundId>("bass");
   const [playhead, setPlayhead] = useState(-1);
   const [playing, setPlaying] = useState(false);
@@ -87,17 +89,20 @@ export function useSandbox() {
   }, [pattern, bpm]);
 
   const toggleCell = useCallback((sound: SoundId, step: number) => {
+    const row = (patternRef.current[sound] ?? new Array(STEPS).fill(false)).slice();
+    const turningOn = !row[step];
+    row[step] = turningOn;
+    patternRef.current = { ...patternRef.current, [sound]: row };
     setPattern((prev) => {
-      const row = (prev[sound] ?? new Array(STEPS).fill(false)).slice();
-      const turningOn = !row[step];
-      row[step] = turningOn;
-      if (turningOn) {
-        void audioEngine
-          .resume()
-          .then(() => audioEngine.trigger(sound, audioEngine.currentTime + 0.01));
-      }
-      return { ...prev, [sound]: row };
+      const r = (prev[sound] ?? new Array(STEPS).fill(false)).slice();
+      r[step] = turningOn;
+      return { ...prev, [sound]: r };
     });
+    if (turningOn) {
+      void audioEngine
+        .resume()
+        .then(() => audioEngine.trigger(sound, audioEngine.currentTime + 0.01));
+    }
   }, []);
 
   // Fill the whole grid with a fresh good-sounding beat for the current genre.

@@ -41,6 +41,8 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
   // Daily skips the intro screen — the home CTA already committed the player.
   const [phase, setPhase] = useState<GamePhase>(isDaily ? "building" : "intro");
   const [player, setPlayer] = useState<Pattern>({});
+  const playerRef = useRef(player);
+  playerRef.current = player;
   const [selected, setSelected] = useState<SoundId>("bass");
   const [playhead, setPlayhead] = useState(-1);
   const [source, setSource] = useState<PlaySource>(null);
@@ -63,7 +65,9 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
 
   // Reset the working grid and selection whenever we move to a new level.
   useEffect(() => {
-    setPlayer(emptyPattern(config.sounds, config.steps));
+    const empty = emptyPattern(config.sounds, config.steps);
+    playerRef.current = empty;
+    setPlayer(empty);
     setSelected(config.sounds[0]);
     setScore(null);
   }, [config]);
@@ -94,17 +98,22 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
   // placing a shape always makes the sound it represents.
   const toggleCell = useCallback(
     (sound: SoundId, step: number) => {
+      // Read live grid from ref (not inside setState). Strict Mode double-invokes
+      // updaters; mutating a outer `turningOn` there flips true→false and silences re-adds.
+      const row = (playerRef.current[sound] ?? []).slice();
+      const turningOn = !row[step];
+      row[step] = turningOn;
+      playerRef.current = { ...playerRef.current, [sound]: row };
       setPlayer((prev) => {
-        const row = (prev[sound] ?? []).slice();
-        const turningOn = !row[step];
-        row[step] = turningOn;
-        if (turningOn) {
-          void audioEngine.resume().then(() =>
-            audioEngine.trigger(sound, audioEngine.currentTime + 0.01)
-          );
-        }
-        return { ...prev, [sound]: row };
+        const r = (prev[sound] ?? []).slice();
+        r[step] = turningOn;
+        return { ...prev, [sound]: r };
       });
+      if (turningOn) {
+        void audioEngine.resume().then(() =>
+          audioEngine.trigger(sound, audioEngine.currentTime + 0.01)
+        );
+      }
     },
     []
   );
@@ -122,7 +131,9 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
 
   const clear = useCallback(() => {
     stop();
-    setPlayer(emptyPattern(config.sounds, config.steps));
+    const empty = emptyPattern(config.sounds, config.steps);
+    playerRef.current = empty;
+    setPlayer(empty);
   }, [stop, config]);
 
   const retry = useCallback(() => {
@@ -132,7 +143,9 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
     // Daily retry keeps the grid so players can tweak and resubmit; practice
     // still wipes the board for a fresh attempt at the level.
     if (!isDaily) {
-      setPlayer(emptyPattern(config.sounds, config.steps));
+      const empty = emptyPattern(config.sounds, config.steps);
+      playerRef.current = empty;
+      setPlayer(empty);
     }
   }, [stop, config, isDaily]);
 

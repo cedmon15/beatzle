@@ -320,32 +320,17 @@ button {
 /* ---------- Grid ---------- */
 /* The grid scrolls horizontally only when the steps don't fit (mainly 16-step
    grids on phones). --label-w / --cell-size are tuned per breakpoint below so
-   small grids fill the width and wide ones stay tappable. The right-edge fade
-   is a flat scroll affordance; it sits above the scrolling content. */
+   small grids fill the panel without scrolling. Labels share each row with their
+   cells (stretch) so icon boxes stay vertically aligned on every screen size. */
 .grid-wrap {
   --label-w: 116px;
-  position: relative;
+  --cell-gap: 5px;
   padding: var(--s-4) var(--s-3);
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior-x: contain;
-  scroll-snap-type: x proximity;
-}
-.grid-wrap::after {
-  content: "";
-  position: absolute;
-  top: 0;
-  right: 0;
-  width: 26px;
-  height: 100%;
-  pointer-events: none;
-  background: linear-gradient(to right, transparent, var(--card));
-  /* Hidden until the lane actually overflows (toggled by .grid-wrap--scroll). */
-  opacity: 0;
-  transition: opacity 0.15s linear;
-}
-.grid-wrap--scroll::after {
-  opacity: 1;
+  /* Cell sizing uses 100cqw so lanes fit the panel, not the full viewport. */
+  container-type: inline-size;
 }
 .grid {
   display: flex;
@@ -355,24 +340,25 @@ button {
 }
 .grid__row {
   display: flex;
-  align-items: center;
+  align-items: stretch;
   gap: var(--s-3);
 }
 /* Each instrument lane is a recessed strip with its color flagged on the left.
-   Sticky so the instrument stays visible while the steps scroll under it. */
+   Sticky only while the lane scrolls (.grid-wrap--scroll). */
 .grid__label {
-  position: sticky;
-  left: 0;
+  position: relative;
   z-index: 2;
-  /* Purely presentational; never swallow a tap meant for a step cell that has
-     scrolled under the sticky label. */
+  /* Purely presentational; never swallow a tap meant for a step cell. */
   pointer-events: none;
   display: flex;
   align-items: center;
+  justify-content: flex-start;
   gap: 8px;
   width: var(--label-w, 116px);
+  min-width: 0;
+  max-width: var(--label-w, 116px);
   flex-shrink: 0;
-  padding: 6px 8px;
+  padding: 0 8px;
   font-size: 0.78rem;
   font-weight: 500;
   text-transform: uppercase;
@@ -380,6 +366,12 @@ button {
   background: var(--paper-2);
   border: var(--border-thin);
   border-radius: var(--r-btn);
+  box-sizing: border-box;
+}
+.grid-wrap--scroll .grid__label {
+  position: sticky;
+  left: 0;
+  background: var(--paper-2);
 }
 .grid__label .glyph {
   width: 16px;
@@ -395,9 +387,11 @@ button {
 }
 .grid__cells {
   display: flex;
-  gap: 5px;
-  /* Default (laptop): fixed comfortable cells. Phone/tablet override --cell-size
-     with a fluid clamp that divides the leftover width by --steps. */
+  align-items: center;
+  gap: var(--cell-gap);
+}
+/* Lane sizing vars (--steps, --beat-extra) are set on .grid; cells inherit --cell-size. */
+.grid:not(.grid--mini) {
   --cell-size: 36px;
 }
 .cell {
@@ -405,7 +399,6 @@ button {
   width: var(--cell-size);
   height: var(--cell-size);
   flex-shrink: 0;
-  scroll-snap-align: start;
   border-radius: var(--r-cell);
   background: var(--card);
   border: var(--border-thin);
@@ -902,10 +895,15 @@ button {
   .grid-wrap {
     --label-w: 104px;
   }
-  .grid__cells {
+  .grid:not(.grid--mini) {
     --cell-size: clamp(
-      34px,
-      calc((100vw - 92px - var(--label-w)) / var(--steps) - 5px),
+      30px,
+      calc(
+        (
+            100cqw - var(--label-w) - var(--s-3) - var(--beat-extra, 0px) -
+              (var(--steps) - 1) * var(--cell-gap)
+          ) / var(--steps)
+      ),
       48px
     );
   }
@@ -918,6 +916,10 @@ button {
   }
   .home-hero {
     grid-template-columns: 1fr;
+  }
+  /* Home kit: no good spot once the hero stacks — headline + daily CTA carry the page. */
+  .home-kit {
+    display: none;
   }
   .intro {
     grid-template-columns: 1fr;
@@ -949,20 +951,29 @@ button {
     font-size: 0.68rem;
   }
 
-  /* Grid: trim side padding + label, size cells to fill small grids and scroll
-     wide ones with a tappable floor. */
+  /* Grid: icon-only labels; row stretch keeps icons aligned with step cells. */
   .grid-wrap {
-    --label-w: 80px;
+    --label-w: 36px;
     padding: var(--s-3) var(--s-2);
   }
   .grid__label {
+    padding: 0;
+    justify-content: center;
     font-size: 0.66rem;
-    gap: 6px;
+    gap: 0;
   }
-  .grid__cells {
+  .grid__label-text {
+    display: none;
+  }
+  .grid:not(.grid--mini) {
     --cell-size: clamp(
-      40px,
-      calc((100vw - 64px - var(--label-w)) / var(--steps) - 5px),
+      28px,
+      calc(
+        (
+            100cqw - var(--label-w) - var(--s-3) - var(--beat-extra, 0px) -
+              (var(--steps) - 1) * var(--cell-gap)
+          ) / var(--steps)
+      ),
       48px
     );
   }
