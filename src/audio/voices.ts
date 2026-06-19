@@ -165,13 +165,14 @@ const rim: Voice = (ctx, t, out) => {
 
 /** Bright tubular "Bell": inharmonic sine partials — clearer ping than the old square cowbell. */
 const cowbell: Voice = (ctx, t, out) => {
+  // Three partials stack at the attack; keep master + amps lower so Bell sits with rim/tom, not above snare.
   const partials = [
-    { freq: 587, amp: 0.55, decay: 0.38 },
-    { freq: 1397, amp: 0.35, decay: 0.22 },
-    { freq: 2349, amp: 0.2, decay: 0.12 },
+    { freq: 587, amp: 0.45, decay: 0.38 },
+    { freq: 1397, amp: 0.28, decay: 0.22 },
+    { freq: 2349, amp: 0.16, decay: 0.12 },
   ];
   const master = ctx.createGain();
-  master.gain.value = 0.85;
+  master.gain.value = 0.55;
   master.connect(out);
 
   for (const { freq, amp, decay } of partials) {
