@@ -4,6 +4,10 @@ import { audioEngine } from "../audio/AudioEngine";
 import { Sequencer } from "../audio/Sequencer";
 import { generateDailyPattern, generatePattern } from "../game/generator";
 import { getDailyLevel, getLevel, levelSeed } from "../game/levels";
+import {
+  loadPracticeProgress,
+  savePracticeProgress,
+} from "../game/practiceProgress";
 import { scorePattern } from "../game/scoring";
 
 export type PlaySource = "target" | "player" | null;
@@ -47,11 +51,26 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
   if (!seqRef.current) seqRef.current = new Sequencer();
 
   const isDaily = puzzle.kind === "daily";
-  const [level, setLevel] = useState(
-    puzzle.kind === "level" ? puzzle.level : 0
+  // Practice reads browser storage once on mount so returning players jump back
+  // to their last level; daily ignores this entirely.
+  const savedPractice = useMemo(
+    () => (puzzle.kind === "level" ? loadPracticeProgress() : null),
+    [puzzle.kind]
   );
-  // Daily skips the intro screen — the home CTA already committed the player.
-  const [phase, setPhase] = useState<GamePhase>(isDaily ? "building" : "intro");
+  const [level, setLevel] = useState(() =>
+    puzzle.kind === "level" ? savedPractice!.level : 0
+  );
+  // Daily skips intro (home CTA committed them). Resumed practice skips intro too.
+  const [phase, setPhase] = useState<GamePhase>(() => {
+    if (isDaily) return "building";
+    if (
+      savedPractice &&
+      (savedPractice.hasBegun || savedPractice.level > 1)
+    ) {
+      return "building";
+    }
+    return "intro";
+  });
   const [player, setPlayer] = useState<Pattern>({});
   const playerRef = useRef(player);
   playerRef.current = player;
@@ -212,7 +231,10 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
   const begin = useCallback(() => {
     void audioEngine.resume();
     setPhase("building");
-  }, []);
+    if (!isDaily) {
+      savePracticeProgress({ level, hasBegun: true });
+    }
+  }, [isDaily, level]);
 
   const check = useCallback(() => {
     stop();
@@ -243,7 +265,11 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
 
   const nextLevel = useCallback(() => {
     stop();
-    setLevel((l) => l + 1);
+    setLevel((l) => {
+      const next = l + 1;
+      savePracticeProgress({ level: next, hasBegun: true });
+      return next;
+    });
     setPhase("building");
   }, [stop]);
 

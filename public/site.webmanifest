@@ -1,0 +1,18 @@
+{
+  "name": "Groovle",
+  "short_name": "Groovle",
+  "description": "Groovle - hear a beat, recreate it. A hyper-casual audio puzzle game.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#e9dcc2",
+  "theme_color": "#e9dcc2",
+  "lang": "en",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

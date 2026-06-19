@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-label="Groovle">
+  <rect width="1200" height="630" fill="#e9dcc2"/>
+  <rect x="80" y="200" width="220" height="88" rx="6" fill="#ff5b24" stroke="#15120b" stroke-width="4"/>
+  <text x="100" y="260" fill="#15120b" font-family="system-ui,sans-serif" font-size="42" font-weight="800">groovle</text>
+  <g transform="translate(480 240)">
+    <circle cx="36" cy="36" r="28" fill="#2b45e6" stroke="#15120b" stroke-width="4"/>
+    <rect x="96" y="8" width="56" height="56" fill="#ef3829" stroke="#15120b" stroke-width="4"/>
+    <polygon points="200,8 248,72 152,72" fill="#ffc21a" stroke="#15120b" stroke-width="4" stroke-linejoin="round"/>
+  </g>
+</svg>
