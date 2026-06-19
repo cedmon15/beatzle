@@ -1,5 +1,5 @@
 import type { SoundId } from "../types";
-import { VOICES } from "./voices";
+import { VOICES, warmNoiseBuffer } from "./voices";
 
 /**
  * Owns the single shared AudioContext and master gain for the whole app.
@@ -12,6 +12,7 @@ import { VOICES } from "./voices";
 export class AudioEngine {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
+  private warming = false;
 
   /** Lazily create the context (only valid inside a user gesture on some browsers). */
   private ensure(): AudioContext {
@@ -41,6 +42,23 @@ export class AudioEngine {
 
   get context(): AudioContext {
     return this.ensure();
+  }
+
+  /**
+   * Unlock audio after a menu/navigation click. Deferred to a microtask so the
+   * mode switch paints immediately; cold-start (~200ms) runs right after while
+   * the user gesture is still active, before they reach the grid.
+   */
+  warmup(): void {
+    if (this.ctx || this.warming) return;
+    this.warming = true;
+    queueMicrotask(() => {
+      void this.resume()
+        .then(() => warmNoiseBuffer(this.context))
+        .finally(() => {
+          this.warming = false;
+        });
+    });
   }
 
   /** Schedule a single hit of `sound` at audio-clock time `time`. */

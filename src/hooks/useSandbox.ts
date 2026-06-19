@@ -93,15 +93,23 @@ export function useSandbox() {
     const turningOn = !row[step];
     row[step] = turningOn;
     patternRef.current = { ...patternRef.current, [sound]: row };
+    // Sync the sequencer immediately so the edit is not lost between setState
+    // and the live-editing effect (scheduler scans every ~25ms while playing).
+    if (seqRef.current?.isPlaying) {
+      seqRef.current.updatePattern(patternRef.current);
+    }
     setPattern((prev) => {
       const r = (prev[sound] ?? new Array(STEPS).fill(false)).slice();
       r[step] = turningOn;
       return { ...prev, [sound]: r };
     });
     if (turningOn) {
-      void audioEngine
-        .resume()
-        .then(() => audioEngine.trigger(sound, audioEngine.currentTime + 0.01));
+      // Preview on placement only when idle — the running loop already plays hits.
+      if (!seqRef.current?.isPlaying) {
+        void audioEngine
+          .resume()
+          .then(() => audioEngine.trigger(sound, audioEngine.currentTime + 0.01));
+      }
     }
   }, []);
 
@@ -131,9 +139,7 @@ export function useSandbox() {
 
   const selectSound = useCallback((id: SoundId) => {
     setSelected(id);
-    void audioEngine
-      .resume()
-      .then(() => audioEngine.trigger(id, audioEngine.currentTime + 0.01));
+    // Palette auditions on chip click — avoid duplicate resume/trigger here.
   }, []);
 
   // Build a self-contained remix link and reflect it in the address bar so the

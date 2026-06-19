@@ -1,10 +1,15 @@
+import { useCallback, useEffect, useState } from "react";
 import type { Puzzle as PuzzleDescriptor } from "../hooks/useGame";
-import { useGame } from "../hooks/useGame";
+import { MAX_PEEKS, useGame } from "../hooks/useGame";
+import { useClearAnimation } from "../hooks/useClearAnimation";
+import { SOUNDS } from "../game/sounds";
+import { ClearBurst } from "./ClearBurst";
 import { Header } from "./Header";
 import { LevelIntro } from "./LevelIntro";
 import { Grid } from "./Grid";
 import { Palette } from "./Palette";
 import { TransportControls } from "./TransportControls";
+import { HowToPlayTour } from "./HowToPlayTour";
 import { ResultModal } from "./ResultModal";
 
 // One puzzle screen for both the Daily and Practice modes. Owns game state via
@@ -17,16 +22,56 @@ interface PuzzleProps {
 }
 
 export function Puzzle({ puzzle, onHome }: PuzzleProps) {
-  const { config, phase, isDaily, player, target, selected, playhead, source, score, actions } =
-    useGame(puzzle);
+  const [showHowToPlay, setShowHowToPlay] = useState(false);
+  const {
+    config,
+    phase,
+    isDaily,
+    player,
+    target,
+    selected,
+    playhead,
+    source,
+    score,
+    peekedSounds,
+    peeksRemaining,
+    isolatedSound,
+    canPeek,
+    actions,
+  } = useGame(puzzle);
+
+  const targetPlaying = source === "target";
+  const paletteHint = (() => {
+    if (!targetPlaying || !canPeek) return "Tap a shape to hear it";
+    if (peeksRemaining > 0) {
+      return `Tap a shape to focus that layer · ${peeksRemaining} left`;
+    }
+    return "Tap an unlocked shape to focus it";
+  })();
 
   const hasHits = config.sounds.some((id) => player[id]?.some(Boolean));
+  const { gridRef, handleClear, burst, dismissBurst } = useClearAnimation(actions.clear);
+
+  const openHowToPlay = useCallback(() => {
+    setShowHowToPlay(true);
+  }, []);
+
+  const handleCheck = useCallback(() => {
+    setShowHowToPlay(false);
+    actions.check();
+  }, [actions]);
+
+  // Tour must not overlap the result screen (e.g. if Check was clicked mid-tour).
+  useEffect(() => {
+    if (phase === "result") setShowHowToPlay(false);
+  }, [phase]);
 
   return (
     <>
       <Header
         mode={isDaily ? "daily" : "practice"}
         onHome={onHome}
+        onHowToPlay={isDaily ? undefined : openHowToPlay}
         level={config.level}
         genre={config.genre}
       />
@@ -36,31 +81,47 @@ export function Puzzle({ puzzle, onHome }: PuzzleProps) {
           <LevelIntro config={config} onStart={actions.begin} />
         </main>
       ) : (
-        <main className="stage">
+        <main className="stage" data-tour="stage">
           <div className="build-prompt">
-            <b>{config.steps}-step grid.</b>
-            <span>{config.hint}</span>
+            {isDaily ? (
+              <button
+                type="button"
+                className="btn btn--sm btn--primary build-prompt__help"
+                onClick={openHowToPlay}
+                aria-label="How to play"
+              >
+                How to play
+              </button>
+            ) : (
+              <>
+                <b>{config.steps}-step grid.</b>
+                <span>{config.hint}</span>
+              </>
+            )}
           </div>
 
           <div className="panel">
             <TransportControls
               source={source}
-              canCheck={hasHits}
+              canCheck={hasHits && !showHowToPlay}
+              isolatedLabel={
+                isolatedSound ? SOUNDS[isolatedSound].label : undefined
+              }
               onPlayTarget={actions.playTarget}
               onPlayPlayer={actions.playPlayer}
               onStop={actions.stop}
-              onCheck={actions.check}
+              onCheck={handleCheck}
             />
           </div>
 
-          <div className="panel">
+          <div className="panel" data-tour="grid">
             <div className="panel__head">
               <span className="label">Step grid</span>
               {isDaily ? (
                 <button
                   type="button"
                   className="btn btn--sm"
-                  onClick={actions.clear}
+                  onClick={handleClear}
                   disabled={!hasHits}
                   aria-label="Clear grid"
                 >
@@ -70,7 +131,7 @@ export function Puzzle({ puzzle, onHome }: PuzzleProps) {
                 <span className="label">Tap to place a shape</span>
               )}
             </div>
-            <div className="grid-wrap">
+            <div className="grid-wrap" ref={gridRef}>
               <Grid
                 sounds={config.sounds}
                 pattern={player}
@@ -81,15 +142,36 @@ export function Puzzle({ puzzle, onHome }: PuzzleProps) {
             </div>
           </div>
 
-          <div className="panel">
+          <div className="panel" data-tour="palette">
             <div className="panel__head">
               <span className="label">Your kit</span>
-              <span className="label">Tap a shape to hear it</span>
+              <span className="label palette-hint">
+                {paletteHint}
+                {targetPlaying && canPeek && (
+                  <span className="peek-pips" aria-hidden="true">
+                    {Array.from({ length: MAX_PEEKS }, (_, i) => (
+                      <span
+                        key={i}
+                        className={
+                          i < peeksRemaining
+                            ? "peek-pip peek-pip--full"
+                            : "peek-pip peek-pip--spent"
+                        }
+                      />
+                    ))}
+                  </span>
+                )}
+              </span>
             </div>
             <Palette
               sounds={config.sounds}
               selected={selected}
               onSelect={actions.selectSound}
+              targetPlaying={targetPlaying && canPeek}
+              peekedSounds={peekedSounds}
+              peeksRemaining={peeksRemaining}
+              isolatedSound={isolatedSound}
+              onIsolate={canPeek ? actions.isolateLayer : undefined}
             />
           </div>
         </main>
@@ -107,6 +189,15 @@ export function Puzzle({ puzzle, onHome }: PuzzleProps) {
           onHome={onHome}
         />
       )}
+      {burst && <ClearBurst particles={burst} onDone={dismissBurst} />}
+      <HowToPlayTour
+        open={showHowToPlay}
+        onClose={() => setShowHowToPlay(false)}
+        source={source}
+        isolatedSound={isolatedSound}
+        canPeek={canPeek}
+        onStopPlayback={actions.stop}
+      />
     </>
   );
 }

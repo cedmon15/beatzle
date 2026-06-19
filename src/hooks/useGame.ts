@@ -8,6 +8,14 @@ import { scorePattern } from "../game/scoring";
 
 export type PlaySource = "target" | "player" | null;
 
+/** Layer peeks granted per puzzle attempt (mini-crossword style hints). */
+export const MAX_PEEKS = 2;
+
+/** Target pattern filtered to a single instrument row for layer isolation. */
+function soloPattern(target: Pattern, sound: SoundId): Pattern {
+  return { [sound]: target[sound] };
+}
+
 /**
  * What puzzle this game instance is running. "level" walks the campaign and
  * supports Next; "daily" is the single date-seeded puzzle (no Next). App picks
@@ -46,7 +54,16 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
   const [selected, setSelected] = useState<SoundId>("bass");
   const [playhead, setPlayhead] = useState(-1);
   const [source, setSource] = useState<PlaySource>(null);
+  const sourceRef = useRef<PlaySource>(null);
+  sourceRef.current = source;
   const [score, setScore] = useState<Score | null>(null);
+  // Layer peek: unlocked instruments and active solo while target plays.
+  const [peekedSounds, setPeekedSounds] = useState<Set<SoundId>>(() => new Set());
+  const [isolatedSound, setIsolatedSound] = useState<SoundId | null>(null);
+  const peekedSoundsRef = useRef(peekedSounds);
+  peekedSoundsRef.current = peekedSounds;
+  const isolatedSoundRef = useRef(isolatedSound);
+  isolatedSoundRef.current = isolatedSound;
 
   // The daily puzzle is fixed for the session (seeded by today's date). Computing
   // it once keeps config/seed stable across renders.
@@ -62,6 +79,16 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
     () => generatePattern(seed, config.genre, config.steps, config.sounds),
     [seed, config]
   );
+  const targetRef = useRef(target);
+  targetRef.current = target;
+
+  const peeksRemaining = MAX_PEEKS - peekedSounds.size;
+  const canPeek = config.sounds.length > 1;
+
+  const resetPeeks = useCallback(() => {
+    setPeekedSounds(new Set());
+    setIsolatedSound(null);
+  }, []);
 
   // Reset the working grid and selection whenever we move to a new level.
   useEffect(() => {
@@ -70,12 +97,14 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
     setPlayer(empty);
     setSelected(config.sounds[0]);
     setScore(null);
-  }, [config]);
+    resetPeeks();
+  }, [config, resetPeeks]);
 
   const stop = useCallback(() => {
     seqRef.current?.stop();
     setPlayhead(-1);
     setSource(null);
+    setIsolatedSound(null);
   }, []);
 
   const playPattern = useCallback(
@@ -91,8 +120,47 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
     [config]
   );
 
-  const playTarget = useCallback(() => playPattern("target", target), [playPattern, target]);
-  const playPlayer = useCallback(() => playPattern("player", player), [playPattern, player]);
+  const playTarget = useCallback(() => {
+    setIsolatedSound(null);
+    playPattern("target", target);
+  }, [playPattern, target]);
+
+  const playPlayer = useCallback(() => {
+    setIsolatedSound(null);
+    playPattern("player", player);
+  }, [playPattern, player]);
+
+  // Layer peek: solo one target instrument while reference loop is playing.
+  const isolateLayer = useCallback(
+    (sound: SoundId) => {
+      if (sourceRef.current !== "target" || !canPeek) return;
+
+      const t = targetRef.current;
+
+      if (isolatedSoundRef.current === sound) {
+        setIsolatedSound(null);
+        seqRef.current?.updatePattern(t);
+        return;
+      }
+
+      const alreadyPeeked = peekedSoundsRef.current.has(sound);
+      const remaining = MAX_PEEKS - peekedSoundsRef.current.size;
+      if (!alreadyPeeked && remaining <= 0) return;
+
+      if (!alreadyPeeked) {
+        setPeekedSounds((prev) => new Set([...prev, sound]));
+      }
+      setIsolatedSound(sound);
+      seqRef.current?.updatePattern(soloPattern(t, sound));
+    },
+    [canPeek]
+  );
+
+  // Live editing: push grid changes into a running "Play yours" loop so edits
+  // are heard on the next pass without stopping and restarting playback.
+  useEffect(() => {
+    if (source === "player") seqRef.current?.updatePattern(player);
+  }, [player, source]);
 
   // Toggle a single (sound, step) cell and give immediate audio feedback so
   // placing a shape always makes the sound it represents.
@@ -104,15 +172,25 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
       const turningOn = !row[step];
       row[step] = turningOn;
       playerRef.current = { ...playerRef.current, [sound]: row };
+      // Sync the sequencer immediately so the edit is not lost between setState
+      // and the live-editing effect (scheduler scans every ~25ms while playing).
+      if (seqRef.current?.isPlaying && sourceRef.current === "player") {
+        seqRef.current.updatePattern(playerRef.current);
+      }
       setPlayer((prev) => {
         const r = (prev[sound] ?? []).slice();
         r[step] = turningOn;
         return { ...prev, [sound]: r };
       });
       if (turningOn) {
-        void audioEngine.resume().then(() =>
-          audioEngine.trigger(sound, audioEngine.currentTime + 0.01)
-        );
+        // Preview on placement only when idle — suppress while any loop plays
+        // so reference + placement don't stack into noise.
+        const loopPlaying = seqRef.current?.isPlaying;
+        if (!loopPlaying) {
+          void audioEngine.resume().then(() =>
+            audioEngine.trigger(sound, audioEngine.currentTime + 0.01)
+          );
+        }
       }
     },
     []
@@ -140,6 +218,7 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
     stop();
     setScore(null);
     setPhase("building");
+    resetPeeks();
     // Daily retry keeps the grid so players can tweak and resubmit; practice
     // still wipes the board for a fresh attempt at the level.
     if (!isDaily) {
@@ -147,7 +226,7 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
       playerRef.current = empty;
       setPlayer(empty);
     }
-  }, [stop, config, isDaily]);
+  }, [stop, config, isDaily, resetPeeks]);
 
   const nextLevel = useCallback(() => {
     stop();
@@ -170,6 +249,10 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
     source,
     score,
     isPlaying: source !== null,
+    peekedSounds,
+    peeksRemaining,
+    isolatedSound,
+    canPeek,
     actions: {
       begin,
       playTarget,
@@ -177,6 +260,7 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
       stop,
       toggleCell,
       selectSound: setSelected,
+      isolateLayer,
       check,
       clear,
       retry,

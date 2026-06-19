@@ -25,7 +25,7 @@ const CURATED: Omit<LevelConfig, "level">[] = [
     sounds: ["bass", "snare"],
     genre: "boombap",
     bpm: 92,
-    hint: "Two shapes now. The Crack lands on the off-beats.",
+    hint: "Two shapes now. The Crack lands on the off-beats. Stuck? While the beat plays, tap a shape to hear just that layer (2 per level).",
   },
   {
     steps: 8,
@@ -213,7 +213,7 @@ export function getLevel(level: number): LevelConfig {
     sounds: ALL,
     genre,
     bpm: [88, 120, 115, 140][(level - 1) % 4],
-    hint: "Recreate the full pattern. Trust your ears.",
+    hint: "Recreate the full pattern. Trust your ears. While the beat plays, tap a shape to focus one layer (2 peeks).",
   };
 }
 
@@ -230,7 +230,7 @@ export function getDailyLevel(date = new Date()): LevelConfig & { seed: number }
     sounds: pickDailyKit(date, genre),
     genre,
     bpm: DAILY_BPM[genre],
-    hint: "Today's beat. Everyone gets the same one - share your score!",
+    hint: "",
     seed: dailySeed(date),
   };
 }

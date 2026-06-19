@@ -1,14 +1,15 @@
-import { useState } from "react";
-import type { Genre } from "../types";
-import { SOUNDS } from "../game/sounds";
 import { useSandbox } from "../hooks/useSandbox";
+import { useClearAnimation } from "../hooks/useClearAnimation";
+import { ClearBurst } from "./ClearBurst";
 import { Grid } from "./Grid";
 import { Palette } from "./Palette";
 import { Header } from "./Header";
 
 // Sandbox screen (mode === "sandbox"): a free beat-builder with no target or
-// score. Players get a full kit plus generation tools, then can copy a remix
-// link. Mounted/unmounted by App when entering/leaving the Sandbox mode.
+// score. Mounted/unmounted by App when entering/leaving the Sandbox mode.
+
+/* Genre + generator tools disabled for now — re-enable when procedural beats are needed again.
+import type { Genre } from "../types";
 
 const GENRES: { id: Genre; label: string }[] = [
   { id: "boombap", label: "Boom Bap" },
@@ -21,16 +22,18 @@ const GENRES: { id: Genre; label: string }[] = [
   { id: "reggaeton", label: "Reggaeton" },
   { id: "lofi", label: "Lo-Fi" },
 ];
+*/
 
 interface SandboxProps {
   onHome: () => void;
 }
 
 export function Sandbox({ onHome }: SandboxProps) {
-  const { genre, bpm, steps, pattern, selected, playhead, playing, sounds, hasHits, actions } =
+  const { bpm, steps, pattern, selected, playhead, playing, sounds, hasHits, actions } =
     useSandbox();
-  const [toast, setToast] = useState("");
+  const { gridRef, handleClear, burst, dismissBurst } = useClearAnimation(actions.clear);
 
+  /* Remix link copy disabled while generator/genre UI is commented out.
   const flash = (msg: string) => {
     setToast(msg);
     window.setTimeout(() => setToast(""), 2400);
@@ -45,38 +48,34 @@ export function Sandbox({ onHome }: SandboxProps) {
       flash("Link is in the address bar");
     }
   };
+  */
 
   return (
     <>
-      <Header mode="sandbox" onHome={onHome} genre={genre} />
+      <Header mode="sandbox" onHome={onHome} />
       <main className="stage">
-      <div className="build-prompt">
-        <b>Sandbox.</b>
-        <span>Build a beat from scratch, or let the tools start you off.</span>
-      </div>
+        <div className="build-prompt">
+          <b>Sandbox.</b>
+          <span>Build a beat from scratch on the step grid.</span>
+        </div>
 
-      <div className="panel">
-        <div className="sandbox-controls">
+        <div className="panel sandbox-header">
           <button
-            className={`btn btn--primary`}
+            type="button"
+            className="btn btn--primary"
             onClick={playing ? actions.stop : actions.play}
           >
             {playing ? "■ Stop" : "▶ Play"}
           </button>
-
-          <div className="sandbox-group" role="group" aria-label="Genre">
-            {GENRES.map((g) => (
-              <button
-                key={g.id}
-                className={`pill${genre === g.id ? " pill--active" : ""}`}
-                onClick={() => actions.setGenre(g.id)}
-                aria-pressed={genre === g.id}
-              >
-                {g.label}
-              </button>
-            ))}
-          </div>
-
+          <button
+            type="button"
+            className="btn"
+            onClick={handleClear}
+            disabled={!hasHits}
+            aria-label="Clear grid"
+          >
+            ⌫ Clear
+          </button>
           <label className="sandbox-bpm">
             <span className="label">Tempo</span>
             <input
@@ -91,52 +90,38 @@ export function Sandbox({ onHome }: SandboxProps) {
           </label>
         </div>
 
-        <div className="sandbox-tools">
-          <button className="btn" onClick={actions.generate}>
-            ✨ Generate beat
-          </button>
-          <button className="btn" onClick={actions.fillSelected}>
-            + Fill {SOUNDS[selected].label}
-          </button>
-          <button className="btn" onClick={actions.variation} disabled={!hasHits}>
-            ↻ Variation
-          </button>
-          <button className="btn" onClick={actions.clear} disabled={!hasHits}>
-            ⌫ Clear
-          </button>
-          <div className="transport__spacer" />
-          <button className="btn btn--accent2" onClick={share} disabled={!hasHits}>
-            ⇪ Copy remix link
-          </button>
+        {/* Old genre + generator toolbar — restore alongside GENRES when needed again.
+        <div className="panel">
+          <div className="sandbox-controls">...</div>
+          <div className="sandbox-tools">...</div>
         </div>
-      </div>
+        */}
 
-      <div className="panel">
-        <div className="panel__head">
-          <span className="label">Step grid</span>
-          <span className="label">Tap to place a shape</span>
+        <div className="panel">
+          <div className="panel__head">
+            <span className="label">Step grid</span>
+            <span className="label">Tap to place a shape</span>
+          </div>
+          <div className="grid-wrap" ref={gridRef}>
+            <Grid
+              sounds={sounds}
+              pattern={pattern}
+              steps={steps}
+              playhead={playing ? playhead : -1}
+              onToggle={actions.toggleCell}
+            />
+          </div>
         </div>
-        <div className="grid-wrap">
-          <Grid
-            sounds={sounds}
-            pattern={pattern}
-            steps={steps}
-            playhead={playing ? playhead : -1}
-            onToggle={actions.toggleCell}
-          />
-        </div>
-      </div>
 
-      <div className="panel">
-        <div className="panel__head">
-          <span className="label">Your kit</span>
-          <span className="label">Pick a shape, then "Fill"</span>
+        <div className="panel">
+          <div className="panel__head">
+            <span className="label">Your kit</span>
+            <span className="label">Tap a shape to hear it</span>
+          </div>
+          <Palette sounds={sounds} selected={selected} onSelect={actions.selectSound} />
         </div>
-        <Palette sounds={sounds} selected={selected} onSelect={actions.selectSound} />
-      </div>
-
-      <div className="toast toast--sandbox">{toast}</div>
       </main>
+      {burst && <ClearBurst particles={burst} onDone={dismissBurst} />}
     </>
   );
 }

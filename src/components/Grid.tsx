@@ -1,4 +1,5 @@
-import { useEffect, useRef } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import type { CSSProperties } from "react";
 import type { Pattern, SoundId } from "../types";
 import { SOUNDS } from "../game/sounds";
@@ -8,7 +9,8 @@ import { Shape } from "./Shape";
 // The step sequencer surface: one row per sound, one column per step. Used both
 // as the interactive build grid and (with readOnly + mini) as the target preview
 // on the result screen. Beat separators are added every 4 steps on larger grids
-// to help players read the rhythm.
+// to help players read the rhythm. Sixteen-step grids stack as two halves (steps
+// 1–8 then 9–16, each with every instrument row) when the lane would overflow.
 
 interface GridProps {
   sounds: SoundId[];
@@ -20,6 +22,8 @@ interface GridProps {
   mini?: boolean;
 }
 
+const OVERFLOW_THRESHOLD = 28;
+
 export function Grid({
   sounds,
   pattern,
@@ -30,33 +34,46 @@ export function Grid({
   mini,
 }: GridProps) {
   const gridRef = useRef<HTMLDivElement>(null);
+  const splitLanes = !mini && steps >= 16;
+  const [isWrapped, setIsWrapped] = useState(false);
 
-  // Toggle sticky row labels on the enclosing .grid-wrap (Puzzle/Sandbox) only when
-  // the lane truly overflows. No scroll fade — it painted over step cells on mobile.
-  useEffect(() => {
-    const wrap = gridRef.current?.closest<HTMLElement>(".grid-wrap");
-    if (!wrap) return;
-    delete wrap.dataset.gridScrollReady;
+  // Probe unwrapped width on resize; when a 16-step row would scroll, render two
+  // stacked halves (all instruments × 8 steps each). Wide viewports stay one row.
+  useLayoutEffect(() => {
+    const grid = gridRef.current;
+    const wrap = grid?.closest<HTMLElement>(".grid-wrap");
+    if (!grid || !wrap) return;
+
+    if (!splitLanes) {
+      grid.classList.remove("grid--wrap-8");
+      wrap.classList.remove("grid-wrap--scroll");
+      wrap.scrollLeft = 0;
+      setIsWrapped(false);
+      return;
+    }
+
     const sync = () => {
+      grid.classList.remove("grid--wrap-8");
+      // Measure the single-row layout before deciding to stack two halves.
+      flushSync(() => setIsWrapped(false));
+
       const overflow = wrap.scrollWidth - wrap.clientWidth;
-      const needsScroll = overflow > 28;
-      wrap.classList.toggle("grid-wrap--scroll", needsScroll);
-      if (wrap.dataset.gridScrollReady !== "1") {
-        wrap.scrollLeft = 0;
-        wrap.dataset.gridScrollReady = "1";
-      } else if (!needsScroll) {
-        wrap.scrollLeft = 0;
+      const shouldWrap = overflow > OVERFLOW_THRESHOLD;
+
+      flushSync(() => setIsWrapped(shouldWrap));
+      if (shouldWrap) {
+        grid.classList.add("grid--wrap-8");
       }
+
+      wrap.classList.remove("grid-wrap--scroll");
+      wrap.scrollLeft = 0;
     };
+
     sync();
-    wrap.addEventListener("scroll", sync, { passive: true });
     const ro = new ResizeObserver(sync);
     ro.observe(wrap);
-    return () => {
-      wrap.removeEventListener("scroll", sync);
-      ro.disconnect();
-    };
-  }, [steps, sounds.length]);
+    return () => ro.disconnect();
+  }, [splitLanes, sounds.length]);
 
   const laneVars = {
     "--steps": steps,
@@ -64,45 +81,103 @@ export function Grid({
     "--beat-extra": steps >= 8 ? `${Math.floor((steps - 1) / 4) * 9}px` : "0px",
   } as CSSProperties;
 
+  const renderCells = (
+    id: SoundId,
+    row: boolean[],
+    start: number,
+    end: number,
+    inWrappedHalf = false,
+  ) =>
+    Array.from({ length: end - start }).map((_, j) => {
+      const i = start + j;
+      const sound = SOUNDS[id];
+      const color = `var(${sound.colorVar})`;
+      // Beat margin every 4 steps; skip at the first cell of a wrapped half so
+      // steps 1–8 and 9–16 columns line up (half divider replaces bar-3 margin).
+      const isBeatStart =
+        steps >= 8 &&
+        i > 0 &&
+        i % 4 === 0 &&
+        !(inWrappedHalf && start > 0 && i === start);
+      return (
+        <Cell
+          key={i}
+          on={!!row[i]}
+          shape={sound.shape}
+          color={color}
+          isPlayhead={playhead === i}
+          isBeatStart={isBeatStart}
+          readOnly={readOnly}
+          onClick={() => onToggle?.(id, i)}
+          label={`${sound.label} step ${i + 1}`}
+          soundId={id}
+          step={i}
+        />
+      );
+    });
+
+  const renderSoundRow = (id: SoundId, start: number, end: number) => {
+    const sound = SOUNDS[id];
+    const row = pattern[id] ?? [];
+    const color = `var(${sound.colorVar})`;
+    return (
+      <div className="grid__row" key={start === 0 ? id : `${id}-high`}>
+        <div className="grid__label" aria-label={sound.label}>
+          <span className="glyph">
+            <Shape kind={sound.shape} color={color} />
+          </span>
+          <span className="grid__label-text">{sound.label}</span>
+        </div>
+        <div className="grid__cells">{renderCells(id, row, start, end, true)}</div>
+      </div>
+    );
+  };
+
   return (
     <div
       ref={gridRef}
-      className={`grid${mini ? " grid--mini" : ""}`}
+      className={`grid${mini ? " grid--mini" : ""}${splitLanes ? " grid--split-16" : ""}`}
       style={mini ? undefined : laneVars}
     >
-      {sounds.map((id) => {
-        const sound = SOUNDS[id];
-        const row = pattern[id] ?? [];
-        const color = `var(${sound.colorVar})`;
-        return (
-          <div className="grid__row" key={id}>
-            <div className="grid__label" aria-label={sound.label}>
-              <span className="glyph">
-                <Shape kind={sound.shape} color={color} />
-              </span>
-              <span className="grid__label-text">{sound.label}</span>
-            </div>
-            <div
-              className="grid__cells"
-              style={mini ? ({ "--steps": steps } as CSSProperties) : undefined}
-            >
-              {Array.from({ length: steps }).map((_, i) => (
-                <Cell
-                  key={i}
-                  on={!!row[i]}
-                  shape={sound.shape}
-                  color={color}
-                  isPlayhead={playhead === i}
-                  isBeatStart={steps >= 8 && i > 0 && i % 4 === 0}
-                  readOnly={readOnly}
-                  onClick={() => onToggle?.(id, i)}
-                  label={`${sound.label} step ${i + 1}`}
-                />
-              ))}
-            </div>
+      {splitLanes && isWrapped ? (
+        <>
+          <div className="grid__half">
+            {sounds.map((id) => renderSoundRow(id, 0, 8))}
           </div>
-        );
-      })}
+          <div className="grid__half">
+            {sounds.map((id) => renderSoundRow(id, 8, steps))}
+          </div>
+        </>
+      ) : (
+        sounds.map((id) => {
+          const sound = SOUNDS[id];
+          const row = pattern[id] ?? [];
+          const color = `var(${sound.colorVar})`;
+          return (
+            <div className="grid__row" key={id}>
+              <div className="grid__label" aria-label={sound.label}>
+                <span className="glyph">
+                  <Shape kind={sound.shape} color={color} />
+                </span>
+                <span className="grid__label-text">{sound.label}</span>
+              </div>
+              <div
+                className={`grid__cells${splitLanes ? " grid__cells--split" : ""}`}
+                style={mini ? ({ "--steps": steps } as CSSProperties) : undefined}
+              >
+                {splitLanes ? (
+                  <>
+                    <div className="grid__lane">{renderCells(id, row, 0, 8)}</div>
+                    <div className="grid__lane">{renderCells(id, row, 8, steps)}</div>
+                  </>
+                ) : (
+                  renderCells(id, row, 0, steps)
+                )}
+              </div>
+            </div>
+          );
+        })
+      )}
     </div>
   );
 }

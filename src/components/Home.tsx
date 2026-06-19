@@ -1,5 +1,6 @@
 import type { Mode } from "../types";
 import { SOUNDS, ALL_SOUND_IDS } from "../game/sounds";
+import { audioEngine } from "../audio/AudioEngine";
 import { Shape } from "./Shape";
 import { Header } from "./Header";
 
@@ -42,6 +43,12 @@ function formatDailyDate(date = new Date()): string {
 export function Home({ onPick }: HomeProps) {
   const dailyDate = formatDailyDate();
 
+  // Navigate first, then defer audio cold-start so the menu click feels instant.
+  const enter = (mode: Mode) => {
+    onPick(mode);
+    audioEngine.warmup();
+  };
+
   return (
     <>
       <Header mode="menu" />
@@ -69,7 +76,7 @@ export function Home({ onPick }: HomeProps) {
 
         <button
           className="home-daily"
-          onClick={() => onPick("daily")}
+          onClick={() => enter("daily")}
           aria-label="Play today's Daily Puzzle"
         >
           <span className="home-daily__eyebrow">{dailyDate}</span>
@@ -85,7 +92,7 @@ export function Home({ onPick }: HomeProps) {
             <button
               key={c.mode}
               className="home-secondary__card"
-              onClick={() => onPick(c.mode)}
+              onClick={() => enter(c.mode)}
             >
               <span className="home-secondary__title">{c.title}</span>
               <span className="home-secondary__blurb">{c.blurb}</span>

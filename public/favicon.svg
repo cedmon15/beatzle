@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 62 32">
+  <!-- Static favicon: mirrors header .brand__mark (faceplate, shadow, three glyphs). -->
+  <!-- Offset shadow (--sh-sm: 3px 3px 0 ink) -->
+  <rect x="3" y="3" width="59" height="29" rx="2" fill="#15120b" />
+  <!-- Faceplate: 59×29 outer, 3px ink border, 2px corner radius -->
+  <rect
+    x="1.5"
+    y="1.5"
+    width="56"
+    height="26"
+    rx="2"
+    fill="#ff5b24"
+    stroke="#15120b"
+    stroke-width="3"
+  />
+  <!-- Shapes: 7px side pad, 6px vertical pad, 3px gap, 11px glyphs -->
+  <g transform="translate(10 9)">
+    <circle cx="5.5" cy="5.5" r="4.5" fill="#2b45e6" stroke="#15120b" stroke-width="2" />
+  </g>
+  <g transform="translate(24 9)">
+    <rect x="1" y="1" width="9" height="9" fill="#ef3829" stroke="#15120b" stroke-width="2" />
+  </g>
+  <g transform="translate(38 9)">
+    <polygon
+      points="5.5,0.75 10.25,10.25 0.75,10.25"
+      fill="#ffc21a"
+      stroke="#15120b"
+      stroke-width="1.5"
+      stroke-linejoin="round"
+    />
+  </g>
+</svg>

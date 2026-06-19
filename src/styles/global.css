@@ -88,10 +88,18 @@ button {
 .brand__mark i:nth-child(2) {
   background: var(--c-snare);
 }
-.brand__mark i:nth-child(3) {
-  background: var(--c-hat);
-  clip-path: polygon(50% 0, 100% 100%, 0 100%);
-  border: none;
+/* Triangle mark: slightly thinner stroke than the 2px `<i>` borders. */
+.brand__mark-tri {
+  display: block;
+  width: 11px;
+  height: 11px;
+  overflow: hidden;
+}
+.brand__mark-tri polygon {
+  fill: var(--c-hat);
+  stroke: var(--ink);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
 }
 .brand__name {
   font-family: var(--font-display);
@@ -318,10 +326,9 @@ button {
 }
 
 /* ---------- Grid ---------- */
-/* The grid scrolls horizontally only when the steps don't fit (mainly 16-step
-   grids on phones). --label-w / --cell-size are tuned per breakpoint below so
-   small grids fill the panel without scrolling. Labels share each row with their
-   cells (stretch) so icon boxes stay vertically aligned on every screen size. */
+/* Sixteen-step grids stack as 8+8 lanes when the row would overflow (JS toggles
+   .grid--wrap-8). Smaller grids fill the panel without wrapping. Labels share
+   each row with their cells (stretch) so icon boxes stay vertically aligned. */
 .grid-wrap {
   --label-w: 116px;
   --cell-gap: 5px;
@@ -390,9 +397,39 @@ button {
   align-items: center;
   gap: var(--cell-gap);
 }
+/* Sixteen-step grids: two lanes collapse to one row via display:contents on wide
+   screens; wrapped mode stacks two halves (steps 1–8 then 9–16, all instruments). */
+.grid__cells--split {
+  display: flex;
+  gap: var(--cell-gap);
+}
+.grid__cells--split .grid__lane {
+  display: contents;
+}
+.grid--split-16.grid--wrap-8 {
+  min-width: 0;
+  gap: var(--s-3);
+}
+.grid--wrap-8:not(.grid--mini) {
+  --row-steps: 8;
+  --beat-extra: 9px;
+}
+.grid__half {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.grid__half + .grid__half {
+  padding-top: var(--s-3);
+  border-top: var(--border-thin);
+}
+.grid-wrap:has(.grid--wrap-8) {
+  overflow-x: hidden;
+}
 /* Lane sizing vars (--steps, --beat-extra) are set on .grid; cells inherit --cell-size. */
 .grid:not(.grid--mini) {
   --cell-size: 36px;
+  --row-steps: var(--steps);
 }
 .cell {
   position: relative;
@@ -420,8 +457,11 @@ button {
   border-width: var(--bw);
 }
 .cell__shape {
-  width: 26px;
-  height: 26px;
+  /* Scale with --cell-size so glyphs stay centered when cells shrink on phones;
+     fixed 26px overflowed the 22px content box inside a 28px on-cell (3px border). */
+  width: calc(var(--cell-size) * 0.72);
+  height: calc(var(--cell-size) * 0.72);
+  display: block;
   animation: stamp 0.12s cubic-bezier(0.3, 0.8, 0.4, 1);
 }
 @keyframes stamp {
@@ -431,6 +471,24 @@ button {
   to {
     transform: scale(1) rotate(0);
   }
+}
+
+/* Clear animation: shapes tumble off the grid when the user hits Clear. */
+.clear-burst {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 50;
+  overflow: hidden;
+}
+.clear-burst__particle {
+  position: fixed;
+  margin: 0;
+  will-change: transform, left, top, opacity;
+}
+.clear-burst__shape {
+  width: 100%;
+  height: 100%;
 }
 /* Playhead = a hard ink frame sweeping across, no glow. */
 .cell--playhead {
@@ -447,10 +505,11 @@ button {
 .grid--mini .cell {
   width: 22px;
   height: 22px;
+  --cell-size: 22px;
 }
 .grid--mini .cell__shape {
-  width: 15px;
-  height: 15px;
+  width: calc(var(--cell-size) * 0.72);
+  height: calc(var(--cell-size) * 0.72);
 }
 .grid--mini .grid__label {
   width: 92px;
@@ -499,14 +558,53 @@ button {
   width: 18px;
   height: 18px;
 }
-.chip--active {
+/* Layer peek states while reference beat is playing. */
+.chip--isolated {
+  background: var(--accent);
+  outline: 3px solid var(--ink);
+  outline-offset: -1px;
+}
+.chip--peeked {
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+.chip--peeked::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  margin-left: 2px;
   background: var(--ink);
-  color: var(--card);
+  border-radius: 50%;
+  flex-shrink: 0;
 }
-.chip--active .chip__swatch {
-  background: var(--card);
+.chip--peek-locked {
+  opacity: 0.42;
+  cursor: not-allowed;
 }
-
+.chip--peek-locked:hover {
+  transform: none;
+  box-shadow: var(--sh-sm);
+}
+.palette-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.peek-pips {
+  display: inline-flex;
+  gap: 4px;
+}
+.peek-pip {
+  width: 8px;
+  height: 8px;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+}
+.peek-pip--full {
+  background: var(--accent);
+}
+.peek-pip--spent {
+  background: transparent;
+}
 /* ---------- Result overlay ---------- */
 .overlay {
   position: fixed;
@@ -651,6 +749,160 @@ button {
   white-space: nowrap;
 }
 
+/* ---------- How to play tour ---------- */
+.header__help {
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 0.72rem;
+}
+/* Full-screen tour: scrim (10) → bright target (11) → callout (12), sibling layers. */
+.tour-scrim {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background-color: rgba(21, 18, 11, 0.45);
+  z-index: 10;
+}
+/* Lift and brighten the real control the step points at. */
+[data-tour].tour-target--active {
+  position: relative;
+  z-index: 11;
+  filter: brightness(1.18) saturate(1.08);
+  box-shadow: 0 0 0 2px var(--accent), 0 0 18px rgba(255, 176, 46, 0.35);
+}
+button[data-tour].tour-target--active {
+  /* Ghost transport buttons read brighter without washing out label contrast. */
+  background-color: var(--card);
+}
+.panel[data-tour].tour-target--active {
+  background-color: var(--card);
+}
+.tour-callout {
+  position: fixed;
+  z-index: 12;
+  pointer-events: auto;
+  width: min(440px, calc(100vw - 32px));
+}
+.howto__top-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+.tour-close {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 2px solid var(--paper-2);
+  border-radius: var(--r-btn);
+  background: transparent;
+  color: var(--paper-2);
+  font-size: 1.15rem;
+  line-height: 1;
+  font-weight: 700;
+  cursor: pointer;
+}
+.tour-close:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+.tour-callout.howto {
+  /* Floating card — not the full-width centered modal from the old overlay. */
+  max-width: none;
+  margin: 0;
+  border: var(--border);
+}
+.tour-callout .howto__footer {
+  padding: var(--s-2) var(--s-4) var(--s-4);
+}
+.tour-callout .howto__footer .btn:only-child {
+  flex: 1;
+}
+.tour-callout .howto__step-title {
+  font-size: 1.35rem;
+}
+.howto {
+  width: 100%;
+  max-width: 440px;
+  margin: auto;
+  padding: 0 0 var(--s-4);
+  background: var(--card);
+  display: flex;
+  flex-direction: column;
+  box-shadow: var(--sh-lg);
+  max-height: calc(100dvh - 2 * var(--s-4));
+  overflow: hidden;
+}
+.howto__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px var(--s-3);
+  border-bottom: var(--border);
+  background: var(--ink);
+  color: var(--card);
+}
+.howto__title {
+  font-family: var(--font-display);
+  font-size: 0.92rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.howto__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  padding: var(--s-4);
+  overflow-y: auto;
+}
+.howto__step-title {
+  font-family: var(--font-display);
+  font-size: 1.6rem;
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+.howto__step-body {
+  font-size: 0.95rem;
+  line-height: 1.55;
+  color: var(--ink-soft);
+}
+.howto__step-body strong {
+  color: var(--ink);
+  font-weight: 700;
+}
+.howto__shapes {
+  display: flex;
+  gap: var(--s-3);
+  padding-top: var(--s-2);
+}
+.howto__shape {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ink-soft);
+}
+.howto__shape svg {
+  width: 44px;
+  height: 44px;
+}
+.howto__footer {
+  display: flex;
+  gap: var(--s-2);
+  flex-wrap: wrap;
+  padding: var(--s-2) var(--s-4) 0;
+}
+.howto__footer .btn {
+  flex: 1;
+  white-space: nowrap;
+}
+
 /* ---------- Helpers ---------- */
 .build-prompt {
   display: flex;
@@ -665,6 +917,13 @@ button {
   font-family: var(--font-display);
   color: var(--ink);
   font-size: 1rem;
+}
+/* Daily puzzle: How to play leads the build row. */
+.build-prompt__help {
+  padding: 7px 14px;
+  font-size: 0.82rem;
+  text-transform: none;
+  letter-spacing: 0;
 }
 
 /* ---------- Brand as Home button ---------- */
@@ -805,6 +1064,14 @@ button {
 }
 
 /* ---------- Sandbox controls ---------- */
+.sandbox-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-3);
+  padding: var(--s-3);
+  background: var(--card-2);
+}
 .sandbox-controls {
   display: flex;
   flex-wrap: wrap;
@@ -839,6 +1106,9 @@ button {
   display: inline-flex;
   align-items: center;
   gap: 10px;
+  margin-left: auto;
+}
+.sandbox-header .sandbox-bpm {
   margin-left: auto;
 }
 .sandbox-bpm input[type="range"] {
@@ -901,8 +1171,8 @@ button {
       calc(
         (
             100cqw - var(--label-w) - var(--s-3) - var(--beat-extra, 0px) -
-              (var(--steps) - 1) * var(--cell-gap)
-          ) / var(--steps)
+              (var(--row-steps) - 1) * var(--cell-gap)
+          ) / var(--row-steps)
       ),
       48px
     );
@@ -971,8 +1241,8 @@ button {
       calc(
         (
             100cqw - var(--label-w) - var(--s-3) - var(--beat-extra, 0px) -
-              (var(--steps) - 1) * var(--cell-gap)
-          ) / var(--steps)
+              (var(--row-steps) - 1) * var(--cell-gap)
+          ) / var(--row-steps)
       ),
       48px
     );
@@ -990,9 +1260,17 @@ button {
     display: none;
   }
 
-  /* Sandbox: BPM slider takes the full row; play button spans it too. */
-  .sandbox-controls .btn--primary {
+  /* Sandbox: tempo slider takes the full row on small screens. */
+  .sandbox-header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .sandbox-header .btn {
     width: 100%;
+  }
+  .sandbox-header .sandbox-bpm {
+    width: 100%;
+    margin-left: 0;
   }
   .sandbox-bpm {
     width: 100%;
@@ -1011,6 +1289,22 @@ button {
   }
   .result__actions .btn {
     width: 100%;
+  }
+  .howto__footer {
+    flex-direction: column;
+  }
+  .howto__footer .btn {
+    width: 100%;
+  }
+  .tour-callout {
+    max-width: calc(100vw - 32px) !important;
+  }
+  .tour-callout .howto__step-title {
+    font-size: 1.2rem;
+  }
+  .tour-callout .howto__body {
+    padding: var(--s-3);
+    gap: var(--s-2);
   }
   .result__stats {
     gap: var(--s-3);

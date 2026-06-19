@@ -27,7 +27,7 @@ export function LevelIntro({ config, onStart }: LevelIntroProps) {
           <br />
           <em>Recreate it.</em>
         </h1>
-        <p className="intro__hint">{config.hint}</p>
+        {config.hint ? <p className="intro__hint">{config.hint}</p> : null}
       </div>
 
       <div className="intro__side">

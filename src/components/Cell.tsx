@@ -14,6 +14,9 @@ interface CellProps {
   readOnly?: boolean;
   onClick?: () => void;
   label?: string;
+  /** Used by clear animation to map DOM cells back to sound metadata. */
+  soundId?: string;
+  step?: number;
 }
 
 export function Cell({
@@ -25,6 +28,8 @@ export function Cell({
   readOnly,
   onClick,
   label,
+  soundId,
+  step,
 }: CellProps) {
   const cls = [
     "cell",
@@ -45,6 +50,8 @@ export function Cell({
       aria-pressed={on}
       aria-label={label}
       tabIndex={readOnly ? -1 : 0}
+      data-sound={soundId}
+      data-step={step}
     >
       {on && <Shape className="cell__shape" kind={shape} color={color} />}
     </button>

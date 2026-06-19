@@ -21,6 +21,11 @@ function getNoise(ctx: AudioContext): AudioBuffer {
   return buf;
 }
 
+/** Pre-allocate the shared noise buffer during menu warmup (avoids a stall on first hat/snare). */
+export function warmNoiseBuffer(ctx: AudioContext): void {
+  getNoise(ctx);
+}
+
 function noiseSource(ctx: AudioContext): AudioBufferSourceNode {
   const src = ctx.createBufferSource();
   src.buffer = getNoise(ctx);
@@ -158,23 +163,28 @@ const rim: Voice = (ctx, t, out) => {
   o.stop(t + 0.05);
 };
 
-/** Metallic "Bell" cowbell: two detuned squares through a bandpass. */
+/** Bright tubular "Bell": inharmonic sine partials — clearer ping than the old square cowbell. */
 const cowbell: Voice = (ctx, t, out) => {
-  const f = ctx.createBiquadFilter();
-  f.type = "bandpass";
-  f.frequency.value = 1800;
-  f.Q.value = 1.5;
-  const g = ctx.createGain();
-  g.gain.setValueAtTime(0.45, t);
-  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.3);
-  f.connect(g).connect(out);
-  for (const freq of [540, 800]) {
+  const partials = [
+    { freq: 587, amp: 0.55, decay: 0.38 },
+    { freq: 1397, amp: 0.35, decay: 0.22 },
+    { freq: 2349, amp: 0.2, decay: 0.12 },
+  ];
+  const master = ctx.createGain();
+  master.gain.value = 0.85;
+  master.connect(out);
+
+  for (const { freq, amp, decay } of partials) {
     const o = ctx.createOscillator();
-    o.type = "square";
+    const g = ctx.createGain();
+    o.type = "sine";
     o.frequency.value = freq;
-    o.connect(f);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(amp, t + 0.002);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + decay);
+    o.connect(g).connect(master);
     o.start(t);
-    o.stop(t + 0.32);
+    o.stop(t + decay + 0.05);
   }
 };
 

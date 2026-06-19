@@ -7,6 +7,8 @@ import type { Genre, Mode } from "../types";
 interface HeaderProps {
   mode: Mode;
   onHome?: () => void;
+  /** Puzzle screens pass this to open the stepped How to play modal. */
+  onHowToPlay?: () => void;
   level?: number;
   genre?: Genre;
 }
@@ -23,13 +25,16 @@ const GENRE_LABELS: Record<Genre, string> = {
   lofi: "Lo-Fi",
 };
 
-export function Header({ mode, onHome, level, genre }: HeaderProps) {
+export function Header({ mode, onHome, onHowToPlay, level, genre }: HeaderProps) {
   const brand = (
     <div className="brand">
       <div className="brand__mark" aria-hidden="true">
         <i />
         <i />
-        <i />
+        {/* SVG keeps a uniform ink stroke; clip-path borders skew on diagonals. */}
+        <svg className="brand__mark-tri" viewBox="0 0 11 11" aria-hidden="true">
+          <polygon points="5.5,0.75 10.25,10.25 0.75,10.25" />
+        </svg>
       </div>
       <div className="brand__name">
         beat<b>match</b>
@@ -48,6 +53,16 @@ export function Header({ mode, onHome, level, genre }: HeaderProps) {
       )}
 
       <div className="header__meta">
+        {onHowToPlay && (
+          <button
+            type="button"
+            className="btn btn--sm btn--ghost header__help"
+            onClick={onHowToPlay}
+            aria-label="How to play"
+          >
+            How to play
+          </button>
+        )}
         {mode === "practice" && (
           <span className="tag">
             LVL <b>{level}</b>

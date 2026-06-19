@@ -94,3 +94,25 @@ test("daily puzzle opens straight to the grid", async ({ page }) => {
   await expect(page.getByText(/step grid/i).first()).toBeVisible();
   await page.screenshot({ path: shot("06-daily.png"), fullPage: true });
 });
+
+test("daily how-to tour opens with spotlight callout", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: /daily puzzle/i }).click();
+  await page.getByRole("button", { name: /how to play/i }).click();
+
+  const tour = page.getByRole("dialog", { name: /how to play/i });
+  await expect(tour).toBeVisible();
+  await expect(tour.getByRole("heading", { name: /your goal/i })).toBeVisible();
+  await expect(tour.getByRole("button", { name: /continue/i })).toBeVisible();
+  await expect(page.locator(".tour-scrim")).toBeVisible();
+  await expect(page.locator(".tour-callout")).toBeVisible();
+  await expect(tour.getByRole("button", { name: /close how to play/i })).toBeVisible();
+});
+
+test("check it is disabled while how-to tour is open", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: /daily puzzle/i }).click();
+  await page.getByRole("button", { name: /how to play/i }).click();
+  await page.getByRole("button", { name: /step/i }).first().click();
+  await expect(page.getByRole("button", { name: /check it/i })).toBeDisabled();
+});

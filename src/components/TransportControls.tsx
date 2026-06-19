@@ -7,6 +7,8 @@ import type { PlaySource } from "../hooks/useGame";
 interface TransportProps {
   source: PlaySource;
   canCheck: boolean;
+  /** Friendly label when a layer peek is soloing one instrument. */
+  isolatedLabel?: string;
   onPlayTarget: () => void;
   onPlayPlayer: () => void;
   onStop: () => void;
@@ -16,21 +18,31 @@ interface TransportProps {
 export function TransportControls({
   source,
   canCheck,
+  isolatedLabel,
   onPlayTarget,
   onPlayPlayer,
   onStop,
   onCheck,
 }: TransportProps) {
+  const targetStopLabel =
+    source === "target" && isolatedLabel
+      ? `■ Stop · hearing ${isolatedLabel} only`
+      : "■ Stop";
+
   return (
     <div className="transport">
       <button
+        type="button"
         className="btn btn--ghost"
+        data-tour="play-target"
         onClick={source === "target" ? onStop : onPlayTarget}
       >
-        {source === "target" ? "■ Stop" : "▶ Play the beat"}
+        {source === "target" ? targetStopLabel : "▶ Play the beat"}
       </button>
       <button
+        type="button"
         className="btn btn--ghost"
+        data-tour="play-player"
         onClick={source === "player" ? onStop : onPlayPlayer}
       >
         {source === "player" ? "■ Stop" : "▶ Play yours"}
@@ -38,7 +50,13 @@ export function TransportControls({
 
       <div className="transport__spacer" />
 
-      <button className="btn btn--primary" onClick={onCheck} disabled={!canCheck}>
+      <button
+        type="button"
+        className="btn btn--primary"
+        data-tour="check"
+        onClick={onCheck}
+        disabled={!canCheck}
+      >
         Check it ✓
       </button>
     </div>

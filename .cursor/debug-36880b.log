@@ -1,0 +1,8 @@
+{"sessionId":"36880b","hypothesisId":"H-A","location":"AudioEngine.ts:ensure","message":"AudioContext created (cold start)","data":{"ms":200.5,"state":"running"},"timestamp":1781834542677}
+{"sessionId":"36880b","hypothesisId":"H-A","location":"AudioEngine.ts:resume","message":"resume() completed","data":{"ms":201.60000002384186,"hadCtxBefore":false,"stateBefore":"running","stateAfter":"running"},"timestamp":1781834542678}
+{"sessionId":"36880b","hypothesisId":"H-B","location":"voices.ts:getNoise","message":"noise buffer allocated (cold start)","data":{"ms":4.5,"samples":48000},"timestamp":1781834542684}
+{"sessionId":"36880b","hypothesisId":"H-A","location":"AudioEngine.ts:resume","message":"resume() completed","data":{"ms":0.10000002384185791,"hadCtxBefore":true,"stateBefore":"running","stateAfter":"running"},"timestamp":1781834546978}
+{"sessionId":"36880b","hypothesisId":"H-B","location":"AudioEngine.ts:trigger","message":"trigger() scheduled voice","data":{"sound":"openHat","ms":0.40000009536743164,"scheduleAt":3.9006666666666665},"timestamp":1781834546990}
+{"sessionId":"36880b","hypothesisId":"H-A","location":"AudioEngine.ts:ensure","message":"AudioContext created (cold start)","data":{"ms":193.10000002384186,"state":"running"},"timestamp":1781834564371}
+{"sessionId":"36880b","hypothesisId":"H-A","location":"AudioEngine.ts:resume","message":"resume() completed","data":{"ms":195.39999997615814,"hadCtxBefore":false,"stateBefore":"running","stateAfter":"running"},"timestamp":1781834564373}
+{"sessionId":"36880b","hypothesisId":"H-B","location":"voices.ts:getNoise","message":"noise buffer allocated (cold start)","data":{"ms":3.6999999284744263,"samples":48000},"timestamp":1781834564378}

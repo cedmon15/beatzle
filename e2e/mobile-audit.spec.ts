@@ -17,11 +17,13 @@ test.describe("mobile step grid audit", () => {
     await expect(page.getByText(/step grid/i).first()).toBeVisible();
   }
 
-  /** Layout metrics shared by the fit + scroll audit cases. */
+  /** Layout metrics shared by the fit + wrap audit cases. */
   async function readGridMetrics(wrap: import("@playwright/test").Locator) {
     return wrap.evaluate((el) => {
       const overflow = el.scrollWidth - el.clientWidth;
       const hasScrollClass = el.classList.contains("grid-wrap--scroll");
+      const grid = el.querySelector(".grid");
+      const hasWrapClass = grid?.classList.contains("grid--wrap-8") ?? false;
 
       const row = el.querySelector(".grid__row");
       const label = row?.querySelector(".grid__label");
@@ -46,6 +48,7 @@ test.describe("mobile step grid audit", () => {
         overflow,
         scrollLeft: el.scrollLeft,
         hasScrollClass,
+        hasWrapClass,
         labelOverlapsCell,
         rowAlignDelta,
         labelRight: labelRect?.right ?? 0,
@@ -74,6 +77,10 @@ test.describe("mobile step grid audit", () => {
       "sticky class should stay off when the grid fits",
     ).toBe(false);
     expect(
+      metrics.hasWrapClass,
+      "4-step grid should not use 8+8 wrap",
+    ).toBe(false);
+    expect(
       metrics.labelOverlapsCell,
       "instrument label should not cover the first step cell",
     ).toBe(false);
@@ -89,7 +96,7 @@ test.describe("mobile step grid audit", () => {
     });
   });
 
-  test("16-step grid scrolls with aligned labels and no overlap at rest", async ({
+  test("16-step grid wraps 8+8 with aligned labels and no overlap at rest", async ({
     page,
   }) => {
     await openPracticeGrid(page);
@@ -106,15 +113,36 @@ test.describe("mobile step grid audit", () => {
     await expect(wrap).toBeVisible();
     const metrics = await readGridMetrics(wrap);
 
-    expect(metrics.overflow).toBeGreaterThan(28);
+    expect(
+      metrics.overflow,
+      "16-step grid should not horizontally overflow on phone",
+    ).toBeLessThanOrEqual(28);
     expect(metrics.scrollLeft).toBe(0);
     expect(metrics.labelOverlapsCell).toBe(false);
     expect(metrics.rowAlignDelta).toBeLessThan(2);
     expect(metrics.cellGap).toBeGreaterThan(0);
     expect(
-      metrics.hasScrollClass,
-      "sticky labels should enable when the lane overflows",
+      metrics.hasWrapClass,
+      "16-step grid should stack as 8+8 when the lane would overflow",
     ).toBe(true);
+    expect(
+      metrics.hasScrollClass,
+      "horizontal scroll should stay off when wrapped",
+    ).toBe(false);
+
+    const halfAlign = await wrap.evaluate((el) => {
+      const halves = el.querySelectorAll(".grid__half");
+      if (halves.length < 2) return { delta: 0, ok: false };
+      const topCell = halves[0].querySelector(".cell")?.getBoundingClientRect();
+      const bottomCell = halves[1].querySelector(".cell")?.getBoundingClientRect();
+      if (!topCell || !bottomCell) return { delta: 0, ok: false };
+      return { delta: Math.abs(topCell.left - bottomCell.left), ok: true };
+    });
+    expect(halfAlign.ok, "wrapped grid should render two halves").toBe(true);
+    expect(
+      halfAlign.delta,
+      "step columns should align between the two halves",
+    ).toBeLessThan(2);
 
     await page.screenshot({
       path: "e2e/screenshots/phone-audit-16-step.png",
@@ -122,7 +150,7 @@ test.describe("mobile step grid audit", () => {
     });
   });
 
-  test("daily 16-step grid is aligned at rest", async ({ page }) => {
+  test("daily 16-step grid wraps 8+8 and is aligned at rest", async ({ page }) => {
     await page.goto("/");
     await page.getByRole("button", { name: /daily puzzle/i }).click();
     await expect(page.getByText(/step grid/i).first()).toBeVisible();
@@ -130,11 +158,16 @@ test.describe("mobile step grid audit", () => {
     const wrap = page.locator(".grid-wrap").first();
     const metrics = await readGridMetrics(wrap);
 
-    expect(metrics.overflow).toBeGreaterThan(28);
+    expect(
+      metrics.overflow,
+      "daily grid should not horizontally overflow on phone",
+    ).toBeLessThanOrEqual(28);
     expect(metrics.scrollLeft).toBe(0);
     expect(metrics.labelOverlapsCell).toBe(false);
     expect(metrics.rowAlignDelta).toBeLessThan(2);
     expect(metrics.cellGap).toBeGreaterThan(0);
+    expect(metrics.hasWrapClass).toBe(true);
+    expect(metrics.hasScrollClass).toBe(false);
 
     await page.screenshot({
       path: "e2e/screenshots/phone-audit-daily.png",
