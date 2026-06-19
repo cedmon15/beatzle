@@ -35,9 +35,9 @@ export function buildShareText(
   // Daily shares are dated (not levelled) so the header reads like a Wordle post
   // and everyone who shares "today" is comparing the same beat.
   const header = daily
-    ? `BeatMatch Daily · ${new Date().toLocaleDateString()} · ${score.accuracy}% match`
-    : `BeatMatch · Level ${level} · ${score.accuracy}% match`;
-  return `${header}\n${rows.join("\n")}\nPlay: beatmatch.game`;
+    ? `Groovle Daily · ${new Date().toLocaleDateString()} · ${score.accuracy}% match`
+    : `Groovle · Level ${level} · ${score.accuracy}% match`;
+  return `${header}\n${rows.join("\n")}\nPlay: groovle.game`;
 }
 
 /** Just the emoji grid (no header), for in-modal preview. */

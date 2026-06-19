@@ -1,6 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 
-// Playwright is used here for dev-time visual QA of BeatMatch (not unit logic):
+// Playwright is used here for dev-time visual QA of Groovle (not unit logic):
 // it boots the Vite dev server, drives the game through its phases, and captures
 // screenshots so the UI can be checked for the "vibrant, distinct, clear" goal.
 export default defineConfig({

@@ -15,7 +15,7 @@ interface PaletteProps {
   targetPlaying?: boolean;
   peekedSounds?: ReadonlySet<SoundId>;
   peeksRemaining?: number;
-  isolatedSound?: SoundId | null;
+  isolatedSounds?: ReadonlySet<SoundId>;
   onIsolate?: (id: SoundId) => void;
 }
 
@@ -26,7 +26,7 @@ export function Palette({
   targetPlaying = false,
   peekedSounds,
   peeksRemaining = 0,
-  isolatedSound = null,
+  isolatedSounds,
   onIsolate,
 }: PaletteProps) {
   const peekMode = targetPlaying && onIsolate != null;
@@ -53,7 +53,7 @@ export function Palette({
         const color = `var(${s.colorVar})`;
         const unlocked = peekedSounds?.has(id);
         const peekLocked = peekMode && !unlocked && peeksRemaining <= 0;
-        const isIsolated = peekMode && isolatedSound === id;
+        const isIsolated = peekMode && (isolatedSounds?.has(id) ?? false);
 
         const classNames = [
           "chip",

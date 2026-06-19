@@ -199,7 +199,7 @@ function pickDailyKit(date: Date, genre: Genre): SoundId[] {
 
 /** Deterministic seed for a numbered level. */
 export function levelSeed(level: number): number {
-  return hashString(`beatmatch-level-${level}`);
+  return hashString(`groovle-level-${level}`);
 }
 
 /** Build the config for a 1-based level number. */

@@ -283,7 +283,7 @@ interface HowToPlayTourProps {
   open: boolean;
   onClose: () => void;
   source: PlaySource;
-  isolatedSound: SoundId | null;
+  isolatedSounds: ReadonlySet<SoundId>;
   /** When false (e.g. level 1), the focus step is omitted so the tour cannot stall. */
   canPeek: boolean;
   onStopPlayback: () => void;
@@ -295,7 +295,7 @@ export function HowToPlayTour({
   open,
   onClose,
   source,
-  isolatedSound,
+  isolatedSounds,
   canPeek,
   onStopPlayback,
 }: HowToPlayTourProps) {
@@ -408,7 +408,7 @@ export function HowToPlayTour({
       window.removeEventListener("scroll", onResize, true);
       ro.disconnect();
     };
-  }, [open, step, remeasure, effectiveTarget, playPhase, isolatedSound]);
+  }, [open, step, remeasure, effectiveTarget, playPhase, isolatedSounds]);
 
   useEffect(() => {
     if (!open) return;
@@ -424,13 +424,13 @@ export function HowToPlayTour({
   const layerPeekDone =
     Boolean(current.waitForLayerPeek) &&
     source === "target" &&
-    isolatedSound !== null;
+    isolatedSounds.size > 0;
 
   const body = (() => {
     if (current.waitForLayerPeek) {
       if (layerPeekDone && current.bodyDone) return current.bodyDone;
       if (source !== "target") return current.body;
-      if (!isolatedSound) return current.bodyPlaying ?? current.body;
+      if (isolatedSounds.size === 0) return current.bodyPlaying ?? current.body;
       return current.bodyPlaying ?? current.body;
     }
     if (current.waitForPlaySource && playPhase === "playing" && current.bodyPlaying) {

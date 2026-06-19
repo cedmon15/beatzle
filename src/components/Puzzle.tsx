@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import type { SoundId } from "../types";
 import type { Puzzle as PuzzleDescriptor } from "../hooks/useGame";
 import { MAX_PEEKS, useGame } from "../hooks/useGame";
 import { useClearAnimation } from "../hooks/useClearAnimation";
@@ -21,6 +22,15 @@ interface PuzzleProps {
   onHome: () => void;
 }
 
+/** Transport stop label when one or more layers are isolated during target playback. */
+function formatIsolatedLabel(sounds: ReadonlySet<SoundId>): string | undefined {
+  if (sounds.size === 0) return undefined;
+  const labels = [...sounds].map((id) => SOUNDS[id].label);
+  if (labels.length === 1) return labels[0];
+  if (labels.length === 2) return `${labels[0]} + ${labels[1]}`;
+  return labels.join(", ");
+}
+
 export function Puzzle({ puzzle, onHome }: PuzzleProps) {
   const [showHowToPlay, setShowHowToPlay] = useState(false);
   const {
@@ -35,7 +45,7 @@ export function Puzzle({ puzzle, onHome }: PuzzleProps) {
     score,
     peekedSounds,
     peeksRemaining,
-    isolatedSound,
+    isolatedSounds,
     canPeek,
     actions,
   } = useGame(puzzle);
@@ -111,9 +121,7 @@ export function Puzzle({ puzzle, onHome }: PuzzleProps) {
             <TransportControls
               source={source}
               canCheck={hasHits && !showHowToPlay}
-              isolatedLabel={
-                isolatedSound ? SOUNDS[isolatedSound].label : undefined
-              }
+              isolatedLabel={formatIsolatedLabel(isolatedSounds)}
               onPlayTarget={actions.playTarget}
               onPlayPlayer={actions.playPlayer}
               onStop={actions.stop}
@@ -177,7 +185,7 @@ export function Puzzle({ puzzle, onHome }: PuzzleProps) {
               targetPlaying={targetPlaying && canPeek}
               peekedSounds={peekedSounds}
               peeksRemaining={peeksRemaining}
-              isolatedSound={isolatedSound}
+              isolatedSounds={isolatedSounds}
               onIsolate={canPeek ? actions.isolateLayer : undefined}
             />
           </div>
@@ -201,7 +209,7 @@ export function Puzzle({ puzzle, onHome }: PuzzleProps) {
         open={showHowToPlay}
         onClose={() => setShowHowToPlay(false)}
         source={source}
-        isolatedSound={isolatedSound}
+        isolatedSounds={isolatedSounds}
         canPeek={canPeek}
         onStopPlayback={actions.stop}
       />

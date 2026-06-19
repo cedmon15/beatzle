@@ -1,9 +1,9 @@
 {
-  "name": "beatmatch",
+  "name": "groovle",
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "BeatMatch - a hyper-casual audio puzzle game. Hear a beat, recreate it on a shapes/colors grid.",
+  "description": "Groovle - a hyper-casual audio puzzle game. Hear a beat, recreate it on a shapes/colors grid.",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",

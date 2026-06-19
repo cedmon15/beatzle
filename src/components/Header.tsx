@@ -37,7 +37,7 @@ export function Header({ mode, onHome, onHowToPlay, level, genre }: HeaderProps)
         </svg>
       </div>
       <div className="brand__name">
-        beat<b>match</b>
+        groo<b>vle</b>
       </div>
     </div>
   );

@@ -26,5 +26,6 @@ export function hashString(str: string): number {
 /** Seed derived from today's date so everyone gets the same daily puzzle. */
 export function dailySeed(date = new Date()): number {
   const key = `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`;
-  return hashString(`beatmatch-${key}`);
+  // Seed namespace uses the Groovle product name so daily/level hashes stay stable per key.
+  return hashString(`groovle-${key}`);
 }

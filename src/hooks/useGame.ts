@@ -11,9 +11,13 @@ export type PlaySource = "target" | "player" | null;
 /** Layer peeks granted per puzzle attempt (mini-crossword style hints). */
 export const MAX_PEEKS = 2;
 
-/** Target pattern filtered to a single instrument row for layer isolation. */
-function soloPattern(target: Pattern, sound: SoundId): Pattern {
-  return { [sound]: target[sound] };
+/** Target pattern filtered to the active isolation set (multi-layer peek). */
+function filterPattern(target: Pattern, sounds: Iterable<SoundId>): Pattern {
+  const p: Pattern = {};
+  for (const sound of sounds) {
+    if (target[sound]) p[sound] = target[sound];
+  }
+  return p;
 }
 
 /**
@@ -57,13 +61,13 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
   const sourceRef = useRef<PlaySource>(null);
   sourceRef.current = source;
   const [score, setScore] = useState<Score | null>(null);
-  // Layer peek: unlocked instruments and active solo while target plays.
+  // Layer peek: unlocked instruments and active isolation set while target plays.
   const [peekedSounds, setPeekedSounds] = useState<Set<SoundId>>(() => new Set());
-  const [isolatedSound, setIsolatedSound] = useState<SoundId | null>(null);
+  const [isolatedSounds, setIsolatedSounds] = useState<Set<SoundId>>(() => new Set());
   const peekedSoundsRef = useRef(peekedSounds);
   peekedSoundsRef.current = peekedSounds;
-  const isolatedSoundRef = useRef(isolatedSound);
-  isolatedSoundRef.current = isolatedSound;
+  const isolatedSoundsRef = useRef(isolatedSounds);
+  isolatedSoundsRef.current = isolatedSounds;
 
   // The daily puzzle is fixed for the session (seeded by today's date). Computing
   // it once keeps config/seed stable across renders.
@@ -90,7 +94,7 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
 
   const resetPeeks = useCallback(() => {
     setPeekedSounds(new Set());
-    setIsolatedSound(null);
+    setIsolatedSounds(new Set());
   }, []);
 
   // Reset the working grid and selection whenever we move to a new level.
@@ -107,7 +111,7 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
     seqRef.current?.stop();
     setPlayhead(-1);
     setSource(null);
-    setIsolatedSound(null);
+    setIsolatedSounds(new Set());
   }, []);
 
   const playPattern = useCallback(
@@ -124,25 +128,30 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
   );
 
   const playTarget = useCallback(() => {
-    setIsolatedSound(null);
+    setIsolatedSounds(new Set());
     playPattern("target", target);
   }, [playPattern, target]);
 
   const playPlayer = useCallback(() => {
-    setIsolatedSound(null);
+    setIsolatedSounds(new Set());
     playPattern("player", player);
   }, [playPattern, player]);
 
-  // Layer peek: solo one target instrument while reference loop is playing.
+  // Layer peek: toggle target instruments in/out of the active isolation set.
   const isolateLayer = useCallback(
     (sound: SoundId) => {
       if (sourceRef.current !== "target" || !canPeek) return;
 
       const t = targetRef.current;
+      const current = isolatedSoundsRef.current;
 
-      if (isolatedSoundRef.current === sound) {
-        setIsolatedSound(null);
-        seqRef.current?.updatePattern(t);
+      if (current.has(sound)) {
+        const next = new Set(current);
+        next.delete(sound);
+        setIsolatedSounds(next);
+        seqRef.current?.updatePattern(
+          next.size === 0 ? t : filterPattern(t, next)
+        );
         return;
       }
 
@@ -153,8 +162,9 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
       if (!alreadyPeeked) {
         setPeekedSounds((prev) => new Set([...prev, sound]));
       }
-      setIsolatedSound(sound);
-      seqRef.current?.updatePattern(soloPattern(t, sound));
+      const next = new Set([...current, sound]);
+      setIsolatedSounds(next);
+      seqRef.current?.updatePattern(filterPattern(t, next));
     },
     [canPeek]
   );
@@ -254,7 +264,7 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
     isPlaying: source !== null,
     peekedSounds,
     peeksRemaining,
-    isolatedSound,
+    isolatedSounds,
     canPeek,
     actions: {
       begin,

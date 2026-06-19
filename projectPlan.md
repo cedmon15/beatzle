@@ -1,7 +1,7 @@
-# Product Concept: "BeatMatch" (Working Title) – The Gamified, Casual Audio Puzzle
+# Product Concept: Groovle – The Gamified, Casual Audio Puzzle
 
 ## Executive Summary
-BeatMatch is a streamlined, hyper-casual web browser puzzle game that translates music production into a visual, spatial matching game. Inspired by the viral, low-friction success of games like *Wordle* and the intuitive mechanics of color-matching games, BeatMatch abstracts the intimidating elements of beat-making into a satisfying, accessible puzzle for non-musicians, while remaining deeply satisfying for music lovers.
+Groovle is a streamlined, hyper-casual web browser puzzle game that translates music production into a visual, spatial matching game. Inspired by the viral, low-friction success of games like *Wordle* and the intuitive mechanics of color-matching games, Groovle abstracts the intimidating elements of beat-making into a satisfying, accessible puzzle for non-musicians, while remaining deeply satisfying for music lovers.
 
 ## Implementaion Notes
 Do not use typical "Vibe coded" frontend design. Utilize Playwright to create a vibrant and distinct, but also clear UI. 

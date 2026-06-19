@@ -1,4 +1,4 @@
-# BeatMatch
+# Groovle
 
 A hyper-casual audio puzzle game for the browser. Hear a short drum loop, then
 recreate it by placing shapes and colors on a step grid. Submit to get an
