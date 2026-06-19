@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 62 32">
   <!-- Static favicon: mirrors header .brand__mark (faceplate, shadow, three glyphs). -->
-  <!-- Offset shadow (--sh-sm: 3px 3px 0 ink) -->
+  <!-- Offset shadow: 3px 3px 0 ink -->
   <rect x="3" y="3" width="59" height="29" rx="2" fill="#15120b" />
   <!-- Faceplate: 59×29 outer, 3px ink border, 2px corner radius -->
   <rect
