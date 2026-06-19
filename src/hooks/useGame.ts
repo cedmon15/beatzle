@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { GamePhase, Pattern, Score, SoundId } from "../types";
 import { audioEngine } from "../audio/AudioEngine";
 import { Sequencer } from "../audio/Sequencer";
-import { generatePattern } from "../game/generator";
+import { generateDailyPattern, generatePattern } from "../game/generator";
 import { getDailyLevel, getLevel, levelSeed } from "../game/levels";
 import { scorePattern } from "../game/scoring";
 
@@ -76,8 +76,11 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
   // Target is derived deterministically from the seed so it's stable and
   // shareable; regenerated only when the puzzle (config/seed) changes.
   const target = useMemo(
-    () => generatePattern(seed, config.genre, config.steps, config.sounds),
-    [seed, config]
+    () =>
+      isDaily
+        ? generateDailyPattern(seed, config.genre, config.steps, config.sounds)
+        : generatePattern(seed, config.genre, config.steps, config.sounds),
+    [isDaily, seed, config]
   );
   const targetRef = useRef(target);
   targetRef.current = target;

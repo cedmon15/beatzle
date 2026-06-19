@@ -87,13 +87,17 @@ function shuffle<T>(items: T[], rng: Rng): void {
  * Place one role's hits for a genre. `density` (0..1) thins/thickens the role so
  * sounds sharing a role still differ. All randomness goes through `rng` so the
  * result is reproducible for a given seed.
+ *
+ * When `requirePresence` is true (daily puzzles), probabilistic roles anchor
+ * their canonical hit(s) first so every kit member speaks in the target loop.
  */
 function placeRole(
   role: Role,
   genre: Genre,
   steps: number,
   rng: Rng,
-  density: number
+  density: number,
+  requirePresence = false
 ): boolean[] {
   const arr = row(steps);
   const b = beatStep(steps); // one beat
@@ -153,6 +157,8 @@ function placeRole(
       if (genre === "lofi") {
         // lazy, swung feel: thin out some of the steady eighths.
         for (let i = 0; i < steps; i += e) if (rng() < 0.3) set(arr, i, false);
+        // Daily kit contract: lofi thinning must not zero a required keep-time lane.
+        if (requirePresence && !arr.some(Boolean)) set(arr, 0);
       }
       // A low-density keep-time voice (e.g. shaker under a hat) drops to the
       // offbeats so the two layers interlock instead of doubling.
@@ -166,6 +172,10 @@ function placeRole(
     case "accent": {
       if (genre === "disco" || genre === "house" || genre === "techno") {
         for (let i = e; i < steps; i += b) set(arr, i); // open hat on every offbeat
+      } else if (requirePresence) {
+        // Anchor beat-4 offbeat first, then optional secondary colour.
+        set(arr, b * 3 + e);
+        maybe(arr, b + e, 0.25, rng);
       } else {
         maybe(arr, b * 3 + e, 0.5, rng);
         maybe(arr, b + e, 0.25, rng);
@@ -191,8 +201,8 @@ function placeRole(
     }
 
     case "cymbal": {
-      // A single bar-start wash, most of the time. Deliberately sparse.
-      if (rng() < 0.7) set(arr, 0);
+      // Bar-start wash; daily kits always include the downbeat splash.
+      if (requirePresence || rng() < 0.7) set(arr, 0);
       break;
     }
 
@@ -238,6 +248,31 @@ export function generatePattern(
   // Guarantee the puzzle is never empty: ensure at least one hit exists.
   const hasHit = sounds.some((id) => pattern[id]?.some(Boolean));
   if (!hasHit && sounds[0]) set(pattern[sounds[0]]!, 0);
+  return pattern;
+}
+
+/**
+ * Daily target pattern: every kit sound must appear at least once. Uses
+ * requirePresence inside placeRole so anchors are baked into generation.
+ */
+export function generateDailyPattern(
+  seed: number,
+  genre: Genre,
+  steps: number,
+  sounds: SoundId[]
+): Pattern {
+  const rng = mulberry32(seed);
+  const pattern: Pattern = {};
+  for (const id of sounds) {
+    pattern[id] = placeRole(
+      SOUND_ROLE[id],
+      genre,
+      steps,
+      rng,
+      SOUND_DENSITY[id],
+      true
+    );
+  }
   return pattern;
 }
 

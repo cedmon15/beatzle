@@ -41,6 +41,13 @@ export function Puzzle({ puzzle, onHome }: PuzzleProps) {
   } = useGame(puzzle);
 
   const targetPlaying = source === "target";
+  // Loop anchor: yellow column on step 0 only while hearing the reference beat.
+  const gridPlayhead =
+    source === "player"
+      ? playhead
+      : source === "target" && playhead === 0
+        ? 0
+        : -1;
   const paletteHint = (() => {
     if (!targetPlaying || !canPeek) return "Tap a shape to hear it";
     if (peeksRemaining > 0) {
@@ -136,7 +143,7 @@ export function Puzzle({ puzzle, onHome }: PuzzleProps) {
                 sounds={config.sounds}
                 pattern={player}
                 steps={config.steps}
-                playhead={source === "player" ? playhead : -1}
+                playhead={gridPlayhead}
                 onToggle={actions.toggleCell}
               />
             </div>

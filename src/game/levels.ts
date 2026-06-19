@@ -141,8 +141,8 @@ const DAILY_BPM: Record<Genre, number> = {
 };
 
 // Daily kit pools (existing sound ids only). Every daily is bass (kick) + one
-// backbeat + two distinct extras; pools are curated per genre so any seeded
-// pick still grooves. Each extras pool has >= 2 entries so a 2-pick succeeds.
+// backbeat + one or two genre extras (~1/7 days are 3-sound easies); pools are
+// curated per genre so any seeded pick still grooves.
 const DAILY_BACKBEAT: Record<Genre, SoundId[]> = {
   boombap: ["snare"],
   trap: ["clap", "snare"],
@@ -168,12 +168,15 @@ const DAILY_EXTRAS: Record<Genre, SoundId[]> = {
 };
 
 /**
- * Deterministically choose a daily's 4-sound kit: always bass (kick), one
- * genre backbeat, and two distinct genre extras. Seeded independently of the
- * pattern seed (so tweaking kit logic never shifts the generated beat), and
- * sorted into ALL_SOUND_IDS order for stable top-to-bottom grid lanes.
+ * Deterministically choose a daily kit (3 or 4 sounds): always bass (kick), one
+ * genre backbeat, and one or two distinct genre extras. ~1/7 days cap at 3 for
+ * an easier solve. Seeded independently of the pattern seed (so tweaking kit
+ * logic never shifts the generated beat), sorted into ALL_SOUND_IDS order.
  */
 function pickDailyKit(date: Date, genre: Genre): SoundId[] {
+  // Size roll uses its own seed so 4-sound days keep the same extras as before.
+  const targetSize =
+    mulberry32(dailySeed(date) ^ 0x6a09e667)() < 1 / 7 ? 3 : 4;
   const rng = mulberry32(dailySeed(date) ^ 0x9e3779b9);
   const pick = <T>(arr: T[]): T => arr[Math.floor(rng() * arr.length)];
 
@@ -181,13 +184,13 @@ function pickDailyKit(date: Date, genre: Genre): SoundId[] {
   chosen.add(pick(DAILY_BACKBEAT[genre]));
 
   const extras = DAILY_EXTRAS[genre].slice();
-  // Seeded Fisher-Yates so the 2-pick is varied but reproducible per day.
+  // Seeded Fisher-Yates so extra picks are varied but reproducible per day.
   for (let i = extras.length - 1; i > 0; i--) {
     const j = Math.floor(rng() * (i + 1));
     [extras[i], extras[j]] = [extras[j], extras[i]];
   }
   for (const id of extras) {
-    if (chosen.size >= 4) break;
+    if (chosen.size >= targetSize) break;
     chosen.add(id);
   }
 
@@ -219,10 +222,9 @@ export function getLevel(level: number): LevelConfig {
 
 /** A featured daily puzzle (seeded by the date) for share-driven replay. */
 export function getDailyLevel(date = new Date()): LevelConfig & { seed: number } {
-  // Genre rotates daily; the kit + tempo follow from it. Capped at 4 instruments
-  // to keep the daily a ~2-4 min solve (each extra layer multiplies transcription
-  // load); pickDailyKit rotates which 4 sounds appear per day (always Boom + a
-  // genre backbeat + 2 genre extras) so the puzzle stays fresh.
+  // Genre rotates daily; kit size (3 or 4) and tempo follow from it. Three-sound
+  // days are easier (~1/7); four-sound days cap transcription load for a ~2–4
+  // min solve. pickDailyKit rotates which sounds appear (Boom + backbeat + extras).
   const genre = GENRE_CYCLE[date.getDate() % GENRE_CYCLE.length];
   return {
     level: 0,
