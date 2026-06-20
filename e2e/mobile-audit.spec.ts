@@ -174,4 +174,41 @@ test.describe("mobile step grid audit", () => {
       fullPage: true,
     });
   });
+
+  test("result feedback grid fits on phone with aligned labels", async ({
+    page,
+  }) => {
+    await openPracticeGrid(page);
+
+    // Reach level 6 (first 16-step grid), then submit for the result overlay.
+    for (let i = 0; i < 5; i++) {
+      await page.getByRole("button", { name: /step/i }).first().click();
+      await page.getByRole("button", { name: /check it/i }).click();
+      const next = page.getByRole("button", { name: /^next/i });
+      await next.scrollIntoViewIfNeeded();
+      await next.click();
+    }
+    await page.getByRole("button", { name: /step/i }).first().click();
+    await page.getByRole("button", { name: /check it/i }).click();
+
+    await expect(page.getByRole("dialog", { name: /results/i })).toBeVisible();
+    const wrap = page.locator(".result__feedback-wrap");
+    await expect(wrap).toBeVisible();
+    await expect(wrap.locator(".cell--missed").first()).toBeVisible();
+
+    const metrics = await readGridMetrics(wrap);
+    expect(
+      metrics.overflow,
+      "result feedback grid should not horizontally overflow on phone",
+    ).toBeLessThanOrEqual(28);
+    expect(metrics.scrollLeft).toBe(0);
+    expect(metrics.labelOverlapsCell).toBe(false);
+    expect(metrics.rowAlignDelta).toBeLessThan(2);
+    expect(metrics.cellGap).toBeGreaterThan(0);
+    expect(
+      metrics.hasWrapClass,
+      "16-step result grid should stack as 8+8 when the lane would overflow",
+    ).toBe(true);
+    expect(metrics.hasScrollClass).toBe(false);
+  });
 });

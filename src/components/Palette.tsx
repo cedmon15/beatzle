@@ -41,9 +41,7 @@ export function Palette({
     }
 
     onSelect(id);
-    void audioEngine.resume().then(() =>
-      audioEngine.trigger(id, audioEngine.currentTime + 0.01)
-    );
+    void audioEngine.preview(id);
   };
 
   return (

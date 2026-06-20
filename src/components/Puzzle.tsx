@@ -152,7 +152,10 @@ export function Puzzle({ puzzle, onHome }: PuzzleProps) {
                 pattern={player}
                 steps={config.steps}
                 playhead={gridPlayhead}
-                onToggle={actions.toggleCell}
+                onToggle={phase === "result" ? undefined : actions.toggleCell}
+                readOnly={phase === "result"}
+                cellResults={phase === "result" && score ? score.perCell : undefined}
+                target={phase === "result" ? target : undefined}
               />
             </div>
           </div>
@@ -198,6 +201,7 @@ export function Puzzle({ puzzle, onHome }: PuzzleProps) {
           score={score}
           config={config}
           target={target}
+          player={player}
           daily={isDaily}
           onRetry={actions.retry}
           onNext={actions.nextLevel}

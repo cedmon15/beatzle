@@ -1,4 +1,4 @@
-import type { ShapeKind } from "../types";
+import type { CellResult, ShapeKind } from "../types";
 import { Shape } from "./Shape";
 
 // A single step cell in the sequencer grid. When "on" it shows the row's shape.
@@ -17,6 +17,10 @@ interface CellProps {
   /** Used by clear animation to map DOM cells back to sound metadata. */
   soundId?: string;
   step?: number;
+  /** Result-screen feedback: green for matched hits, red for missed beats. */
+  feedback?: CellResult;
+  /** Show the target shape inside an empty missed cell so the gap is obvious. */
+  ghostShape?: boolean;
 }
 
 export function Cell({
@@ -30,6 +34,8 @@ export function Cell({
   label,
   soundId,
   step,
+  feedback,
+  ghostShape,
 }: CellProps) {
   const cls = [
     "cell",
@@ -37,9 +43,18 @@ export function Cell({
     isPlayhead && "cell--playhead",
     isBeatStart && "cell--beat",
     isPlayhead && on && "cell--hit",
+    feedback === "correct" && "cell--matched",
+    feedback === "missed" && "cell--missed",
   ]
     .filter(Boolean)
     .join(" ");
+
+  const ariaLabel =
+    feedback === "missed"
+      ? `${label ?? "Step"} — missed`
+      : feedback === "correct"
+        ? `${label ?? "Step"} — matched`
+        : label;
 
   return (
     <button
@@ -48,12 +63,15 @@ export function Cell({
       onClick={readOnly ? undefined : onClick}
       disabled={readOnly}
       aria-pressed={on}
-      aria-label={label}
+      aria-label={ariaLabel}
       tabIndex={readOnly ? -1 : 0}
       data-sound={soundId}
       data-step={step}
     >
       {on && <Shape className="cell__shape" kind={shape} color={color} />}
+      {ghostShape && !on && (
+        <Shape className="cell__shape cell__shape--ghost" kind={shape} color="var(--bad)" />
+      )}
     </button>
   );
 }

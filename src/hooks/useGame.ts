@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { GamePhase, Pattern, Score, SoundId } from "../types";
-import { audioEngine } from "../audio/AudioEngine";
+import { audioEngine, AUDIO_WAKE_EVENT } from "../audio/AudioEngine";
 import { Sequencer } from "../audio/Sequencer";
 import { generateDailyPattern, generatePattern } from "../game/generator";
 import { getDailyLevel, getLevel, levelSeed } from "../game/levels";
@@ -219,9 +219,7 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
         // so reference + placement don't stack into noise.
         const loopPlaying = seqRef.current?.isPlaying;
         if (!loopPlaying) {
-          void audioEngine.resume().then(() =>
-            audioEngine.trigger(sound, audioEngine.currentTime + 0.01)
-          );
+          void audioEngine.preview(sound);
         }
       }
     },
@@ -275,6 +273,13 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
 
   // Tidy up the scheduler if the component tree unmounts mid-loop.
   useEffect(() => () => seqRef.current?.stop(), []);
+
+  // iPhone lock/unlock: resync the look-ahead scheduler when audio wakes.
+  useEffect(() => {
+    const onWake = () => seqRef.current?.resyncClock();
+    window.addEventListener(AUDIO_WAKE_EVENT, onWake);
+    return () => window.removeEventListener(AUDIO_WAKE_EVENT, onWake);
+  }, []);
 
   return {
     level,

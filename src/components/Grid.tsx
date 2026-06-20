@@ -1,7 +1,8 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { CSSProperties } from "react";
-import type { Pattern, SoundId } from "../types";
+import type { CellResult, Pattern, SoundId } from "../types";
+import { cellResultAt } from "../game/scoring";
 import { SOUNDS } from "../game/sounds";
 import { Cell } from "./Cell";
 import { Shape } from "./Shape";
@@ -20,6 +21,12 @@ interface GridProps {
   onToggle?: (sound: SoundId, step: number) => void;
   readOnly?: boolean;
   mini?: boolean;
+  /** Per-cell scoring from scorePattern; drives matched/missed highlights on result. */
+  cellResults?: CellResult[];
+  /** Target pattern for ghost shapes on missed cells (result screen). */
+  target?: Pattern;
+  /** Result feedback on phone: stack 8+8 even when the modal lane would fit one row. */
+  forceWrap8?: boolean;
 }
 
 const OVERFLOW_THRESHOLD = 28;
@@ -32,6 +39,9 @@ export function Grid({
   onToggle,
   readOnly,
   mini,
+  cellResults,
+  target,
+  forceWrap8,
 }: GridProps) {
   const gridRef = useRef<HTMLDivElement>(null);
   const splitLanes = !mini && steps >= 16;
@@ -49,6 +59,14 @@ export function Grid({
       wrap.classList.remove("grid-wrap--scroll");
       wrap.scrollLeft = 0;
       setIsWrapped(false);
+      return;
+    }
+
+    if (forceWrap8) {
+      flushSync(() => setIsWrapped(true));
+      grid.classList.add("grid--wrap-8");
+      wrap.classList.remove("grid-wrap--scroll");
+      wrap.scrollLeft = 0;
       return;
     }
 
@@ -73,7 +91,7 @@ export function Grid({
     const ro = new ResizeObserver(sync);
     ro.observe(wrap);
     return () => ro.disconnect();
-  }, [splitLanes, sounds.length]);
+  }, [splitLanes, sounds.length, forceWrap8]);
 
   const laneVars = {
     "--steps": steps,
@@ -99,6 +117,11 @@ export function Grid({
         i > 0 &&
         i % 4 === 0 &&
         !(inWrappedHalf && start > 0 && i === start);
+      const feedback = cellResults
+        ? cellResultAt(cellResults, sounds, steps, id, i)
+        : undefined;
+      const showFeedback =
+        feedback === "correct" || feedback === "missed" ? feedback : undefined;
       return (
         <Cell
           key={i}
@@ -112,6 +135,8 @@ export function Grid({
           label={`${sound.label} step ${i + 1}`}
           soundId={id}
           step={i}
+          feedback={showFeedback}
+          ghostShape={showFeedback === "missed" && !!target?.[id]?.[i]}
         />
       );
     });

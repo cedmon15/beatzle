@@ -55,6 +55,19 @@ export function scorePattern(
   return { accuracy, correct, missed, extra, perCell };
 }
 
+/** Look up a per-cell result by sound lane and step (row-major perCell order). */
+export function cellResultAt(
+  perCell: CellResult[],
+  sounds: SoundId[],
+  steps: number,
+  sound: SoundId,
+  step: number,
+): CellResult | undefined {
+  const soundIndex = sounds.indexOf(sound);
+  if (soundIndex < 0 || step < 0 || step >= steps) return undefined;
+  return perCell[soundIndex * steps + step];
+}
+
 /** Friendly grade label for a given accuracy, shown on the result screen. */
 export function gradeLabel(accuracy: number): string {
   if (accuracy === 100) return "PERFECT";

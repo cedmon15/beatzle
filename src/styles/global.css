@@ -513,6 +513,19 @@ button {
   transform: translateY(-3px);
 }
 
+/* Result feedback: green = matched hit, red = missed beat (result screen feature). */
+.cell--matched {
+  border-color: var(--good);
+  background: color-mix(in srgb, var(--good) 18%, var(--card));
+}
+.cell--missed {
+  border-color: var(--bad);
+  background: color-mix(in srgb, var(--bad) 22%, var(--card));
+}
+.cell--missed .cell__shape--ghost {
+  opacity: 0.85;
+}
+
 /* Read-only mini grid (result reveal). */
 .grid--mini .cell {
   width: 22px;
@@ -741,6 +754,12 @@ button {
 }
 .reveal .label {
   margin-bottom: 8px;
+}
+/* Feedback grid in the result card reuses .grid-wrap phone layout (8+8 wrap, fluid cells). */
+.result__feedback-wrap {
+  padding: var(--s-3) var(--s-2);
+  border: var(--border);
+  background: var(--paper-2);
 }
 .toast {
   font-size: 0.76rem;

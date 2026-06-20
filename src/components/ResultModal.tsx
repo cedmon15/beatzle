@@ -1,18 +1,19 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { LevelConfig, Pattern, Score } from "../types";
 import { gradeLabel } from "../game/scoring";
-import { buildShareGrid, buildShareText } from "../game/share";
+import { buildShareText } from "../game/share";
 import { Grid } from "./Grid";
 
 // Result overlay (phase === "result"). Flat, blocky readout: a big percentage,
-// a segmented progress bar (no conic-gradient ring), hit/miss/extra stats, the
-// Wordle-style emoji grid with copy, and the revealed target pattern.
+// a segmented progress bar (no conic-gradient ring), hit/miss/extra stats, your
+// beat with green/red feedback, and the revealed target pattern.
 
 interface ResultModalProps {
   level: number;
   score: Score;
   config: LevelConfig;
   target: Pattern;
+  player: Pattern;
   /** Daily puzzles have no "Next" - they offer Share + Back to menu instead. */
   daily?: boolean;
   onRetry: () => void;
@@ -27,14 +28,28 @@ export function ResultModal({
   score,
   config,
   target,
+  player,
   daily,
   onRetry,
   onNext,
   onHome,
 }: ResultModalProps) {
   const [toast, setToast] = useState("");
-  const shareGrid = buildShareGrid(score, config.steps);
+  const [phoneLayout, setPhoneLayout] = useState(
+    () =>
+      typeof window !== "undefined" &&
+      window.matchMedia("(max-width: 640px)").matches,
+  );
   const filled = Math.round((score.accuracy / 100) * BAR_SEGMENTS);
+
+  // Match the build grid's 8+8 phone stack for 16-step feedback (result screen).
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 640px)");
+    const sync = () => setPhoneLayout(mq.matches);
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }, []);
 
   const copy = async () => {
     const text = buildShareText(level, score, config.steps, daily);
@@ -81,23 +96,34 @@ export function ResultModal({
             </div>
           </div>
 
-          <div className="share-box">
-            <div className="label">Share grid</div>
-            <div className="share-grid" aria-label="Shareable result grid">
-              {shareGrid}
+          <div className="reveal result__feedback">
+            <div className="label">Your beat</div>
+            <div className="grid-wrap result__feedback-wrap">
+              <Grid
+                sounds={config.sounds}
+                pattern={player}
+                steps={config.steps}
+                playhead={-1}
+                readOnly
+                cellResults={score.perCell}
+                target={target}
+                forceWrap8={phoneLayout && config.steps >= 16}
+              />
             </div>
           </div>
 
-          <div className="reveal">
+          <div className="reveal result__feedback">
             <div className="label">The real beat</div>
-            <Grid
-              sounds={config.sounds}
-              pattern={target}
-              steps={config.steps}
-              playhead={-1}
-              readOnly
-              mini
-            />
+            <div className="grid-wrap result__feedback-wrap">
+              <Grid
+                sounds={config.sounds}
+                pattern={target}
+                steps={config.steps}
+                playhead={-1}
+                readOnly
+                forceWrap8={phoneLayout && config.steps >= 16}
+              />
+            </div>
           </div>
 
           <div className="toast">{toast}</div>

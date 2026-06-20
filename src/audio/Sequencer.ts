@@ -71,8 +71,18 @@ export class Sequencer {
     return this.timer !== null;
   }
 
+  /**
+   * Re-anchor the scheduler after lock/unlock or context rebuild (iOS resets or
+   * freezes currentTime while interrupted). Called via AUDIO_WAKE_EVENT.
+   */
+  resyncClock(): void {
+    if (!this.isPlaying) return;
+    this.nextStepTime = audioEngine.currentTime + 0.06;
+  }
+
   private scan(): void {
-    while (this.nextStepTime < audioEngine.currentTime + this.scheduleAheadTime) {
+    const now = audioEngine.currentTime;
+    while (this.nextStepTime < now + this.scheduleAheadTime) {
       this.scheduleStep(this.currentStep, this.nextStepTime);
       this.advance();
     }

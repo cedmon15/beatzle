@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Genre, Pattern, SoundId } from "../types";
-import { audioEngine } from "../audio/AudioEngine";
+import { audioEngine, AUDIO_WAKE_EVENT } from "../audio/AudioEngine";
 import { Sequencer } from "../audio/Sequencer";
 import { ALL_SOUND_IDS } from "../game/sounds";
 import { fillLayer, generatePattern, mutatePattern } from "../game/generator";
@@ -106,9 +106,7 @@ export function useSandbox() {
     if (turningOn) {
       // Preview on placement only when idle — the running loop already plays hits.
       if (!seqRef.current?.isPlaying) {
-        void audioEngine
-          .resume()
-          .then(() => audioEngine.trigger(sound, audioEngine.currentTime + 0.01));
+        void audioEngine.preview(sound);
       }
     }
   }, []);
@@ -157,6 +155,13 @@ export function useSandbox() {
 
   // Tidy up the scheduler if the sandbox unmounts mid-loop.
   useEffect(() => () => seqRef.current?.stop(), []);
+
+  // iPhone lock/unlock: resync the look-ahead scheduler when audio wakes.
+  useEffect(() => {
+    const onWake = () => seqRef.current?.resyncClock();
+    window.addEventListener(AUDIO_WAKE_EVENT, onWake);
+    return () => window.removeEventListener(AUDIO_WAKE_EVENT, onWake);
+  }, []);
 
   const sounds = useMemo(() => ALL_SOUND_IDS, []);
   const hasHits = sounds.some((id) => pattern[id]?.some(Boolean));
