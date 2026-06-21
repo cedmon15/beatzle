@@ -274,15 +274,25 @@ function pickPracticeKit(
  * Deterministically choose a daily kit of 3–5 sounds from the genre profile:
  * the profile `core` (always bass + a backbeat) plus 0, 1 or 2 seeded extras.
  * Because every `core` is 3 sounds and KIT_CAP is 5, the extra count maps 1:1 to
- * a 3/4/5-instrument kit. Seeded independently of the pattern seed (so tweaking
- * kit logic never shifts the generated beat); reuses pickPracticeKit so the
- * daily and practice share one genre-aware kit builder.
+ * a 3/4/5-instrument kit. Five-instrument dailys are Friday-only; other weekdays
+ * stay at 3–4. Seeded independently of the pattern seed (so tweaking kit logic
+ * never shifts the generated beat); reuses pickPracticeKit so the daily and
+ * practice share one genre-aware kit builder.
  */
 function pickDailyKit(date: Date, genre: Genre): SoundId[] {
   // Size roll uses its own seed so it stays apart from the pattern RNG stream.
-  // Weighting: 3 sounds ~25%, 4 ~45%, 5 ~30% — an easy/normal/busy spread.
   const r = mulberry32(dailySeed(date) ^ 0x6a09e667)();
-  const extrasCount = r < 0.25 ? 0 : r < 0.7 ? 1 : 2;
+  const isFriday = date.getDay() === 5;
+  // Fri: ~25% / 45% / 30% for 3 / 4 / 5 sounds. Other days: same 3:4 ratio, no 5s.
+  const extrasCount = isFriday
+    ? r < 0.25
+      ? 0
+      : r < 0.7
+        ? 1
+        : 2
+    : r < 25 / 70
+      ? 0
+      : 1;
   return pickPracticeKit(
     GENRE_PROFILE[genre],
     extrasCount,
@@ -323,7 +333,7 @@ export function getLevel(level: number): LevelConfig {
 export function getDailyLevel(date = new Date()): LevelConfig & { seed: number } {
   // Genre rotates daily; the kit (3–5 sounds) and tempo come from that genre's
   // profile, so the daily is as genre-recognizable as the practice levels.
-  // Three-sound days are easier; five-sound days are busier (a ~2–4 min solve).
+  // Three-sound days are easier; five-sound days (Friday only) are the busiest.
   const genre = GENRE_CYCLE[date.getDate() % GENRE_CYCLE.length];
   return {
     level: 0,
