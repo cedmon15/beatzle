@@ -1040,6 +1040,59 @@ button {
   flex: 1;
   white-space: nowrap;
 }
+/* Share button + its "copied" tooltip share a flex slot in the action row. */
+.share-btn-wrap {
+  position: relative;
+  flex: 1;
+  display: flex;
+}
+/* Flat ink bubble that pops up above the Share button on copy. Matches the
+   brutalist language: hard fill, hard offset shadow, no blur/glow. */
+.share-tip {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 5;
+  background: var(--ink);
+  color: var(--card);
+  border-radius: var(--r-btn);
+  box-shadow: var(--sh-sm);
+  padding: 6px 10px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+  pointer-events: none;
+  animation: share-tip-pop 0.16s ease-out;
+}
+/* Diamond pointer aimed at the button. */
+.share-tip::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  width: 10px;
+  height: 10px;
+  background: var(--ink);
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+@keyframes share-tip-pop {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .share-tip {
+    animation: none;
+  }
+}
 
 /* ---------- How to play tour ---------- */
 .header__help {
@@ -1051,7 +1104,9 @@ button {
 .tour-scrim {
   position: fixed;
   inset: 0;
-  pointer-events: none;
+  /* Capture clicks so only the lifted target (z 11) and callout (z 12) are
+     interactive — tapping any other control during the tour does nothing. */
+  pointer-events: auto;
   background-color: rgba(21, 18, 11, 0.45);
   z-index: 10;
 }
@@ -1076,6 +1131,35 @@ button {
 button[data-tour].tour-target--active {
   /* Ghost transport buttons read brighter without washing out label contrast. */
   background-color: var(--card);
+}
+/* Chunky block-arrow pointing from the callout at the control to press. Sits above
+   the callout (13) and bounces toward its tip to draw the eye. */
+.tour-arrow {
+  position: fixed;
+  z-index: 13;
+  width: 40px;
+  height: 40px;
+  pointer-events: none;
+  transform: var(--arrow-rot);
+}
+.tour-arrow svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tour-arrow {
+    animation: tour-arrow-bounce 0.9s ease-in-out infinite;
+  }
+}
+@keyframes tour-arrow-bounce {
+  0%,
+  100% {
+    transform: var(--arrow-rot) translateX(0);
+  }
+  50% {
+    transform: var(--arrow-rot) translateX(7px);
+  }
 }
 .panel[data-tour].tour-target--active {
   background-color: var(--card);
@@ -1708,6 +1792,9 @@ button[data-tour].tour-target--active {
     flex-direction: column;
   }
   .result__actions .btn {
+    width: 100%;
+  }
+  .share-btn-wrap {
     width: 100%;
   }
   .howto__footer {

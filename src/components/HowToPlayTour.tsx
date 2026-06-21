@@ -5,6 +5,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type ReactNode,
 } from "react";
 import type { PlaySource } from "../hooks/useGame";
@@ -33,6 +34,9 @@ interface TourStep {
   manualAdvance?: boolean;
   /** Play steps wait for this source, then for stop (source === null). */
   waitForPlaySource?: "target" | "player";
+  /** Gate the step: the player must place this many shapes before the target
+   *  control unlocks (until then the grid is highlighted and the control inert). */
+  requirePlacements?: number;
   /** Auto-advance once the player isolates a layer during target playback. */
   waitForLayerPeek?: boolean;
   /** Extra elements to spotlight alongside the primary target (not measured for callout placement). */
@@ -96,6 +100,7 @@ const BASE_TOUR_STEPS: TourStep[] = [
     target: "play-player",
     title: "Hear yours",
     waitForPlaySource: "player",
+    requirePlacements: 3,
     alsoHighlight: ["grid"],
     body: (
       <>
@@ -115,14 +120,14 @@ const BASE_TOUR_STEPS: TourStep[] = [
     body: (
       <>
         When you have at least one shape placed, press <strong>Check it</strong>{" "}
-        to see your match %, which placements were right or wrong, and the real beat.
+        to see your match %.
       </>
     ),
   },
 ];
 
-/** Layer-peek step uses kit-scaled peek budget from useGame. */
-function layerPeekStep(maxPeeks: number): TourStep {
+/** Optional final step teaching the layer-peek mechanic (multi-sound kits only). */
+function layerPeekStep(): TourStep {
   return {
     target: "palette",
     title: "Focus a layer",
@@ -130,11 +135,7 @@ function layerPeekStep(maxPeeks: number): TourStep {
     body: (
       <>
         Stuck? Press <strong>Play the beat</strong>, then tap a shape in{" "}
-        <strong>Your kit</strong> to hear just that layer. You get{" "}
-        <strong>
-          {maxPeeks} peek{maxPeeks === 1 ? "" : "s"}
-        </strong>{" "}
-        per puzzle.
+        <strong>Your kit</strong> to hear just that layer. You get a limited number of peeks per puzzle, so use them wisely!
       </>
     ),
     bodyPlaying: <>Tap a shape to focus that layer in the mix.</>,
@@ -147,8 +148,8 @@ function layerPeekStep(maxPeeks: number): TourStep {
   };
 }
 
-function getTourSteps(maxPeeks: number): TourStep[] {
-  return [...BASE_TOUR_STEPS, layerPeekStep(maxPeeks)];
+function getTourSteps(): TourStep[] {
+  return [...BASE_TOUR_STEPS, layerPeekStep()];
 }
 
 const TARGET_PAD = 4;
@@ -163,14 +164,71 @@ interface TargetRect {
   height: number;
 }
 
+type ArrowDir = "up" | "down" | "left" | "right";
+
+interface ArrowSpec {
+  dir: ArrowDir;
+  /** Fixed viewport position of the arrow's top-left corner. */
+  top: number;
+  left: number;
+}
+
 interface CalloutPlacement {
   top: number;
   left: number;
   maxWidth: number;
+  /** Decorative arrow pinned to the highlighted control, pointing at it. */
+  arrow: ArrowSpec | null;
 }
 
 function clamp(n: number, min: number, max: number) {
   return Math.max(min, Math.min(n, max));
+}
+
+const ARROW_SIZE = 40;
+const ARROW_NUDGE = 2; // tip almost touches the control
+
+/** Pin an arrow next to the target control, on the side facing the callout, so it
+ *  always points at the button to press regardless of where the callout docks.
+ *  Returns null only when the callout overlaps the target (e.g. the oversized grid). */
+function deriveArrow(
+  top: number,
+  left: number,
+  cw: number,
+  calloutH: number,
+  rect: TargetRect,
+  vw: number,
+  vh: number
+): ArrowSpec | null {
+  const callout = { top, left, bottom: top + calloutH, right: left + cw };
+  const tTop = rect.top;
+  const tBottom = rect.top + rect.height;
+  const tLeft = rect.left;
+  const tRight = rect.left + rect.width;
+  const tCx = rect.left + rect.width / 2;
+  const tCy = rect.top + rect.height / 2;
+  const half = ARROW_SIZE / 2;
+  const m = 8;
+  const clampX = (x: number) => clamp(x, m, vw - ARROW_SIZE - m);
+  const clampY = (y: number) => clamp(y, m, vh - ARROW_SIZE - m);
+
+  // Callout below the target → arrow sits just under the target, pointing up at it.
+  if (callout.top >= tBottom) {
+    return { dir: "up", top: clampY(tBottom + ARROW_NUDGE), left: clampX(tCx - half) };
+  }
+  // Callout above → arrow sits just over the target, pointing down.
+  if (callout.bottom <= tTop) {
+    return { dir: "down", top: clampY(tTop - ARROW_SIZE - ARROW_NUDGE), left: clampX(tCx - half) };
+  }
+  // Callout to the right → arrow sits just left of the target, pointing right.
+  if (callout.left >= tRight) {
+    return { dir: "right", top: clampY(tCy - half), left: clampX(tLeft - ARROW_SIZE - ARROW_NUDGE) };
+  }
+  // Callout to the left → arrow sits just right of the target, pointing left.
+  if (callout.right <= tLeft) {
+    return { dir: "left", top: clampY(tCy - half), left: clampX(tRight + ARROW_NUDGE) };
+  }
+  return null;
 }
 
 /** Pick a callout position that stays clear of the highlighted target. */
@@ -190,6 +248,7 @@ function placeCallout(
       top: clamp((vh - calloutH) / 2, margin, vh - calloutH - safeBottom),
       left: (vw - cw) / 2,
       maxWidth: cw,
+      arrow: null,
     };
   }
 
@@ -266,11 +325,23 @@ function placeCallout(
   const valid = candidates.filter((c) => !overlapsHole(c.top, c.left));
   if (valid.length) {
     const pick = valid.sort((a, b) => b.score - a.score)[0];
-    return { top: pick.top, left: pick.left, maxWidth: cw };
+    return {
+      top: pick.top,
+      left: pick.left,
+      maxWidth: cw,
+      arrow: deriveArrow(pick.top, pick.left, cw, calloutH, rect, vw, vh),
+    };
   }
 
   // Every zone overlaps (common on phone grid step) — pin to top, clear of target.
-  return { top: margin, left: (vw - cw) / 2, maxWidth: cw };
+  const fallbackTop = margin;
+  const fallbackLeft = (vw - cw) / 2;
+  return {
+    top: fallbackTop,
+    left: fallbackLeft,
+    maxWidth: cw,
+    arrow: deriveArrow(fallbackTop, fallbackLeft, cw, calloutH, rect, vw, vh),
+  };
 }
 
 function measureTarget(target: TourTarget): TargetRect | null {
@@ -291,15 +362,53 @@ function clearTargetHighlights() {
   });
 }
 
+const ARROW_ROT: Record<ArrowDir, string> = {
+  right: "rotate(0deg)",
+  down: "rotate(90deg)",
+  left: "rotate(180deg)",
+  up: "rotate(-90deg)",
+};
+
+/** Chunky Bauhaus block-arrow that bounces toward the highlighted control. */
+function TourArrow({ dir, top, left }: { dir: ArrowDir; top: number; left: number }) {
+  const style: CSSProperties = {
+    ["--arrow-rot" as string]: ARROW_ROT[dir],
+    top,
+    left,
+  };
+
+  return (
+    <div className="tour-arrow" style={style} aria-hidden="true">
+      <svg viewBox="0 0 52 52" role="presentation">
+        {/* Block arrow pointing right; hard offset ink shadow behind the fill. */}
+        <g transform="translate(3 3)" fill="var(--ink)" stroke="var(--ink)">
+          <path
+            d="M4 18 H26 V10 L44 24 L26 38 V30 H4 Z"
+            strokeWidth={6}
+            strokeLinejoin="round"
+          />
+        </g>
+        <path
+          d="M4 18 H26 V10 L44 24 L26 38 V30 H4 Z"
+          fill="var(--accent)"
+          stroke="var(--ink)"
+          strokeWidth={6}
+          strokeLinejoin="round"
+        />
+      </svg>
+    </div>
+  );
+}
+
 interface HowToPlayTourProps {
   open: boolean;
   onClose: () => void;
   source: PlaySource;
   isolatedSounds: ReadonlySet<SoundId>;
+  /** Live count of shapes placed on the grid — gates the "Hear yours" step. */
+  placedCount: number;
   /** When false (e.g. level 1), the focus step is omitted so the tour cannot stall. */
   canPeek: boolean;
-  /** Kit-scaled peek budget — shown on the layer-focus tour step. */
-  maxPeeks: number;
   /** Open directly on the final "Focus a layer" step (used by the daily feedback link). */
   startAtFocusStep?: boolean;
   onStopPlayback: () => void;
@@ -312,8 +421,8 @@ export function HowToPlayTour({
   onClose,
   source,
   isolatedSounds,
+  placedCount,
   canPeek,
-  maxPeeks,
   startAtFocusStep,
   onStopPlayback,
 }: HowToPlayTourProps) {
@@ -325,36 +434,43 @@ export function HowToPlayTour({
     top: number;
     left: number;
     maxWidth: number;
-  }>({ top: 0, left: 16, maxWidth: 440 });
+    arrow: ArrowSpec | null;
+  }>({ top: 0, left: 16, maxWidth: 440, arrow: null });
 
   const steps = useMemo(
     () =>
       canPeek
-        ? getTourSteps(maxPeeks)
+        ? getTourSteps()
         : BASE_TOUR_STEPS.filter((s) => !s.waitForLayerPeek),
-    [canPeek, maxPeeks]
+    [canPeek]
   );
 
   const current = steps[step] ?? steps[0];
   const isFirst = step === 0;
   const isLast = step === steps.length - 1;
 
+  // Placement gate: until enough shapes are down, keep the player on the grid and
+  // leave the step's real control (Play yours) inert behind the scrim.
+  const placementsNeeded = current.requirePlacements ?? 0;
+  const placementsLocked = placedCount < placementsNeeded;
+
   // Layer peek: highlight transport until the beat plays, then the kit for chip taps.
   // Keeps the callout from covering Play the beat on narrow layouts.
   const effectiveTarget: TourTarget = useMemo(() => {
+    if (placementsLocked) return "grid";
     if (current.waitForLayerPeek) {
       return source === "target" ? "palette" : "play-target";
     }
     return current.target;
-  }, [current.waitForLayerPeek, current.target, source]);
+  }, [placementsLocked, current.waitForLayerPeek, current.target, source]);
 
-  const remeasure = useCallback(() => {
+  // While gated, spotlight only the grid (don't also-light the inert control).
+  const effectiveAlsoHighlight = placementsLocked ? undefined : current.alsoHighlight;
+
+  // Recompute callout + arrow placement only — never scrolls, so it can run on
+  // every scroll/resize without fighting the player's own scrolling.
+  const reposition = useCallback(() => {
     const centered = Boolean(current.centered);
-    if (!centered) {
-      const el = document.querySelector(`[data-tour="${effectiveTarget}"]`);
-      el?.scrollIntoView({ block: "nearest", behavior: "smooth" });
-    }
-
     const rect = centered ? null : measureTarget(effectiveTarget);
 
     if (!calloutRef.current) return;
@@ -363,6 +479,16 @@ export function HowToPlayTour({
     const vh = window.innerHeight;
     const ch = calloutEl.offsetHeight || 180;
     setCalloutStyle(placeCallout(rect, ch, vw, vh, centered));
+  }, [current.centered, effectiveTarget]);
+
+  // Bring the highlighted control into view once when a step begins (not on every
+  // scroll) so the player can then scroll freely without being yanked back.
+  const scrollTargetIntoView = useCallback(() => {
+    if (current.centered) return;
+    const el = document.querySelector(`[data-tour="${effectiveTarget}"]`);
+    // Instant, not "smooth": over a long jump (e.g. scrolled to top, kit far
+    // below) smooth scrolling crawls and the callout lags behind the target.
+    el?.scrollIntoView({ block: "nearest", behavior: "auto" });
   }, [current.centered, effectiveTarget]);
 
   // Reset tour state and silence audio on open (not on every render while open).
@@ -400,11 +526,10 @@ export function HowToPlayTour({
   }, [open, step, current.waitForPlaySource, current.waitForLayerPeek]);
 
   // Brighten the live target element(s) in-place (no cutout overlay box).
-  const alsoHighlight = current.alsoHighlight;
   useLayoutEffect(() => {
     clearTargetHighlights();
     if (!open || current.centered) return;
-    const targets = [effectiveTarget, ...(alsoHighlight ?? [])];
+    const targets = [effectiveTarget, ...(effectiveAlsoHighlight ?? [])];
     const els = targets
       .map((t) => document.querySelector(`[data-tour="${t}"]`))
       .filter((el): el is Element => el !== null);
@@ -412,28 +537,37 @@ export function HowToPlayTour({
     return () => {
       els.forEach((el) => el.classList.remove(TOUR_TARGET_CLASS));
     };
-  }, [open, step, effectiveTarget, current.centered, alsoHighlight]);
+  }, [open, step, effectiveTarget, current.centered, effectiveAlsoHighlight]);
 
   useEffect(() => {
     if (open) return;
     clearTargetHighlights();
   }, [open]);
 
+  // Scroll the target into view only when the step (or its target) changes — never
+  // on scroll or while placing shapes, so the player can scroll freely.
   useLayoutEffect(() => {
     if (!open) return;
-    remeasure();
-    const onResize = () => remeasure();
-    window.addEventListener("resize", onResize);
-    window.addEventListener("scroll", onResize, true);
-    const ro = new ResizeObserver(onResize);
+    scrollTargetIntoView();
+  }, [open, step, scrollTargetIntoView]);
+
+  // Keep the callout + arrow glued to the target on scroll/resize/placement, but
+  // without moving the page.
+  useLayoutEffect(() => {
+    if (!open) return;
+    reposition();
+    const onReposition = () => reposition();
+    window.addEventListener("resize", onReposition);
+    window.addEventListener("scroll", onReposition, true);
+    const ro = new ResizeObserver(onReposition);
     const el = document.querySelector(`[data-tour="${effectiveTarget}"]`);
     if (el) ro.observe(el);
     return () => {
-      window.removeEventListener("resize", onResize);
-      window.removeEventListener("scroll", onResize, true);
+      window.removeEventListener("resize", onReposition);
+      window.removeEventListener("scroll", onReposition, true);
       ro.disconnect();
     };
-  }, [open, step, remeasure, effectiveTarget, playPhase, isolatedSounds]);
+  }, [open, step, reposition, effectiveTarget, playPhase, isolatedSounds, placedCount]);
 
   useEffect(() => {
     if (!open) return;
@@ -452,6 +586,17 @@ export function HowToPlayTour({
     isolatedSounds.size > 0;
 
   const body = (() => {
+    if (placementsLocked) {
+      return (
+        <>
+          First place at least{" "}
+          <strong>
+            {placementsNeeded} shape{placementsNeeded === 1 ? "" : "s"}
+          </strong>{" "}
+          on the <strong>Step grid</strong> — then you can play yours.
+        </>
+      );
+    }
     if (current.waitForLayerPeek) {
       if (layerPeekDone && current.bodyDone) return current.bodyDone;
       if (source !== "target") return current.body;
@@ -532,7 +677,10 @@ export function HowToPlayTour({
             </button>
           )}
         </div>
+
       </div>
+
+      {calloutStyle.arrow && <TourArrow {...calloutStyle.arrow} />}
     </>
   );
 }

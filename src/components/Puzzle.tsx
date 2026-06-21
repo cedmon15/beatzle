@@ -73,6 +73,11 @@ export function Puzzle({ puzzle, onHome }: PuzzleProps) {
   })();
 
   const hasHits = config.sounds.some((id) => player[id]?.some(Boolean));
+  // Total shapes placed — the tour gates "Play yours" until a few are down.
+  const placedCount = config.sounds.reduce(
+    (n, id) => n + (player[id]?.filter(Boolean).length ?? 0),
+    0
+  );
   const { gridRef, handleClear, burst, dismissBurst } = useClearAnimation(actions.clear);
 
   const openHowToPlay = useCallback(() => {
@@ -280,8 +285,8 @@ export function Puzzle({ puzzle, onHome }: PuzzleProps) {
         onClose={() => setShowHowToPlay(false)}
         source={source}
         isolatedSounds={isolatedSounds}
+        placedCount={placedCount}
         canPeek={canPeek}
-        maxPeeks={maxPeeks}
         startAtFocusStep={tourStartAtFocus}
         onStopPlayback={actions.stop}
       />

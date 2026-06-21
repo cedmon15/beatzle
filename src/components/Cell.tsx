@@ -1,3 +1,4 @@
+import type { MouseEvent, PointerEvent } from "react";
 import type { ShapeKind } from "../types";
 import { Shape } from "./Shape";
 
@@ -53,11 +54,27 @@ export function Cell({
         ? `${label ?? "Step"} — matched`
         : label;
 
+  // Drive placement from the pointer event, not the synthesized click. On mobile,
+  // fast taps on adjacent cells get coalesced into a double-tap whose synthetic
+  // click is misrouted to the previously-tapped cell — silently toggling the shape
+  // you just placed back off. Pointer events are dispatched directly to the cell
+  // under the finger, so each tap lands where it should. The click handler is kept
+  // for keyboard activation only (Enter/Space arrive as a click with detail 0 and
+  // no preceding pointer event).
+  const handlePointerUp = (e: PointerEvent<HTMLButtonElement>) => {
+    if (!onClick || e.button !== 0) return;
+    onClick();
+  };
+  const handleClick = (e: MouseEvent<HTMLButtonElement>) => {
+    if (onClick && e.detail === 0) onClick();
+  };
+
   return (
     <button
       type="button"
       className={cls}
-      onClick={readOnly ? undefined : onClick}
+      onPointerUp={readOnly ? undefined : handlePointerUp}
+      onClick={readOnly ? undefined : handleClick}
       disabled={readOnly}
       aria-pressed={on}
       aria-label={ariaLabel}

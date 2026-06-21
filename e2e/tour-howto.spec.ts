@@ -37,8 +37,12 @@ test("daily tour — full step progression with layer isolation last", async ({ 
   await expect(tour.getByRole("heading", { name: /tap to place/i })).toBeVisible();
   await tour.getByRole("button", { name: /^next$/i }).click();
 
-  // Step 5 — play yours, then stop.
+  // Step 5 — gated: place 3 shapes first, then play yours and stop.
   await expect(tour.getByRole("heading", { name: /hear yours/i })).toBeVisible();
+  const cells = page.locator('[data-tour="grid"] .cell');
+  await cells.nth(0).click();
+  await cells.nth(1).click();
+  await cells.nth(2).click();
   await page.getByRole("button", { name: /play yours/i }).click();
   await page.getByRole("button", { name: /stop/i }).first().click();
 
@@ -95,4 +99,131 @@ test("focus-to-kit transition — kit audition works after hear the beat", async
   // With playback stopped, palette hint should be brush mode — not peek copy.
   await expect(page.getByText(/tap a shape to hear it/i)).toBeVisible();
   await expect(page.getByText(/focus that layer/i)).toBeHidden();
+});
+
+test("non-highlighted controls are inert — scrim blocks all but the lit target", async ({
+  page,
+}) => {
+  await openDailyTour(page);
+  const tour = page.getByRole("dialog", { name: /how to play/i });
+  await tour.getByRole("button", { name: /continue/i }).click();
+
+  // Step 2 highlights "Play the beat"; "Play yours" / "Check it" must be inert.
+  await expect(tour.getByRole("heading", { name: /hear the beat/i })).toBeVisible();
+
+  // Hit-test the center of each control: the lit one reaches itself, the others
+  // are covered by the scrim (so a tap there does nothing).
+  const topAt = (label: RegExp) =>
+    page.evaluate((src) => {
+      const re = new RegExp(src, "i");
+      const btn = [...document.querySelectorAll("button")].find((b) =>
+        re.test(b.textContent || "")
+      );
+      if (!btn) return "missing";
+      const r = btn.getBoundingClientRect();
+      const el = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      if (!el) return "none";
+      if (el === btn || btn.contains(el)) return "reachable";
+      if (el.classList.contains("tour-scrim")) return "blocked";
+      return "other";
+    }, label.source);
+
+  // The lit control reaches itself; the others are covered (by the scrim, or by
+  // the callout) — either way they cannot be clicked.
+  expect(await topAt(/play the beat/i)).toBe("reachable");
+  expect(await topAt(/play yours/i)).not.toBe("reachable");
+  expect(await topAt(/check it/i)).not.toBe("reachable");
+
+  // Sanity: actually clicking the blocked control is intercepted by the scrim,
+  // so playback never starts and the tour stays on step 2.
+  await expect(
+    page.getByRole("button", { name: /play yours/i }).click({ timeout: 1000 })
+  ).rejects.toThrow();
+  await expect(tour.getByText("2 / 7")).toBeVisible();
+});
+
+test("hear yours step is gated — needs 3 shapes before Play yours unlocks", async ({
+  page,
+}) => {
+  await openDailyTour(page);
+  const tour = page.getByRole("dialog", { name: /how to play/i });
+
+  // Walk to the "Hear yours" step without placing (continue → play/stop → next → next).
+  await tour.getByRole("button", { name: /continue/i }).click();
+  await page.getByRole("button", { name: /play the beat/i }).click();
+  await page.getByRole("button", { name: /stop/i }).first().click();
+  await tour.getByRole("button", { name: /^next$/i }).click(); // past kit
+  await tour.getByRole("button", { name: /^next$/i }).click(); // past grid
+  await expect(tour.getByRole("heading", { name: /hear yours/i })).toBeVisible();
+
+  // Locked: gate copy is shown and Play yours is inert (scrim blocks it).
+  await expect(tour.getByText(/place at least.*3 shapes/i)).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /play yours/i }).click({ timeout: 1000 })
+  ).rejects.toThrow();
+
+  // Place three shapes; the gate releases and the unlock copy appears.
+  const cells = page.locator('[data-tour="grid"] .cell');
+  await cells.nth(0).click();
+  await cells.nth(1).click();
+  await cells.nth(2).click();
+  await expect(tour.getByText(/press play yours to compare/i)).toBeVisible();
+
+  // Unlocked: Play yours now works and the play→stop flow advances to "Score it".
+  await page.getByRole("button", { name: /play yours/i }).click();
+  await page.getByRole("button", { name: /stop/i }).first().click();
+  await expect(tour.getByRole("heading", { name: /score it/i })).toBeVisible();
+});
+
+test("step 4 always needs Next — placing shapes does not auto-advance", async ({
+  page,
+}) => {
+  await openDailyTour(page);
+  const tour = page.getByRole("dialog", { name: /how to play/i });
+
+  await tour.getByRole("button", { name: /continue/i }).click();
+  await page.getByRole("button", { name: /play the beat/i }).click();
+  await page.getByRole("button", { name: /stop/i }).first().click();
+  await tour.getByRole("button", { name: /^next$/i }).click(); // past kit
+  await expect(tour.getByRole("heading", { name: /tap to place/i })).toBeVisible();
+
+  // Placing 3 shapes must NOT move the player off the build step.
+  const cells = page.locator('[data-tour="grid"] .cell');
+  await cells.nth(0).click();
+  await cells.nth(1).click();
+  await cells.nth(2).click();
+  await expect(tour.getByRole("heading", { name: /tap to place/i })).toBeVisible();
+  await expect(tour.getByRole("heading", { name: /hear yours/i })).toBeHidden();
+
+  // Next then lands on the already-unlocked play step; Back returns to the grid.
+  await tour.getByRole("button", { name: /^next$/i }).click();
+  await expect(tour.getByRole("heading", { name: /hear yours/i })).toBeVisible();
+  await expect(tour.getByText(/press play yours to compare/i)).toBeVisible();
+  await tour.getByRole("button", { name: /back/i }).click();
+  await expect(tour.getByRole("heading", { name: /tap to place/i })).toBeVisible();
+  await expect(tour.getByRole("heading", { name: /hear yours/i })).toBeHidden();
+});
+
+test("step 4 lets the player scroll freely — no snap-back to the target", async ({
+  page,
+}) => {
+  await openDailyTour(page);
+  const tour = page.getByRole("dialog", { name: /how to play/i });
+
+  await tour.getByRole("button", { name: /continue/i }).click();
+  await page.getByRole("button", { name: /play the beat/i }).click();
+  await page.getByRole("button", { name: /stop/i }).first().click();
+  await tour.getByRole("button", { name: /^next$/i }).click(); // past kit
+  await expect(tour.getByRole("heading", { name: /tap to place/i })).toBeVisible();
+
+  // Scroll to a chosen offset; the tour must leave it there (older code yanked the
+  // page back to the target on every scroll event).
+  const maxScroll = await page.evaluate(
+    () => document.documentElement.scrollHeight - window.innerHeight
+  );
+  const want = Math.min(300, Math.max(0, maxScroll));
+  await page.evaluate((y) => window.scrollTo(0, y), want);
+  await page.waitForTimeout(300);
+  const got = await page.evaluate(() => window.scrollY);
+  expect(Math.abs(got - want)).toBeLessThan(8);
 });

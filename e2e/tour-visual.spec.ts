@@ -54,8 +54,12 @@ test("how-to tour — all steps captured for visual review", async ({ page }) =>
   await tour.getByRole("button", { name: /^next$/i }).click();
   await page.waitForTimeout(350);
 
-  // Step 5 — Play yours
+  // Step 5 — Play yours (gated: need 3 shapes; step 4 placed one, add two more)
   await expect(tour.getByRole("heading", { name: /hear yours/i })).toBeVisible();
+  await page.screenshot({ path: shot("05-play-yours-locked.png") });
+
+  await page.locator('[data-tour="grid"] .cell').nth(1).click();
+  await page.locator('[data-tour="grid"] .cell').nth(2).click();
   await page.screenshot({ path: shot("05-play-yours-idle.png") });
 
   await page.getByRole("button", { name: /play yours/i }).click();

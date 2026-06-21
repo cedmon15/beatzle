@@ -87,16 +87,74 @@ export function ResultModal({
     return () => mq.removeEventListener("change", sync);
   }, []);
 
-  const copy = async () => {
-    const text = buildShareText(level, score, config.steps, daily);
+  const flashToast = useCallback((msg: string) => {
+    setToast(msg);
+    window.setTimeout(() => setToast(""), 2400);
+  }, []);
+
+  // Synchronous last-resort copy for browsers without the async Clipboard API
+  // (older mobile Safari/WebView). Must run inside the user gesture.
+  const legacyCopy = useCallback((text: string): boolean => {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.top = "-1000px";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    ta.setSelectionRange(0, text.length);
+    let ok = false;
+    try {
+      ok = document.execCommand("copy");
+    } catch {
+      ok = false;
+    }
+    document.body.removeChild(ta);
+    return ok;
+  }, []);
+
+  const copy = useCallback(async () => {
+    const text = buildShareText({ level, score, config, player, daily });
+
+    // Prefer the native share sheet on mobile — the most reliable way to get the
+    // grid out of the app on phones, where clipboard writes are flaky.
+    if (typeof navigator !== "undefined" && navigator.share) {
+      try {
+        await navigator.share({ text });
+        return;
+      } catch (err) {
+        // User dismissed the sheet — not an error, don't fall through to a toast.
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        // Anything else (share unsupported for this payload): fall back to copy.
+      }
+    }
+
     try {
       await navigator.clipboard.writeText(text);
-      setToast("Copied to clipboard");
+      flashToast("Copied to clipboard");
+      return;
     } catch {
-      setToast("Press Ctrl+C to copy");
+      // fall through to legacy copy
     }
-    window.setTimeout(() => setToast(""), 2400);
-  };
+
+    flashToast(legacyCopy(text) ? "Copied to clipboard" : "Couldn't copy");
+  }, [level, score, config, player, daily, flashToast, legacyCopy]);
+
+  // Share button wrapped with a tooltip bubble that pops up over it on copy
+  // (used in both the daily and practice action rows).
+  const shareButton = (className: string) => (
+    <span className="share-btn-wrap">
+      {toast && (
+        <span className="share-tip" role="status">
+          {toast}
+        </span>
+      )}
+      <button className={className} onClick={copy}>
+        Share
+      </button>
+    </span>
+  );
 
   return (
     <div
@@ -176,7 +234,6 @@ export function ResultModal({
             </div>
           </div>
 
-          <div className="toast">{toast}</div>
         </div>
 
         <div className="result__actions">
@@ -187,15 +244,11 @@ export function ResultModal({
                   Menu
                 </button>
               )}
-              <button className="btn btn--primary" onClick={copy}>
-                Share
-              </button>
+              {shareButton("btn btn--primary")}
             </>
           ) : (
             <>
-              <button className="btn" onClick={copy}>
-                Share
-              </button>
+              {shareButton("btn")}
               <button className="btn" onClick={onRetry}>
                 Retry
               </button>
