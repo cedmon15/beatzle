@@ -21,10 +21,8 @@ interface GridProps {
   onToggle?: (sound: SoundId, step: number) => void;
   readOnly?: boolean;
   mini?: boolean;
-  /** Per-cell scoring from scorePattern; drives matched/missed highlights on result. */
+  /** Per-cell scoring from scorePattern; green/red highlights on placed cells only. */
   cellResults?: CellResult[];
-  /** Target pattern for ghost shapes on missed cells (result screen). */
-  target?: Pattern;
   /** Result feedback on phone: stack 8+8 even when the modal lane would fit one row. */
   forceWrap8?: boolean;
 }
@@ -40,7 +38,6 @@ export function Grid({
   readOnly,
   mini,
   cellResults,
-  target,
   forceWrap8,
 }: GridProps) {
   const gridRef = useRef<HTMLDivElement>(null);
@@ -93,10 +90,14 @@ export function Grid({
     return () => ro.disconnect();
   }, [splitLanes, sounds.length, forceWrap8]);
 
+  // When stacked 8+8, inline vars must match the visible half (8 steps) — the
+  // full-bar --beat-extra for 16 steps would undersize cells and leave a gap.
+  const rowSteps = splitLanes && isWrapped ? 8 : steps;
   const laneVars = {
     "--steps": steps,
-    /* Beat-start cells add 9px left margin; size the lane to fit. */
-    "--beat-extra": steps >= 8 ? `${Math.floor((steps - 1) / 4) * 9}px` : "0px",
+    "--row-steps": rowSteps,
+    "--beat-extra":
+      rowSteps >= 8 ? `${Math.floor((rowSteps - 1) / 4) * 9}px` : "0px",
   } as CSSProperties;
 
   const renderCells = (
@@ -117,11 +118,12 @@ export function Grid({
         i > 0 &&
         i % 4 === 0 &&
         !(inWrappedHalf && start > 0 && i === start);
-      const feedback = cellResults
+      const raw = cellResults
         ? cellResultAt(cellResults, sounds, steps, id, i)
         : undefined;
-      const showFeedback =
-        feedback === "correct" || feedback === "missed" ? feedback : undefined;
+      // Result screen: only color cells the player filled — no ghost target hits.
+      const feedback =
+        raw === "correct" ? "correct" : raw === "extra" ? "extra" : undefined;
       return (
         <Cell
           key={i}
@@ -135,8 +137,7 @@ export function Grid({
           label={`${sound.label} step ${i + 1}`}
           soundId={id}
           step={i}
-          feedback={showFeedback}
-          ghostShape={showFeedback === "missed" && !!target?.[id]?.[i]}
+          feedback={feedback}
         />
       );
     });

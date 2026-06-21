@@ -55,15 +55,18 @@ test("result overlay renders after checking", async ({ page }) => {
   await expect(page.getByRole("dialog", { name: /results/i })).toBeVisible();
   await expect(page.getByText("%", { exact: false })).toBeVisible();
   await expect(page.getByText(/your beat/i)).toBeVisible();
+  await expect(page.getByText(/the real beat/i)).toBeVisible();
 
-  // Result shows two feedback grids ("Your beat" + "The real beat"); scope to the first.
+  // "Your beat" is the first feedback grid; scope feedback colors to it only.
   const feedback = page
     .getByRole("dialog", { name: /results/i })
     .locator(".result__feedback-wrap")
     .first();
   await expect(feedback).toBeVisible();
-  // One placement leaves most target hits missed — red feedback cells should show.
-  await expect(feedback.locator(".cell--missed").first()).toBeVisible();
+  // One placement gets green (correct) or red (wrong) feedback on that cell only.
+  await expect(
+    feedback.locator(".cell--matched, .cell--wrong").first(),
+  ).toBeVisible();
   // Let the overlay's fade/rise animation settle before capturing.
   await page.waitForTimeout(600);
   await page.screenshot({ path: shot("03-result.png"), fullPage: true });

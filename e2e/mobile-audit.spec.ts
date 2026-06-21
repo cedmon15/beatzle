@@ -198,7 +198,7 @@ test.describe("mobile step grid audit", () => {
       .locator(".result__feedback-wrap")
       .first();
     await expect(wrap).toBeVisible();
-    await expect(wrap.locator(".cell--missed").first()).toBeVisible();
+    await expect(wrap.locator(".cell--matched, .cell--wrong").first()).toBeVisible();
 
     const metrics = await readGridMetrics(wrap);
     expect(

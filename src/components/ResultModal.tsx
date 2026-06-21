@@ -7,7 +7,7 @@ import { ResultConfetti, confettiIntensity } from "./ResultConfetti";
 
 // Result overlay (phase === "result"). Flat, blocky readout: a big percentage,
 // a segmented progress bar (no conic-gradient ring), hit/miss/extra stats, your
-// beat with green/red feedback, and the revealed target pattern.
+// beat with green/red placement feedback, and the target beat for comparison.
 
 interface ResultModalProps {
   level: number;
@@ -22,6 +22,8 @@ interface ResultModalProps {
   onHome?: () => void;
 }
 
+/** Result card stays 440px wide below 760px — match that for 16-step 8+8 stacking. */
+const NARROW_RESULT_MQ = "(max-width: 759px)";
 const BAR_SEGMENTS = 20;
 /** Keep the card mounted this long while its pop-out animation plays (daily). */
 const EXIT_MS = 200;
@@ -45,10 +47,10 @@ export function ResultModal({
   onHome,
 }: ResultModalProps) {
   const [toast, setToast] = useState("");
-  const [phoneLayout, setPhoneLayout] = useState(
+  const [narrowLayout, setNarrowLayout] = useState(
     () =>
       typeof window !== "undefined" &&
-      window.matchMedia("(max-width: 640px)").matches,
+      window.matchMedia(NARROW_RESULT_MQ).matches,
   );
   // Entrance/exit animation state. Only the daily reveal celebrates; practice
   // results render flat as before.
@@ -76,10 +78,10 @@ export function ResultModal({
 
   const filled = Math.round((score.accuracy / 100) * BAR_SEGMENTS);
 
-  // Match the build grid's 8+8 phone stack for 16-step feedback (result screen).
+  // Stack 16-step feedback as 8+8 whenever the result card is in its narrow mode.
   useEffect(() => {
-    const mq = window.matchMedia("(max-width: 640px)");
-    const sync = () => setPhoneLayout(mq.matches);
+    const mq = window.matchMedia(NARROW_RESULT_MQ);
+    const sync = () => setNarrowLayout(mq.matches);
     sync();
     mq.addEventListener("change", sync);
     return () => mq.removeEventListener("change", sync);
@@ -155,8 +157,7 @@ export function ResultModal({
                 playhead={-1}
                 readOnly
                 cellResults={score.perCell}
-                target={target}
-                forceWrap8={phoneLayout && config.steps >= 16}
+                forceWrap8={narrowLayout && config.steps >= 16}
               />
             </div>
           </div>
@@ -170,7 +171,7 @@ export function ResultModal({
                 steps={config.steps}
                 playhead={-1}
                 readOnly
-                forceWrap8={phoneLayout && config.steps >= 16}
+                forceWrap8={narrowLayout && config.steps >= 16}
               />
             </div>
           </div>

@@ -115,7 +115,7 @@ const BASE_TOUR_STEPS: TourStep[] = [
     body: (
       <>
         When you have at least one shape placed, press <strong>Check it</strong>{" "}
-        to see your match % and the real beat.
+        to see your match %, which placements were right or wrong, and the real beat.
       </>
     ),
   },

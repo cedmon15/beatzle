@@ -222,7 +222,6 @@ export function Puzzle({ puzzle, onHome }: PuzzleProps) {
                 onToggle={phase === "result" ? undefined : actions.toggleCell}
                 readOnly={phase === "result"}
                 cellResults={phase === "result" && score ? score.perCell : undefined}
-                target={phase === "result" ? target : undefined}
               />
             </div>
           </div>

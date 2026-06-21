@@ -669,17 +669,14 @@ button {
   transform: translateY(-3px);
 }
 
-/* Result feedback: green = matched hit, red = missed beat (result screen feature). */
+/* Result feedback: green = correct placement, red = wrong placement (player grid only). */
 .cell--matched {
   border-color: var(--good);
   background: color-mix(in srgb, var(--good) 18%, var(--card));
 }
-.cell--missed {
+.cell--wrong {
   border-color: var(--bad);
   background: color-mix(in srgb, var(--bad) 22%, var(--card));
-}
-.cell--missed .cell__shape--ghost {
-  opacity: 0.85;
 }
 
 /* Read-only mini grid (result reveal). */
@@ -797,6 +794,7 @@ button {
   align-items: center;
   justify-content: center;
   overflow-y: auto;
+  overflow-x: hidden;
   padding: calc(var(--s-4) + env(safe-area-inset-top))
     calc(var(--s-4) + env(safe-area-inset-right))
     calc(var(--s-4) + env(safe-area-inset-bottom))
@@ -910,6 +908,7 @@ button {
   padding: var(--s-4) var(--s-4) 0;
   /* Scrolls within the height-capped card so top bar + actions stay pinned. */
   overflow-y: auto;
+  overflow-x: hidden;
 }
 /* Big flat percentage readout (replaces the conic-gradient ring). */
 .score-readout {
@@ -985,6 +984,43 @@ button {
   padding: var(--s-3) var(--s-2);
   border: var(--border);
   background: var(--paper-2);
+}
+/* Narrow result card (max-width 440px below 760px): stretch cells to fill each row
+   so the feedback grids use the full lane width (no dead space on the right). */
+@media (max-width: 759px) {
+  .result__body {
+    padding-left: var(--s-2);
+    padding-right: var(--s-2);
+  }
+  .result__feedback-wrap {
+    --cell-gap: 3px;
+    padding: var(--s-2) var(--s-1);
+    overflow-x: hidden;
+  }
+  .result__feedback-wrap .grid {
+    width: 100%;
+    min-width: 0;
+  }
+  .result__feedback-wrap .grid__row {
+    width: 100%;
+  }
+  .result__feedback-wrap .grid__cells {
+    flex: 1;
+    min-width: 0;
+    display: grid;
+    grid-template-columns: repeat(var(--row-steps, 8), minmax(0, 1fr));
+    gap: var(--cell-gap);
+    align-items: center;
+  }
+  .result__feedback-wrap .cell {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1;
+  }
+  /* Beat downbeat margin fights 1fr columns; steps 5–8 already sit in the lower half. */
+  .result__feedback-wrap .cell--beat {
+    margin-left: 0;
+  }
 }
 .toast {
   font-size: 0.76rem;
