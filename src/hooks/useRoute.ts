@@ -1,0 +1,76 @@
+import { useEffect, useState } from "react";
+import type { Mode } from "../types";
+
+// Hash-based router for Groovle. Each screen gets its own slug so the browser
+// back/forward arrows move between screens and any screen is refresh-safe on a
+// static host. We use the hash (not real paths) deliberately: no server-side
+// SPA fallback is needed and a refresh never 404s.
+//
+// Why the hash and not pushState paths: assigning window.location.hash and the
+// user pressing back/forward both fire `hashchange`, while history.pushState/
+// replaceState do not. So we navigate by setting location.hash (history entry +
+// event for free) and sync React state from the `hashchange` listener.
+
+/** Current screen plus any sandbox remix payload carried in the URL. */
+export type Route = { mode: Mode; remix?: string };
+
+const SLUGS: Record<Exclude<Mode, "menu">, string> = {
+  daily: "daily",
+  practice: "practice",
+  sandbox: "sandbox",
+};
+
+/** Parse a `window.location.hash` string into a Route. */
+export function parseHash(hash: string): Route {
+  // Back-compat: original share links used a bare `#remix=<code>` hash.
+  const legacy = hash.match(/^#remix=(.+)$/);
+  if (legacy) return { mode: "sandbox", remix: legacy[1] };
+
+  // Strip leading "#/" (or "#"), then split off an optional query string.
+  const body = hash.replace(/^#\/?/, "");
+  const [slug, query = ""] = body.split("?");
+
+  for (const mode of ["daily", "practice", "sandbox"] as const) {
+    if (slug === SLUGS[mode]) {
+      if (mode === "sandbox") {
+        const remix = new URLSearchParams(query).get("remix");
+        return remix ? { mode, remix } : { mode };
+      }
+      return { mode };
+    }
+  }
+  return { mode: "menu" };
+}
+
+/** Serialize a Route back into a hash string (inverse of parseHash). */
+export function formatHash(route: Route): string {
+  if (route.mode === "menu") return "#/";
+  const slug = SLUGS[route.mode];
+  if (route.mode === "sandbox" && route.remix) {
+    return `#/${slug}?remix=${route.remix}`;
+  }
+  return `#/${slug}`;
+}
+
+/**
+ * Reactive route state. Returns the current Route and a `navigate` that pushes a
+ * new history entry by setting the hash (which fires `hashchange` to sync state).
+ */
+export function useRoute() {
+  const [route, setRoute] = useState<Route>(() =>
+    parseHash(window.location.hash)
+  );
+
+  useEffect(() => {
+    const onHashChange = () => setRoute(parseHash(window.location.hash));
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
+  }, []);
+
+  const navigate = (mode: Mode) => {
+    // Setting the same hash is a no-op (no event), which is harmless.
+    window.location.hash = formatHash({ mode });
+  };
+
+  return { route, navigate };
+}

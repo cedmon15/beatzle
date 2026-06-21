@@ -63,12 +63,10 @@ const GENRES: Genre[] = [
   "boombap",
   "trap",
   "disco",
-  "synthwave",
   "house",
   "techno",
   "dnb",
-  "reggaeton",
-  "lofi",
+  "drill",
 ];
 
 export interface RemixState {

@@ -14,7 +14,12 @@ export type ShapeKind =
   | "chevron"
   | "burst"
   | "heart"
-  | "flower";
+  | "flower"
+  | "ring"
+  | "bar"
+  | "octagon"
+  | "semicircle"
+  | "bolt";
 
 /** Stable identifiers for each synthesized drum/instrument voice. */
 export type SoundId =
@@ -25,11 +30,15 @@ export type SoundId =
   | "tom"
   | "openHat"
   | "rim"
-  | "cowbell"
   | "shaker"
   | "crash"
   | "pluck"
-  | "chord";
+  | "chord"
+  | "ride"
+  | "clave"
+  | "sub"
+  | "conga"
+  | "lead";
 
 /**
  * Musical role a sound plays in a groove. The procedural generator places
@@ -42,30 +51,41 @@ export type Role =
   | "backbeat" // 2 & 4 / half-time accent (snare, clap)
   | "keepTime" // steady 8th/16th pulse (hat, shaker)
   | "accent" // sparse offbeat colour (openHat)
-  | "perc" // syncopated percussion fills (tom, rim, cowbell)
+  | "perc" // syncopated percussion fills (tom, rim, conga)
   | "cymbal" // bar-start wash (crash)
-  | "melodic"; // tonal stabs on strong beats (pluck, chord)
+  | "bass" // low melodic bassline that follows the kick (pluck/Bass)
+  | "stab" // chordal pad/stab on strong beats (chord/Glow)
+  | "lead" // mid-low synthy bass pulse (lead)
+  | "ride" // steady swung ride with a bar-start accent (ride)
+  | "clave" // son/dembow clave click (clave)
+  | "sub"; // deep 808 sub-bass locked to the low end (sub)
 
 /** Genres the procedural generator knows how to build patterns for. */
 export type Genre =
   | "boombap"
   | "trap"
   | "disco"
-  | "synthwave"
   | "house"
   | "techno"
   | "dnb"
-  | "reggaeton"
-  | "lofi";
+  | "drill";
 
 /** Top-level screen the app is showing. Drives routing in App.tsx. */
 export type Mode = "menu" | "daily" | "practice" | "sandbox";
 
 /**
  * A synthesis voice: schedules a single hit on the Web Audio graph at `time`,
- * routed into `out`. Implemented per-sound in audio/voices.ts.
+ * routed into `out`. Melodic voices may receive `freq` (the note to play, in Hz)
+ * supplied per-step by the melody resolver; percussion voices ignore it and
+ * melodic voices fall back to a sensible default pitch when it is absent (e.g.
+ * palette preview, which has no genre context). Implemented in audio/voices.ts.
  */
-export type Voice = (ctx: AudioContext, time: number, out: AudioNode) => void;
+export type Voice = (
+  ctx: AudioContext,
+  time: number,
+  out: AudioNode,
+  freq?: number
+) => void;
 
 /** Catalog entry describing how a sound looks and sounds. */
 export interface Sound {

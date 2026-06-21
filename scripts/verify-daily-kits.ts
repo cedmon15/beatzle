@@ -1,5 +1,5 @@
 /**
- * Regression check for daily kit size (3 or 4) and per-sound presence in the
+ * Regression check for daily kit size (3–5) and per-sound presence in the
  * target pattern. Run: npx tsx scripts/verify-daily-kits.ts
  */
 import { generateDailyPattern } from "../src/game/generator.ts";
@@ -7,8 +7,7 @@ import { getDailyLevel } from "../src/game/levels.ts";
 
 const start = new Date(2024, 0, 1);
 const days = 365 * 3;
-let threeSound = 0;
-let fourSound = 0;
+const sizeCounts: Record<number, number> = { 3: 0, 4: 0, 5: 0 };
 let silentSlots = 0;
 let totalSlots = 0;
 
@@ -18,8 +17,7 @@ for (let d = 0; d < days; d++) {
   const cfg = getDailyLevel(date);
   const size = cfg.sounds.length;
 
-  if (size === 3) threeSound++;
-  else if (size === 4) fourSound++;
+  if (size >= 3 && size <= 5) sizeCounts[size]++;
   else {
     console.error(`Invalid kit size ${size} on ${date.toISOString().slice(0, 10)}`);
     process.exit(1);
@@ -42,19 +40,21 @@ for (let d = 0; d < days; d++) {
   }
 }
 
-const easyRatio = threeSound / days;
+const easyRatio = sizeCounts[3] / days;
 console.log(`Checked ${days} days`);
-console.log(`3-sound: ${threeSound} (${(easyRatio * 100).toFixed(1)}%)`);
-console.log(`4-sound: ${fourSound}`);
+console.log(`3-sound: ${sizeCounts[3]} (${(easyRatio * 100).toFixed(1)}%)`);
+console.log(`4-sound: ${sizeCounts[4]} (${((sizeCounts[4] / days) * 100).toFixed(1)}%)`);
+console.log(`5-sound: ${sizeCounts[5]} (${((sizeCounts[5] / days) * 100).toFixed(1)}%)`);
 console.log(`Silent kit slots: ${silentSlots}/${totalSlots}`);
 
-if (easyRatio < 0.12 || easyRatio > 0.16) {
+// pickDailyKit weights 3-sound days at ~25% (r < 0.25).
+if (easyRatio < 0.2 || easyRatio > 0.3) {
   console.warn(
-    `Warning: 3-sound ratio ${(easyRatio * 100).toFixed(1)}% outside ~14% band`
+    `Warning: 3-sound ratio ${(easyRatio * 100).toFixed(1)}% outside ~20-30% band`
   );
 }
 
-// Jun 18 2026 boombap repro — Shimmer (openHat) was in kit but silent before fix.
+// Jun 18 2026 daily repro — every kit sound must be audible (no silent slots).
 const today = new Date(2026, 5, 18);
 const todayCfg = getDailyLevel(today);
 const todayPat = generateDailyPattern(

@@ -35,11 +35,13 @@ interface TourStep {
   waitForPlaySource?: "target" | "player";
   /** Auto-advance once the player isolates a layer during target playback. */
   waitForLayerPeek?: boolean;
+  /** Extra elements to spotlight alongside the primary target (not measured for callout placement). */
+  alsoHighlight?: TourTarget[];
   /** Shown on the final layer-peek step after the player focuses a layer. */
   bodyDone?: ReactNode;
 }
 
-const TOUR_STEPS: TourStep[] = [
+const BASE_TOUR_STEPS: TourStep[] = [
   {
     target: "stage",
     title: "Your goal",
@@ -94,6 +96,7 @@ const TOUR_STEPS: TourStep[] = [
     target: "play-player",
     title: "Hear yours",
     waitForPlaySource: "player",
+    alsoHighlight: ["grid"],
     body: (
       <>
         Press <strong>Play yours</strong> to compare your version.
@@ -116,7 +119,11 @@ const TOUR_STEPS: TourStep[] = [
       </>
     ),
   },
-  {
+];
+
+/** Layer-peek step uses kit-scaled peek budget from useGame. */
+function layerPeekStep(maxPeeks: number): TourStep {
+  return {
     target: "palette",
     title: "Focus a layer",
     waitForLayerPeek: true,
@@ -124,20 +131,25 @@ const TOUR_STEPS: TourStep[] = [
       <>
         Stuck? Press <strong>Play the beat</strong>, then tap a shape in{" "}
         <strong>Your kit</strong> to hear just that layer. You get{" "}
-        <strong>2 peeks</strong> per puzzle.
+        <strong>
+          {maxPeeks} peek{maxPeeks === 1 ? "" : "s"}
+        </strong>{" "}
+        per puzzle.
       </>
     ),
-    bodyPlaying: (
-      <>Tap a shape to focus that layer in the mix.</>
-    ),
+    bodyPlaying: <>Tap a shape to focus that layer in the mix.</>,
     bodyDone: (
       <>
         Nice — you focused one layer. Press <strong>Got it</strong> when
         you&apos;re ready.
       </>
     ),
-  },
-];
+  };
+}
+
+function getTourSteps(maxPeeks: number): TourStep[] {
+  return [...BASE_TOUR_STEPS, layerPeekStep(maxPeeks)];
+}
 
 const TARGET_PAD = 4;
 const CALLOUT_GAP = 16;
@@ -286,6 +298,10 @@ interface HowToPlayTourProps {
   isolatedSounds: ReadonlySet<SoundId>;
   /** When false (e.g. level 1), the focus step is omitted so the tour cannot stall. */
   canPeek: boolean;
+  /** Kit-scaled peek budget — shown on the layer-focus tour step. */
+  maxPeeks: number;
+  /** Open directly on the final "Focus a layer" step (used by the daily feedback link). */
+  startAtFocusStep?: boolean;
   onStopPlayback: () => void;
 }
 
@@ -297,6 +313,8 @@ export function HowToPlayTour({
   source,
   isolatedSounds,
   canPeek,
+  maxPeeks,
+  startAtFocusStep,
   onStopPlayback,
 }: HowToPlayTourProps) {
   const [step, setStep] = useState(0);
@@ -310,8 +328,11 @@ export function HowToPlayTour({
   }>({ top: 0, left: 16, maxWidth: 440 });
 
   const steps = useMemo(
-    () => (canPeek ? TOUR_STEPS : TOUR_STEPS.filter((s) => !s.waitForLayerPeek)),
-    [canPeek]
+    () =>
+      canPeek
+        ? getTourSteps(maxPeeks)
+        : BASE_TOUR_STEPS.filter((s) => !s.waitForLayerPeek),
+    [canPeek, maxPeeks]
   );
 
   const current = steps[step] ?? steps[0];
@@ -348,11 +369,11 @@ export function HowToPlayTour({
   useEffect(() => {
     if (open && !prevOpen.current) {
       onStopPlayback();
-      setStep(0);
+      setStep(startAtFocusStep && canPeek ? steps.length - 1 : 0);
       setPlayPhase("idle");
     }
     prevOpen.current = open;
-  }, [open, onStopPlayback]);
+  }, [open, onStopPlayback, startAtFocusStep, canPeek, steps.length]);
 
   // Reset play phase when entering a play step.
   useEffect(() => {
@@ -378,16 +399,20 @@ export function HowToPlayTour({
     setPlayPhase("idle");
   }, [open, step, current.waitForPlaySource, current.waitForLayerPeek]);
 
-  // Brighten the live target element in-place (no cutout overlay box).
+  // Brighten the live target element(s) in-place (no cutout overlay box).
+  const alsoHighlight = current.alsoHighlight;
   useLayoutEffect(() => {
     clearTargetHighlights();
     if (!open || current.centered) return;
-    const el = document.querySelector(`[data-tour="${effectiveTarget}"]`);
-    el?.classList.add(TOUR_TARGET_CLASS);
+    const targets = [effectiveTarget, ...(alsoHighlight ?? [])];
+    const els = targets
+      .map((t) => document.querySelector(`[data-tour="${t}"]`))
+      .filter((el): el is Element => el !== null);
+    els.forEach((el) => el.classList.add(TOUR_TARGET_CLASS));
     return () => {
-      el?.classList.remove(TOUR_TARGET_CLASS);
+      els.forEach((el) => el.classList.remove(TOUR_TARGET_CLASS));
     };
-  }, [open, step, effectiveTarget, current.centered]);
+  }, [open, step, effectiveTarget, current.centered, alsoHighlight]);
 
   useEffect(() => {
     if (open) return;

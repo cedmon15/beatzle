@@ -56,13 +56,6 @@ export const SOUNDS: Record<SoundId, Sound> = {
     colorVar: "--c-rim",
     voice: VOICES.rim,
   },
-  cowbell: {
-    id: "cowbell",
-    label: "Bell",
-    shape: "pentagon",
-    colorVar: "--c-cowbell",
-    voice: VOICES.cowbell,
-  },
   shaker: {
     id: "shaker",
     label: "Shake",
@@ -79,7 +72,7 @@ export const SOUNDS: Record<SoundId, Sound> = {
   },
   pluck: {
     id: "pluck",
-    label: "Blip",
+    label: "Bass",
     shape: "heart",
     colorVar: "--c-pluck",
     voice: VOICES.pluck,
@@ -90,6 +83,41 @@ export const SOUNDS: Record<SoundId, Sound> = {
     shape: "flower",
     colorVar: "--c-chord",
     voice: VOICES.chord,
+  },
+  lead: {
+    id: "lead",
+    label: "Lead",
+    shape: "bolt",
+    colorVar: "--c-lead",
+    voice: VOICES.lead,
+  },
+  ride: {
+    id: "ride",
+    label: "Ring",
+    shape: "ring",
+    colorVar: "--c-ride",
+    voice: VOICES.ride,
+  },
+  clave: {
+    id: "clave",
+    label: "Clave",
+    shape: "bar",
+    colorVar: "--c-clave",
+    voice: VOICES.clave,
+  },
+  sub: {
+    id: "sub",
+    label: "Sub",
+    shape: "octagon",
+    colorVar: "--c-sub",
+    voice: VOICES.sub,
+  },
+  conga: {
+    id: "conga",
+    label: "Conga",
+    shape: "semicircle",
+    colorVar: "--c-conga",
+    voice: VOICES.conga,
   },
 };
 

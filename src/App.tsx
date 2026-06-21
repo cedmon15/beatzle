@@ -1,37 +1,29 @@
-import { useEffect, useState } from "react";
-import type { Mode } from "./types";
 import { Home } from "./components/Home";
 import { Puzzle } from "./components/Puzzle";
 import { Sandbox } from "./components/Sandbox";
+import { useRoute } from "./hooks/useRoute";
 
-// Top-level router. Owns the current mode and renders one screen at a time;
-// each screen renders its own Header (so it can show the right context) and
-// returns to the menu via onHome. Switching modes remounts the screen, which
-// resets its game/sandbox state cleanly.
+// Top-level router. The current screen is derived from the URL hash (see
+// useRoute) so the browser back/forward arrows move between screens and each
+// screen is refresh-safe. Each screen renders its own Header (so it can show the
+// right context) and returns to the menu via onHome. Switching modes remounts
+// the screen, which resets its game/sandbox state cleanly.
 export default function App() {
-  // Open straight into the sandbox if the URL carries a shared remix link,
-  // otherwise show the menu. (See useSandbox for how the link is decoded.)
-  const [mode, setMode] = useState<Mode>(() =>
-    window.location.hash.startsWith("#remix=") ? "sandbox" : "menu"
-  );
-  const home = () => setMode("menu");
-
-  // Leaving the sandbox clears any remix hash so navigating back to the menu and
-  // forward into other modes doesn't re-trigger the sandbox deep-link.
-  useEffect(() => {
-    if (mode !== "sandbox" && window.location.hash.startsWith("#remix=")) {
-      window.history.replaceState(null, "", window.location.pathname);
-    }
-  }, [mode]);
+  const { route, navigate } = useRoute();
+  const home = () => navigate("menu");
 
   return (
     <div className="app">
-      {mode === "menu" && <Home onPick={setMode} />}
-      {mode === "daily" && <Puzzle puzzle={{ kind: "daily" }} onHome={home} />}
-      {mode === "practice" && (
+      {route.mode === "menu" && <Home onPick={navigate} />}
+      {route.mode === "daily" && (
+        <Puzzle puzzle={{ kind: "daily" }} onHome={home} />
+      )}
+      {route.mode === "practice" && (
         <Puzzle puzzle={{ kind: "level", level: 1 }} onHome={home} />
       )}
-      {mode === "sandbox" && <Sandbox onHome={home} />}
+      {route.mode === "sandbox" && (
+        <Sandbox onHome={home} remix={route.remix} />
+      )}
     </div>
   );
 }

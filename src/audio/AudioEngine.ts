@@ -18,11 +18,17 @@ export const AUDIO_WAKE_EVENT = "groovle:audio-wake";
 export class AudioEngine {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
+  /** Boom bypasses ducking so it stays forward in dense steps. */
+  private kickOut: GainNode | null = null;
+  /** All other kit voices; briefly ducked when Boom fires (kick clarity pass). */
+  private kitBus: GainNode | null = null;
   private warming = false;
   /** Last audio/wall clock pair — detects iOS "running" contexts with a frozen currentTime. */
   private clockSample: { wall: number; audio: number } | null = null;
   /** Set when unlock leaves a zombie context; cleared after rebuild on user gesture. */
   private pendingRebuild = false;
+  /** Audio/wall time captured when the tab hides — detects frozen clocks on return. */
+  private hiddenSnapshot: { wall: number; audio: number } | null = null;
 
   /**
    * iOS can report running while currentTime stops after lock/unlock. Compare wall
@@ -37,6 +43,15 @@ export class AudioEngine {
     const wallDelta = wall - prev.wall;
     const audioDelta = audio - prev.audio;
     return wallDelta > 250 && audioDelta < 0.02;
+  }
+
+  /** True when the tab was backgrounded long enough but currentTime barely moved. */
+  private isContextClockFrozen(ctx: AudioContext): boolean {
+    const snap = this.hiddenSnapshot;
+    if (!snap) return false;
+    const wallDelta = performance.now() - snap.wall;
+    const audioDelta = ctx.currentTime - snap.audio;
+    return wallDelta > 300 && audioDelta < 0.02;
   }
 
   /** iOS lock screen: auto-resume when the OS drops back to suspended, and resync loops. */
@@ -56,10 +71,12 @@ export class AudioEngine {
   /** After iOS returns to running, wake sequencers or flag a zombie clock for rebuild. */
   private onContextRunning(ctx: AudioContext): void {
     if (ctx.state !== "running" || document.visibilityState !== "visible") return;
-    if (this.noteClockSample(ctx)) {
+    if (this.pendingRebuild) return;
+    if (this.noteClockSample(ctx) || this.isContextClockFrozen(ctx)) {
       this.pendingRebuild = true;
       return;
     }
+    this.hiddenSnapshot = null;
     window.dispatchEvent(new CustomEvent(AUDIO_WAKE_EVENT));
   }
 
@@ -74,6 +91,10 @@ export class AudioEngine {
       this.master = this.ctx.createGain();
       this.master.gain.value = 0.9;
       this.master.connect(this.ctx.destination);
+      this.kickOut = this.ctx.createGain();
+      this.kickOut.connect(this.master);
+      this.kitBus = this.ctx.createGain();
+      this.kitBus.connect(this.master);
       this.attachContextListeners(this.ctx);
     }
     return this.ctx;
@@ -89,9 +110,12 @@ export class AudioEngine {
       }
       this.ctx = null;
       this.master = null;
+      this.kickOut = null;
+      this.kitBus = null;
     }
     this.clockSample = null;
     this.pendingRebuild = false;
+    this.hiddenSnapshot = null;
     const ctx = this.ensure();
     if (ctx.state !== "running") await ctx.resume();
     warmNoiseBuffer(ctx);
@@ -111,14 +135,33 @@ export class AudioEngine {
         /* iOS may reject resume without a gesture */
       }
     }
-    if (this.ctx.state === "running") {
+    if (this.ctx.state !== "running") return;
+    if (this.isContextClockFrozen(this.ctx)) {
+      this.pendingRebuild = true;
+      return;
+    }
+    if (!this.pendingRebuild) {
       this.onContextRunning(this.ctx);
     }
   }
 
   /** Called when the page hides so the next user tap rebuilds if iOS froze the clock. */
   markNeedsRecovery(): void {
-    this.pendingRebuild = true;
+    if (this.ctx) {
+      this.hiddenSnapshot = {
+        wall: performance.now(),
+        audio: this.ctx.currentTime,
+      };
+      // iOS tab switch / lock screen — interrupted contexts always need a gesture rebuild.
+      if (this.ctx.state === "interrupted") {
+        this.pendingRebuild = true;
+      }
+    }
+  }
+
+  /** True when iOS left the context stuck and the next tap should rebuild. */
+  needsRecovery(): boolean {
+    return this.pendingRebuild;
   }
 
   /**
@@ -140,7 +183,11 @@ export class AudioEngine {
     const afterState = this.ctx?.state ?? before;
     if (afterState !== "running") {
       await this.rebuild();
-    } else if (this.pendingRebuild || this.noteClockSample(ctx)) {
+    } else if (
+      this.pendingRebuild ||
+      this.noteClockSample(ctx) ||
+      this.isContextClockFrozen(ctx)
+    ) {
       await this.rebuild();
     }
   }
@@ -171,11 +218,34 @@ export class AudioEngine {
     });
   }
 
-  /** Schedule a single hit of `sound` at audio-clock time `time`. */
-  trigger(sound: SoundId, time: number): void {
+  /**
+   * Briefly dip non-kick voices when Boom lands so layered hats/snares don't
+   * mask the low sine body on laptop/phone speakers.
+   */
+  private duckKitBus(time: number): void {
+    if (!this.kitBus) return;
+    const g = this.kitBus.gain;
+    const duck = 0.55;
+    const release = 0.1;
+    g.setValueAtTime(duck, time);
+    g.linearRampToValueAtTime(1, time + release);
+  }
+
+  /**
+   * Schedule a single hit of `sound` at audio-clock time `time`. `freq` (Hz) is
+   * passed to melodic voices so they play the note the melody resolver chose;
+   * percussion voices ignore it.
+   */
+  trigger(sound: SoundId, time: number, freq?: number): void {
+    if (this.pendingRebuild) return;
     const ctx = this.ensure();
-    if (!this.master) return;
-    VOICES[sound](ctx, time, this.master);
+    if (!this.kickOut || !this.kitBus) return;
+    if (sound === "bass") {
+      this.duckKitBus(time);
+      VOICES[sound](ctx, time, this.kickOut, freq);
+    } else {
+      VOICES[sound](ctx, time, this.kitBus, freq);
+    }
   }
 }
 
@@ -190,3 +260,12 @@ document.addEventListener("visibilitychange", () => {
     audioEngine.markNeedsRecovery();
   }
 });
+
+// iOS tab return: first tap anywhere rebuilds a stuck context (grid taps skip resume while looping).
+document.addEventListener(
+  "pointerdown",
+  () => {
+    if (audioEngine.needsRecovery()) void audioEngine.resume();
+  },
+  { capture: true, passive: true }
+);

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { SoundId } from "../types";
 import type { Puzzle as PuzzleDescriptor } from "../hooks/useGame";
-import { MAX_PEEKS, useGame } from "../hooks/useGame";
+import { useGame, DAILY_MAX_TRIES } from "../hooks/useGame";
 import { useClearAnimation } from "../hooks/useClearAnimation";
 import { SOUNDS } from "../game/sounds";
 import { ClearBurst } from "./ClearBurst";
@@ -33,17 +33,23 @@ function formatIsolatedLabel(sounds: ReadonlySet<SoundId>): string | undefined {
 
 export function Puzzle({ puzzle, onHome }: PuzzleProps) {
   const [showHowToPlay, setShowHowToPlay] = useState(false);
+  const [tourStartAtFocus, setTourStartAtFocus] = useState(false);
   const {
     config,
     phase,
     isDaily,
+    completedThrough,
     player,
     target,
     selected,
     playhead,
     source,
     score,
+    resultPlayer,
+    triesRemaining,
+    attemptFeedback,
     peekedSounds,
+    maxPeeks,
     peeksRemaining,
     isolatedSounds,
     canPeek,
@@ -70,8 +76,16 @@ export function Puzzle({ puzzle, onHome }: PuzzleProps) {
   const { gridRef, handleClear, burst, dismissBurst } = useClearAnimation(actions.clear);
 
   const openHowToPlay = useCallback(() => {
+    setTourStartAtFocus(false);
     setShowHowToPlay(true);
   }, []);
+
+  // From the daily feedback tooltip: jump straight to the "Focus a layer" step.
+  const openHowToPlayAtFocus = useCallback(() => {
+    actions.dismissAttemptFeedback();
+    setTourStartAtFocus(true);
+    setShowHowToPlay(true);
+  }, [actions]);
 
   const handleCheck = useCallback(() => {
     setShowHowToPlay(false);
@@ -83,14 +97,36 @@ export function Puzzle({ puzzle, onHome }: PuzzleProps) {
     if (phase === "result") setShowHowToPlay(false);
   }, [phase]);
 
+  // Keep the feedback pill mounted through its pop-out animation: mirror the live
+  // feedback into local state, then delay unmount when it clears.
+  const [shownFeedback, setShownFeedback] = useState(attemptFeedback);
+  const [tipState, setTipState] = useState<"in" | "out">("out");
+  useEffect(() => {
+    if (attemptFeedback) {
+      setShownFeedback(attemptFeedback);
+      setTipState("in");
+      return;
+    }
+    setTipState("out");
+    const t = window.setTimeout(() => setShownFeedback(null), 180);
+    return () => window.clearTimeout(t);
+  }, [attemptFeedback]);
+
   return (
     <>
       <Header
         mode={isDaily ? "daily" : "practice"}
         onHome={onHome}
         onHowToPlay={isDaily ? undefined : openHowToPlay}
-        level={config.level}
-        genre={config.genre}
+        levelSelect={
+          !isDaily && phase !== "result"
+            ? {
+                currentLevel: config.level,
+                completedThrough,
+                onSelect: actions.selectLevel,
+              }
+            : null
+        }
       />
 
       {phase === "intro" ? (
@@ -129,10 +165,43 @@ export function Puzzle({ puzzle, onHome }: PuzzleProps) {
             />
           </div>
 
+          {isDaily && shownFeedback && (
+            <div className={`attempt-tip attempt-tip--${tipState}`} role="status">
+              <span className="attempt-tip__text">
+                {shownFeedback.accuracy}% match
+              </span>
+              {canPeek && (
+                <span className="attempt-tip__help">
+                  Having Trouble?{" "}
+                  <button
+                    type="button"
+                    className="attempt-tip__link"
+                    onClick={openHowToPlayAtFocus}
+                  >
+                    Try isolating a layer →
+                  </button>
+                </span>
+              )}
+              <button
+                type="button"
+                className="attempt-tip__close"
+                onClick={actions.dismissAttemptFeedback}
+                aria-label="Dismiss"
+              >
+                ×
+              </button>
+            </div>
+          )}
+
           <div className="panel" data-tour="grid">
             <div className="panel__head">
               <span className="label">Step grid</span>
-              {isDaily ? (
+              <div className="panel__head-right">
+                {isDaily && (
+                  <span className="build-prompt__tries">
+                    {triesRemaining} of {DAILY_MAX_TRIES} tries left
+                  </span>
+                )}
                 <button
                   type="button"
                   className="btn btn--sm"
@@ -142,9 +211,7 @@ export function Puzzle({ puzzle, onHome }: PuzzleProps) {
                 >
                   ⌫ Clear
                 </button>
-              ) : (
-                <span className="label">Tap to place a shape</span>
-              )}
+              </div>
             </div>
             <div className="grid-wrap" ref={gridRef}>
               <Grid
@@ -167,7 +234,7 @@ export function Puzzle({ puzzle, onHome }: PuzzleProps) {
                 {paletteHint}
                 {targetPlaying && canPeek && (
                   <span className="peek-pips" aria-hidden="true">
-                    {Array.from({ length: MAX_PEEKS }, (_, i) => (
+                    {Array.from({ length: maxPeeks }, (_, i) => (
                       <span
                         key={i}
                         className={
@@ -201,7 +268,7 @@ export function Puzzle({ puzzle, onHome }: PuzzleProps) {
           score={score}
           config={config}
           target={target}
-          player={player}
+          player={resultPlayer}
           daily={isDaily}
           onRetry={actions.retry}
           onNext={actions.nextLevel}
@@ -215,6 +282,8 @@ export function Puzzle({ puzzle, onHome }: PuzzleProps) {
         source={source}
         isolatedSounds={isolatedSounds}
         canPeek={canPeek}
+        maxPeeks={maxPeeks}
+        startAtFocusStep={tourStartAtFocus}
         onStopPlayback={actions.stop}
       />
     </>

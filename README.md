@@ -6,7 +6,8 @@ accuracy score and a Wordle-style shareable result.
 
 All sounds are synthesized in the browser with the Web Audio API, so there are
 no audio asset files. Target beats are generated procedurally from genre rules
-(Boom Bap, Trap, Disco, Synthwave) and seeded deterministically, so a given
+(Boom Bap, Trap, Disco, House, Techno, Drum & Bass, Drill) and seeded
+deterministically, so a given
 level (and the daily puzzle) always produces the same beat for everyone.
 
 ## Modes
@@ -22,17 +23,32 @@ level (and the daily puzzle) always produces the same beat for everyone.
 
 ## Sound kit
 
-Twelve synthesized voices, each mapped to a shape + color: Boom, Crack, Tick,
-Clap, Thump, Shimmer, Knock, Bell, Shake, Wash, and two melodic voices (Blip,
-Glow) pinned to a fixed key so they always sound consonant.
+Sixteen synthesized voices, each mapped to a shape + color: Boom, Crack, Tick,
+Clap, Thump, Shimmer, Knock, Shake, Wash, Ring (ride), Clave, Sub (an 808
+sub-bass) and Conga (the genre-signature percussion), plus three melodic voices —
+Bass (a low bassline), Glow (a chordal stab/pad) and Lead (a bright synth line).
 
 ## Procedural generation
 
 The generator places sounds by **musical role** (kick, backbeat, keep-time,
-accent, perc, cymbal, melodic) rather than by name, with per-genre templates and
-musical guards (groove anchors, density caps, interlocking layers). Adding a new
-sound only means mapping it to a role + density, after which it gets
-good-sounding placement everywhere - levels, the daily, and the sandbox tools.
+accent, perc, cymbal, ride, clave, sub, plus the melodic bass/stab/lead) rather
+than by name, with per-genre templates and musical guards (groove anchors,
+density caps, interlocking layers). Adding a new sound only means mapping it to a
+role + density, after which it gets good-sounding placement everywhere - levels,
+the daily, and the sandbox tools.
+
+The genre lives in the **groove rules**, not just the kit: each genre has a
+characteristic kick syncopation, snare placement and hat feel, so a bare
+bass+snare+hat still reads as that genre. The **melodic voices play real notes**
+— their pitch is a deterministic function of (genre, step) drawn from a per-genre
+scale (see [src/game/melody.ts](src/game/melody.ts)), so each genre sits in its
+own key/mood (dark phrygian techno, bright major disco, ...) while players only
+ever transcribe rhythm.
+
+Practice levels are built from **per-genre kit profiles**: each genre has a core
+backbone plus a flavour pool, so a beat's instrumentation, groove, melody and
+tempo make the genre recognizable by ear. Endless levels grow the kit with
+difficulty but stay genre-forward (never the whole kit at once).
 
 ## Stack
 

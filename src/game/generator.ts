@@ -28,10 +28,14 @@ const SOUND_ROLE: Record<SoundId, Role> = {
   openHat: "accent",
   tom: "perc",
   rim: "perc",
-  cowbell: "perc",
   crash: "cymbal",
-  pluck: "melodic",
-  chord: "melodic",
+  pluck: "bass",
+  chord: "stab",
+  lead: "lead",
+  ride: "ride",
+  clave: "clave",
+  sub: "sub",
+  conga: "perc",
 };
 
 /**
@@ -49,10 +53,14 @@ const SOUND_DENSITY: Record<SoundId, number> = {
   openHat: 0.7,
   tom: 0.6,
   rim: 0.7,
-  cowbell: 0.5,
   crash: 0.4,
-  pluck: 0.6,
-  chord: 0.3,
+  pluck: 0.55, // Bass: a moving bassline, moderately busy
+  chord: 0.3, // Stab: sparse chordal pad
+  lead: 0.6, // Lead: a melodic line, fairly busy
+  ride: 0.8, // a steady timekeeper, so fairly busy within its role
+  clave: 0.5,
+  sub: 0.7,
+  conga: 0.6,
 };
 
 /** Empty step array of the given length. */
@@ -102,28 +110,45 @@ function placeRole(
   const arr = row(steps);
   const b = beatStep(steps); // one beat
   const e = Math.max(1, Math.round(b / 2)); // one eighth (the offbeat offset)
+  // Map a position on a canonical 16-step bar to this grid, so genre figures can
+  // be written in familiar 16th-note terms and still scale to 4/8-step levels.
+  const at = (p16: number) => Math.round((p16 / 16) * steps);
+  const wide = steps >= 16; // 16th-note detail only reads on the full grid
 
   switch (role) {
     case "kick": {
       set(arr, 0); // groove anchor: kick always lands on beat 1
-      if (genre === "disco" || genre === "house" || genre === "techno") {
+      if (genre === "house" || genre === "techno") {
+        for (let i = 0; i < steps; i += b) set(arr, i); // rigid four-on-the-floor
+      } else if (genre === "disco") {
         for (let i = 0; i < steps; i += b) set(arr, i); // four-on-the-floor
-      } else if (genre === "boombap" || genre === "lofi") {
-        // lofi is a lazier boombap: same shape, lighter syncopation.
-        maybe(arr, b * 2 + e, genre === "lofi" ? 0.5 : 0.7, rng); // syncopated kick before beat 3
-        maybe(arr, b * 3, 0.3, rng);
+        if (wide) maybe(arr, at(14), 0.5, rng); // disco "push": pickup kick on the & of 4
+      } else if (genre === "boombap") {
+        // boom-bap bounce: the off-grid kick around beat 3 is the signature, with
+        // an extra pickup before the backbeat.
+        maybe(arr, b * 2 + e, 0.7, rng); // the "and of 3"
+        if (wide) {
+          maybe(arr, at(6), 0.45, rng); // "and of 2" pickup
+          maybe(arr, b * 3, 0.25, rng);
+        }
       } else if (genre === "trap") {
         maybe(arr, e * 3, 0.6, rng);
         maybe(arr, b * 2 + e, 0.5, rng);
         maybe(arr, b * 3, 0.4, rng);
+        if (wide) maybe(arr, at(13), 0.3, rng); // 808-style ghost kick
+      } else if (genre === "drill") {
+        // drill: trap-adjacent but darker — the kick slides with the 808 around
+        // beat 3 and pushes into the "a of 4".
+        maybe(arr, b * 2 + e, 0.6, rng); // the "and of 3"
+        maybe(arr, b * 3, 0.45, rng); // beat 4
+        if (wide) maybe(arr, at(13), 0.35, rng); // sliding ghost kick on the "a of 4"
       } else if (genre === "dnb") {
-        // breakbeat two-step: anchor on 1 plus syncopated kicks around beat 3.
-        maybe(arr, b * 2 + e, 0.6, rng);
-        maybe(arr, b + e, 0.3, rng);
-      } else if (genre === "reggaeton") {
-        set(arr, b * 2); // kick on beats 1 and 3
+        // breakbeat two-step: the kick on the "and of 3" is what makes it a break.
+        set(arr, b * 2 + e);
+        if (wide) maybe(arr, b + e, 0.3, rng);
       } else {
-        // synthwave
+        // disco/house/techno are handled above; any other genre gets a driving
+        // 1 & 3 with an optional offbeat pickup.
         set(arr, b * 2);
         maybe(arr, b * 2 + e, 0.4, rng);
       }
@@ -131,34 +156,50 @@ function placeRole(
     }
 
     case "backbeat": {
-      if (genre === "trap") {
-        set(arr, b * 2); // half-time snare on beat 3
-        maybe(arr, b * 3 + e, 0.2, rng);
-      } else if (genre === "reggaeton") {
-        // dembow: 2 & 4 plus the syncopated "and" that gives the signature lilt.
+      if (genre === "trap" || genre === "drill") {
+        set(arr, b * 2); // half-time snare/clap on beat 3
+        maybe(arr, b * 3 + e, 0.2, rng); // optional displaced ghost
+      } else if (genre === "dnb") {
+        // amen-style break: 2 & 4 with a displaced ghost snare for the broken feel.
         set(arr, b);
         set(arr, b * 3);
-        set(arr, b * 2 + e);
-        maybe(arr, e, 0.4, rng);
+        if (wide) {
+          maybe(arr, at(7), 0.5, rng); // ghost "a of 2"
+          maybe(arr, b * 2 + e, 0.4, rng); // "and of 3"
+        }
       } else {
+        // boom bap / disco / house / techno: hard backbeat on 2 & 4.
         set(arr, b); // beat 2
         set(arr, b * 3); // beat 4
+        if (genre === "disco" && wide) maybe(arr, at(15), 0.3, rng); // disco snare pickup
       }
       break;
     }
 
     case "keepTime": {
-      for (let i = 0; i < steps; i += e) set(arr, i); // steady eighths
-      if ((genre === "trap" || genre === "dnb") && steps >= 16 && rng() < 0.6) {
-        // hi-hat roll: fill one random beat with 16ths (trap/dnb fast feel)
+      if (genre === "techno" && wide) {
+        // relentless straight sixteenths — the hypnotic techno engine.
+        for (let i = 0; i < steps; i++) set(arr, i);
+      } else {
+        for (let i = 0; i < steps; i += e) set(arr, i); // steady eighths
+      }
+      if (
+        (genre === "trap" || genre === "drill" || genre === "dnb") &&
+        wide &&
+        rng() < 0.6
+      ) {
+        // hi-hat roll: fill one random beat with 16ths (trap/drill/dnb fast feel)
         const rollStart = Math.floor(rng() * 4) * b;
         for (let i = rollStart; i < rollStart + b; i++) set(arr, i);
       }
-      if (genre === "lofi") {
-        // lazy, swung feel: thin out some of the steady eighths.
-        for (let i = 0; i < steps; i += e) if (rng() < 0.3) set(arr, i, false);
-        // Daily kit contract: lofi thinning must not zero a required keep-time lane.
-        if (requirePresence && !arr.some(Boolean)) set(arr, 0);
+      if (genre === "house" && wide) {
+        // pumping house feel: thin some on-beat hats so the offbeats lead.
+        for (let i = 0; i < steps; i += b) if (rng() < 0.4) set(arr, i, false);
+        if (requirePresence && !arr.some(Boolean)) set(arr, e);
+      }
+      if (genre === "disco" && wide) {
+        // busy live disco hats: sprinkle a few sixteenths between the eighths.
+        for (let i = 1; i < steps; i += 2) maybe(arr, i, 0.25, rng);
       }
       // A low-density keep-time voice (e.g. shaker under a hat) drops to the
       // offbeats so the two layers interlock instead of doubling.
@@ -170,8 +211,16 @@ function placeRole(
     }
 
     case "accent": {
-      if (genre === "disco" || genre === "house" || genre === "techno") {
+      if (genre === "house" || genre === "disco") {
         for (let i = e; i < steps; i += b) set(arr, i); // open hat on every offbeat
+      } else if (genre === "techno") {
+        // sparser, minimal: open hat only on the offbeats of beats 2 & 4.
+        if (wide) {
+          set(arr, at(6));
+          set(arr, at(14));
+        } else {
+          for (let i = e; i < steps; i += b) set(arr, i);
+        }
       } else if (requirePresence) {
         // Anchor beat-4 offbeat first, then optional secondary colour.
         set(arr, b * 3 + e);
@@ -189,7 +238,10 @@ function placeRole(
       const cand: number[] = [];
       for (let i = e; i < steps; i += e) if (i % b !== 0) cand.push(i);
       if (
-        (genre === "trap" || genre === "techno" || genre === "dnb") &&
+        (genre === "trap" ||
+          genre === "drill" ||
+          genre === "techno" ||
+          genre === "dnb") &&
         steps >= 16
       )
         for (let i = 1; i < steps; i += 2)
@@ -206,20 +258,112 @@ function placeRole(
       break;
     }
 
-    case "melodic": {
-      if (density <= 0.35) {
-        // Pad-like (e.g. "Glow"): root on beat 1, sometimes beat 3.
-        set(arr, 0);
-        maybe(arr, b * 2, 0.6, rng);
+    case "bass": {
+      set(arr, 0); // root anchor on beat 1 (pitch comes from the melody resolver)
+      if (genre === "house" || genre === "disco") {
+        // the classic offbeat bassline that bounces between four-floor kicks.
+        for (let i = e; i < steps; i += b) set(arr, i);
+      } else if (genre === "techno") {
+        for (let i = e; i < steps; i += b) maybe(arr, i, 0.7, rng);
+      } else if (genre === "trap") {
+        maybe(arr, b * 2 + e, 0.6, rng);
+        maybe(arr, b * 3, 0.3, rng);
+        if (wide) maybe(arr, at(11), 0.4, rng);
+      } else if (genre === "dnb") {
+        set(arr, b * 2 + e); // two-step bass, tracking the break kick
+        maybe(arr, b * 3, 0.3, rng);
+      } else if (genre === "drill") {
+        // drill bass tracks the sliding 808 around beats 3-4.
+        maybe(arr, b * 2 + e, 0.6, rng);
+        maybe(arr, b * 3, 0.3, rng);
       } else {
-        // Pluck-like (e.g. "Blip"): strong beats plus a few offbeats.
-        set(arr, 0);
-        for (const s of [b, b * 2, b * 3]) maybe(arr, s, 0.5, rng);
+        // boombap: root on 1 (& sometimes 3) with movement.
+        maybe(arr, b * 2, 0.6, rng);
         const offs: number[] = [];
         for (let i = e; i < steps; i += b) offs.push(i);
         shuffle(offs, rng);
-        const cap = Math.max(1, Math.round(offs.length * 0.4 * density));
+        const cap = Math.round(offs.length * 0.4 * density);
         for (let k = 0; k < cap; k++) set(arr, offs[k]);
+      }
+      break;
+    }
+
+    case "stab": {
+      if (genre === "house" || genre === "disco") {
+        // the house/disco chord stab on the offbeat ("&").
+        set(arr, e);
+        for (let i = e + b; i < steps; i += b) maybe(arr, i, 0.7, rng);
+      } else {
+        // pad-like: root on beat 1, sometimes beat 3.
+        set(arr, 0);
+        maybe(arr, b * 2, 0.6, rng);
+      }
+      break;
+    }
+
+    case "lead": {
+      set(arr, 0); // start the phrase on beat 1
+      for (const s of [b, b * 2, b * 3]) maybe(arr, s, 0.5, rng); // chord tones on beats
+      // a melodic line: offbeat eighths, plus 16ths for the busier genres.
+      const cand: number[] = [];
+      for (let i = e; i < steps; i += e) if (i % b !== 0) cand.push(i);
+      if (wide && (genre === "trap" || genre === "drill" || genre === "dnb"))
+        for (let i = 1; i < steps; i += 2) if (!cand.includes(i)) cand.push(i);
+      shuffle(cand, rng);
+      const cap = Math.max(1, Math.round(cand.length * 0.5 * density));
+      for (let k = 0; k < cap; k++) set(arr, cand[k]);
+      break;
+    }
+
+    case "ride": {
+      set(arr, 0); // bar-start ping anchor
+      for (let i = 0; i < steps; i += b) set(arr, i); // steady quarter-note ride
+      if (density >= 0.7) {
+        // Busy ride fills in the offbeat eighths for a "ting-a-ting" shimmer.
+        for (let i = e; i < steps; i += b) maybe(arr, i, 0.7, rng);
+      }
+      if (genre === "boombap") {
+        // Swung feel: drop the occasional offbeat so the ride lopes, not marches.
+        for (let i = e; i < steps; i += b) if (rng() < 0.3) set(arr, i, false);
+      }
+      break;
+    }
+
+    case "clave": {
+      // Son clave: the signature 3-2 wood-block figure as a latin accent,
+      // scaled to the grid. Positions are defined on a 16-step bar.
+      const sonClave16 = [0, 3, 6, 10, 12];
+      const figure = sonClave16;
+      for (const p of figure) {
+        const i = Math.round((p / 16) * steps);
+        // Lower-density (non-signature) claves keep only the strong anchor hits.
+        if (density >= 0.5 || p === 0 || p === 6) set(arr, i);
+      }
+      break;
+    }
+
+    case "sub": {
+      set(arr, 0); // the sub always anchors the low end on beat 1
+      if (genre === "trap") {
+        // 808 glide: the sub follows the kick's syncopation into beat 3.
+        maybe(arr, b * 2 + e, 0.6, rng);
+        if (wide) maybe(arr, at(11), 0.4, rng);
+      } else if (genre === "drill") {
+        // drill's signature sliding 808: busier than trap, moving across beats 3-4.
+        maybe(arr, b * 2 + e, 0.7, rng);
+        maybe(arr, b * 3, 0.4, rng);
+        if (wide) maybe(arr, at(11), 0.5, rng);
+      } else if (genre === "dnb") {
+        set(arr, b * 2 + e); // tracks the two-step kick
+      } else if (
+        genre === "house" ||
+        genre === "techno" ||
+        genre === "disco"
+      ) {
+        set(arr, b * 2); // a low root under the kick on 1 & 3
+      } else {
+        // boombap: a simple low anchor on 1, sometimes 3.
+        maybe(arr, b * 2, 0.5, rng);
       }
       break;
     }

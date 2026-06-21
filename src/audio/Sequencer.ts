@@ -1,4 +1,5 @@
 import type { Pattern, SoundId } from "../types";
+import type { MelodyResolver } from "../game/melody";
 import { audioEngine } from "./AudioEngine";
 
 /**
@@ -20,6 +21,8 @@ export class Sequencer {
   private loop = true;
   private onStep?: (step: number) => void;
   private onDone?: () => void;
+  /** Resolves the note (Hz) a melodic sound plays on a step; undefined = percussion. */
+  private melody?: MelodyResolver;
 
   private readonly lookahead = 25; // ms between scheduler scans
   private readonly scheduleAheadTime = 0.1; // seconds of audio scheduled ahead
@@ -33,7 +36,12 @@ export class Sequencer {
     pattern: Pattern,
     steps: number,
     bpm: number,
-    opts?: { loop?: boolean; onStep?: (step: number) => void; onDone?: () => void }
+    opts?: {
+      loop?: boolean;
+      onStep?: (step: number) => void;
+      onDone?: () => void;
+      melody?: MelodyResolver;
+    }
   ): void {
     this.stop();
     this.pattern = pattern;
@@ -42,6 +50,7 @@ export class Sequencer {
     this.loop = opts?.loop ?? true;
     this.onStep = opts?.onStep;
     this.onDone = opts?.onDone;
+    this.melody = opts?.melody;
     this.currentStep = 0;
     this.nextStepTime = audioEngine.currentTime + 0.06;
     this.timer = window.setInterval(() => this.scan(), this.lookahead);
@@ -67,6 +76,11 @@ export class Sequencer {
     this.bpm = bpm;
   }
 
+  /** Swap the melody resolver mid-loop (sandbox genre change). Next step uses it. */
+  setMelody(melody: MelodyResolver | undefined): void {
+    this.melody = melody;
+  }
+
   get isPlaying(): boolean {
     return this.timer !== null;
   }
@@ -90,7 +104,9 @@ export class Sequencer {
 
   private scheduleStep(step: number, time: number): void {
     for (const id of Object.keys(this.pattern) as SoundId[]) {
-      if (this.pattern[id]?.[step]) audioEngine.trigger(id, time);
+      if (this.pattern[id]?.[step]) {
+        audioEngine.trigger(id, time, this.melody?.(id, step));
+      }
     }
     // Notify UI close to when the hit is heard. setTimeout is coarse but the
     // playhead is purely cosmetic, so slight drift is acceptable.

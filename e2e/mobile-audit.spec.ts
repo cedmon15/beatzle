@@ -192,7 +192,11 @@ test.describe("mobile step grid audit", () => {
     await page.getByRole("button", { name: /check it/i }).click();
 
     await expect(page.getByRole("dialog", { name: /results/i })).toBeVisible();
-    const wrap = page.locator(".result__feedback-wrap");
+    // "Your beat" feedback grid — first of two result wraps on the overlay.
+    const wrap = page
+      .getByRole("dialog", { name: /results/i })
+      .locator(".result__feedback-wrap")
+      .first();
     await expect(wrap).toBeVisible();
     await expect(wrap.locator(".cell--missed").first()).toBeVisible();
 

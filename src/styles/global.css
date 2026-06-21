@@ -59,6 +59,15 @@ button {
   background: var(--card);
   border-bottom: var(--bw) solid var(--ink);
 }
+.header--with-levels {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--s-3);
+}
+.header__brand {
+  flex-shrink: 0;
+}
 .brand {
   display: flex;
   /* Center mark + wordmark; flex-end + tall line-height left the icon below the caps. */
@@ -119,6 +128,7 @@ button {
   display: flex;
   align-items: stretch;
   gap: var(--s-2);
+  flex-shrink: 0;
 }
 .tag {
   display: inline-flex;
@@ -142,6 +152,128 @@ button {
 .tag--accent {
   background: var(--c-hat);
   color: var(--ink);
+}
+
+/* ---------- Practice level select (header-embedded) ---------- */
+.header__levels.level-select {
+  min-width: 0;
+  padding: var(--s-1) 0;
+  /* Room for the active chip to pop upward without clipping. */
+  margin-top: 6px;
+  margin-bottom: -2px;
+}
+.level-select__track {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: flex-end;
+  gap: var(--s-2);
+  overflow-x: auto;
+  overflow-y: visible;
+  scroll-behavior: smooth;
+  scroll-snap-type: x proximity;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  cursor: grab;
+  touch-action: pan-x;
+  padding: 8px var(--s-2) 4px;
+  mask-image: linear-gradient(
+    90deg,
+    transparent,
+    #000 12px,
+    #000 calc(100% - 12px),
+    transparent
+  );
+}
+.level-select__track::-webkit-scrollbar {
+  display: none;
+}
+.level-select__track--dragging {
+  cursor: grabbing;
+  scroll-snap-type: none;
+  scroll-behavior: auto;
+  user-select: none;
+}
+.level-select__item {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 36px;
+  height: 36px;
+  padding: 0 9px;
+  background: var(--paper);
+  border: var(--border);
+  border-radius: var(--r-btn);
+  box-shadow: var(--sh-sm);
+  font-family: var(--font-display);
+  font-size: 0.88rem;
+  font-weight: 800;
+  color: var(--ink);
+  flex-shrink: 0;
+  scroll-snap-align: center;
+  cursor: pointer;
+  transform: translateY(3px) scale(0.94);
+  opacity: 0.72;
+  transition:
+    transform 0.35s cubic-bezier(0.34, 1.35, 0.64, 1),
+    box-shadow 0.35s cubic-bezier(0.34, 1.35, 0.64, 1),
+    opacity 0.25s ease,
+    background-color 0.2s ease,
+    filter 0.2s ease;
+}
+.level-select__track--dragging .level-select__item {
+  cursor: grabbing;
+}
+@media (hover: hover) and (pointer: fine) {
+  .level-select__track:not(.level-select__track--dragging)
+    .level-select__item:not(.level-select__item--current):hover {
+    transform: translateY(-1px) scale(1.04);
+    opacity: 1;
+    box-shadow: 4px 5px 0 var(--ink);
+  }
+  .level-select__track:not(.level-select__track--dragging)
+    .level-select__item--completed:not(.level-select__item--current):hover {
+    filter: brightness(1.08);
+  }
+  .level-select__track:not(.level-select__track--dragging)
+    .level-select__item--current:hover {
+    transform: translateY(-7px) scale(1.16);
+    box-shadow: 7px 12px 0 var(--ink);
+  }
+}
+.level-select__track:not(.level-select__track--dragging) .level-select__item:active {
+  transform: translateY(2px) scale(0.92);
+  box-shadow: 1px 1px 0 var(--ink);
+  transition-duration: 0.08s;
+}
+.level-select__track:not(.level-select__track--dragging)
+  .level-select__item--current:active {
+  transform: translateY(-3px) scale(1.1);
+  box-shadow: 3px 5px 0 var(--ink);
+}
+.level-select__item--completed {
+  background: var(--accent);
+  opacity: 0.82;
+}
+.level-select__item--current {
+  transform: translateY(-5px) scale(1.14);
+  box-shadow: 6px 10px 0 var(--ink);
+  opacity: 1;
+  z-index: 1;
+}
+.level-select__item--completed.level-select__item--current {
+  opacity: 1;
+}
+.level-select__check {
+  position: absolute;
+  top: 2px;
+  right: 4px;
+  font-size: 0.55rem;
+  line-height: 1;
+  font-weight: 800;
+}
+.level-select__num {
+  line-height: 1;
 }
 
 /* ---------- Stage / layout ---------- */
@@ -315,6 +447,11 @@ button {
   padding: 10px var(--s-3);
   border-bottom: var(--border);
   background: var(--card-2);
+}
+.panel__head-right {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
 }
 .label {
   font-size: 0.72rem;
@@ -502,6 +639,25 @@ button {
   width: 100%;
   height: 100%;
 }
+
+/* Daily result celebration: game shapes rain down over the result overlay. */
+.result-confetti {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 60;
+  overflow: hidden;
+}
+.result-confetti__piece {
+  position: fixed;
+  top: 0;
+  left: 0;
+  will-change: transform, opacity;
+}
+.result-confetti__shape {
+  width: 100%;
+  height: 100%;
+}
 /* Playhead = a hard ink frame sweeping across, no glow. */
 .cell--playhead {
   background: var(--c-hat);
@@ -648,6 +804,18 @@ button {
   /* Flat ink scrim with the same dot texture - no blur. */
   background-color: rgba(21, 18, 11, 0.55);
 }
+/* Daily reveal: fade the scrim in so the card pops against settling ink. */
+.overlay--daily {
+  animation: result-scrim-in 0.22s ease-out both;
+}
+@keyframes result-scrim-in {
+  from {
+    background-color: rgba(21, 18, 11, 0);
+  }
+  to {
+    background-color: rgba(21, 18, 11, 0.55);
+  }
+}
 .result {
   width: 100%;
   max-width: 440px;
@@ -661,6 +829,63 @@ button {
      bar or action buttons; the body scrolls internally instead. */
   max-height: calc(100dvh - 2 * var(--s-4));
   overflow: hidden;
+}
+/* Desktop/tablet: widen the result card so a 16-step feedback grid renders in a
+   single row (matching the build screen) instead of stacking 8+8 like on phones.
+   Below this width it stays compact and the grid wraps (and ResultModal keeps the
+   forced 8+8 stack on true phones). */
+@media (min-width: 760px) {
+  .result {
+    max-width: 920px;
+  }
+}
+/* Daily reveal pop: card springs up with the same overshoot as the attempt pill. */
+.result--pop {
+  transform-origin: center;
+}
+.result--in {
+  animation: result-pop-in 0.34s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+.result--out {
+  animation: result-pop-out 0.2s ease-in both;
+}
+@keyframes result-pop-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.82) translateY(22px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+@keyframes result-pop-out {
+  0% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.9) translateY(14px);
+  }
+}
+/* Stagger the hero bits in a beat after the card lands for extra punch. */
+.result--in .result__grade {
+  animation: result-grade-pop 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) 0.16s both;
+}
+.result--in .score-readout b {
+  display: inline-block;
+  animation: result-grade-pop 0.36s cubic-bezier(0.34, 1.56, 0.64, 1) 0.22s both;
+}
+@keyframes result-grade-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
 }
 .result__top {
   display: flex;
@@ -794,12 +1019,23 @@ button {
   background-color: rgba(21, 18, 11, 0.45);
   z-index: 10;
 }
-/* Lift and brighten the real control the step points at. */
+/* Lift and brighten the real control the step points at, with a pulsing glow
+   so it reads as "press me". */
 [data-tour].tour-target--active {
   position: relative;
   z-index: 11;
   filter: brightness(1.18) saturate(1.08);
   box-shadow: 0 0 0 2px var(--accent), 0 0 18px rgba(255, 176, 46, 0.35);
+  animation: tour-pulse 1.25s ease-in-out infinite;
+}
+@keyframes tour-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 2px var(--accent), 0 0 16px rgba(255, 176, 46, 0.3);
+  }
+  50% {
+    box-shadow: 0 0 0 5px var(--accent), 0 0 30px rgba(255, 176, 46, 0.7);
+  }
 }
 button[data-tour].tour-target--active {
   /* Ghost transport buttons read brighter without washing out label contrast. */
@@ -955,6 +1191,92 @@ button[data-tour].tour-target--active {
   font-size: 0.82rem;
   text-transform: none;
   letter-spacing: 0;
+}
+.build-prompt__tries {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+/* Inline daily-attempt feedback (non-modal): % match + spots off + tour link. */
+.attempt-tip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 8px 12px;
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  background: var(--card);
+  box-shadow: var(--sh-sm);
+  font-size: 0.8rem;
+  transform-origin: top center;
+}
+.attempt-tip--in {
+  animation: attempt-pop-in 0.26s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+.attempt-tip--out {
+  animation: attempt-pop-out 0.16s ease-in both;
+}
+@keyframes attempt-pop-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes attempt-pop-out {
+  0% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .attempt-tip--in,
+  .attempt-tip--out {
+    animation-duration: 0.01ms;
+  }
+}
+.attempt-tip__text {
+  font-family: var(--font-display);
+  font-size: 1.4rem;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--accent);
+}
+.attempt-tip__help {
+  color: var(--ink-soft);
+  font-weight: 600;
+}
+.attempt-tip__link {
+  border: none;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-weight: 700;
+  color: var(--accent);
+  cursor: pointer;
+  text-decoration: underline;
+}
+.attempt-tip__link:hover {
+  opacity: 0.8;
+}
+.attempt-tip__close {
+  margin-left: auto;
+  border: none;
+  background: none;
+  padding: 0 4px;
+  font-size: 1.1rem;
+  line-height: 1;
+  color: var(--ink-soft);
+  cursor: pointer;
 }
 
 /* ---------- Brand as Home button ---------- */
@@ -1237,6 +1559,37 @@ button[data-tour].tour-target--active {
   .stage {
     padding-left: calc(var(--s-3) + env(safe-area-inset-left));
     padding-right: calc(var(--s-3) + env(safe-area-inset-right));
+  }
+
+  /* Level select: full-width carousel row inside the header on phones. */
+  .header--with-levels {
+    grid-template-columns: 1fr auto;
+    grid-template-areas:
+      "brand meta"
+      "levels levels";
+    row-gap: var(--s-2);
+  }
+  .header--with-levels .header__brand {
+    grid-area: brand;
+  }
+  .header--with-levels .header__levels {
+    grid-area: levels;
+    margin-top: 0;
+    margin-bottom: 0;
+  }
+  .header--with-levels .header__meta {
+    grid-area: meta;
+  }
+  .level-select__track {
+    padding-inline: var(--s-1);
+  }
+  .level-select__item {
+    min-width: 44px;
+    height: 44px;
+    font-size: 0.95rem;
+  }
+  .level-select__item--current {
+    transform: translateY(-6px) scale(1.12);
   }
 
   /* Header: smaller brand, let the context tags wrap under it if needed. */

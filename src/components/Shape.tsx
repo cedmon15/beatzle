@@ -80,6 +80,36 @@ export function Shape({ kind, color, className }: ShapeProps) {
           {...common}
         />
       )}
+      {/* Cymbal annulus for the Ride: a thick ring (filled outer, hollow centre). */}
+      {kind === "ring" && (
+        <path
+          d="M50 12 A38 38 0 1 0 50 88 A38 38 0 1 0 50 12 Z M50 34 A16 16 0 1 1 50 66 A16 16 0 1 1 50 34 Z"
+          fillRule="evenodd"
+          {...common}
+        />
+      )}
+      {/* Woodblock pill for the Clave: a stubby rounded bar. */}
+      {kind === "bar" && (
+        <rect x="12" y="34" width="76" height="32" rx="16" {...common} />
+      )}
+      {/* Heavy octagon for the Sub: a solid, weighty low-end glyph. */}
+      {kind === "octagon" && (
+        <polygon
+          points="32,10 68,10 90,32 90,68 68,90 32,90 10,68 10,32"
+          {...common}
+        />
+      )}
+      {/* Drum-head semicircle for the Conga: flat base, rounded top. */}
+      {kind === "semicircle" && (
+        <path d="M12 66 A38 38 0 0 1 88 66 Z" {...common} />
+      )}
+      {/* Lightning bolt for the Lead: a zappy synth-lead glyph. */}
+      {kind === "bolt" && (
+        <polygon
+          points="60,6 24,56 47,56 40,94 78,40 53,40"
+          {...common}
+        />
+      )}
     </svg>
   );
 }

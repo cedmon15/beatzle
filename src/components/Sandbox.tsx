@@ -15,22 +15,22 @@ const GENRES: { id: Genre; label: string }[] = [
   { id: "boombap", label: "Boom Bap" },
   { id: "trap", label: "Trap" },
   { id: "disco", label: "Disco" },
-  { id: "synthwave", label: "Synthwave" },
   { id: "house", label: "House" },
   { id: "techno", label: "Techno" },
   { id: "dnb", label: "Drum & Bass" },
-  { id: "reggaeton", label: "Reggaeton" },
-  { id: "lofi", label: "Lo-Fi" },
+  { id: "drill", label: "Drill" },
 ];
 */
 
 interface SandboxProps {
   onHome: () => void;
+  /** Encoded remix payload from the URL (#/sandbox?remix=...) to load on mount. */
+  remix?: string;
 }
 
-export function Sandbox({ onHome }: SandboxProps) {
+export function Sandbox({ onHome, remix }: SandboxProps) {
   const { bpm, steps, pattern, selected, playhead, playing, sounds, hasHits, actions } =
-    useSandbox();
+    useSandbox(remix);
   const { gridRef, handleClear, burst, dismissBurst } = useClearAnimation(actions.clear);
 
   /* Remix link copy disabled while generator/genre UI is commented out.

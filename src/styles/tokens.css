@@ -27,11 +27,15 @@
   --c-tom: #11a05e; /* Green Hexagon */
   --c-openhat: #ff6a18; /* Orange Star */
   --c-rim: #00b3a4; /* Teal Cross (Knock) */
-  --c-cowbell: #b5651d; /* Bronze Pentagon (Bell) */
   --c-shaker: #d4a017; /* Mustard Chevron (Shake) */
   --c-crash: #e84a8a; /* Pink Burst (Wash) */
-  --c-pluck: #5bbf2f; /* Lime Heart (Blip, melodic) */
-  --c-chord: #6a5acd; /* Slate Flower (Glow, melodic pad) */
+  --c-pluck: #5bbf2f; /* Lime Heart (Bass, melodic bassline) */
+  --c-chord: #6a5acd; /* Slate Flower (Glow, melodic pad/stab) */
+  --c-lead: #ff3d7f; /* Hot Pink Bolt (Lead, melodic line) */
+  --c-ride: #7d8aa0; /* Steel Ring (Ride cymbal) */
+  --c-clave: #9c2b3e; /* Maroon Bar (Clave woodblock) */
+  --c-sub: #3a2e6b; /* Deep Indigo Octagon (Sub 808) */
+  --c-conga: #c2683a; /* Terracotta Semicircle (Conga) */
 
   /* Brand accent: warm vermillion (NOT blue/purple). */
   --accent: #ff5b24;

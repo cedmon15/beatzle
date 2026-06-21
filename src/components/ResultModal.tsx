@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { LevelConfig, Pattern, Score } from "../types";
 import { gradeLabel } from "../game/scoring";
 import { buildShareText } from "../game/share";
 import { Grid } from "./Grid";
+import { ResultConfetti, confettiIntensity } from "./ResultConfetti";
 
 // Result overlay (phase === "result"). Flat, blocky readout: a big percentage,
 // a segmented progress bar (no conic-gradient ring), hit/miss/extra stats, your
@@ -22,6 +23,15 @@ interface ResultModalProps {
 }
 
 const BAR_SEGMENTS = 20;
+/** Keep the card mounted this long while its pop-out animation plays (daily). */
+const EXIT_MS = 200;
+
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}
 
 export function ResultModal({
   level,
@@ -40,6 +50,30 @@ export function ResultModal({
       typeof window !== "undefined" &&
       window.matchMedia("(max-width: 640px)").matches,
   );
+  // Entrance/exit animation state. Only the daily reveal celebrates; practice
+  // results render flat as before.
+  const [anim, setAnim] = useState<"in" | "out">("in");
+  const [confettiDone, setConfettiDone] = useState(false);
+  const dismissConfetti = useCallback(() => setConfettiDone(true), []);
+  const exitTimer = useRef<number | null>(null);
+  useEffect(() => () => {
+    if (exitTimer.current !== null) window.clearTimeout(exitTimer.current);
+  }, []);
+
+  // Daily close actions play a pop-out first, then run the real handler. Practice
+  // (or reduced-motion) closes immediately.
+  const closeWith = useCallback(
+    (fn: () => void) => {
+      if (!daily || prefersReducedMotion()) {
+        fn();
+        return;
+      }
+      setAnim("out");
+      exitTimer.current = window.setTimeout(fn, EXIT_MS);
+    },
+    [daily],
+  );
+
   const filled = Math.round((score.accuracy / 100) * BAR_SEGMENTS);
 
   // Match the build grid's 8+8 phone stack for 16-step feedback (result screen).
@@ -63,8 +97,23 @@ export function ResultModal({
   };
 
   return (
-    <div className="overlay" role="dialog" aria-modal="true" aria-label="Results">
-      <div className="result">
+    <div
+      className={`overlay${daily ? " overlay--daily" : ""}`}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Results"
+    >
+      {daily && !confettiDone && (
+        <ResultConfetti
+          intensity={confettiIntensity(score.accuracy)}
+          onDone={dismissConfetti}
+        />
+      )}
+      <div
+        className={
+          daily ? `result result--pop result--${anim}` : "result"
+        }
+      >
         <div className="result__top">
           <span className="result__grade">{gradeLabel(score.accuracy)}</span>
           <span className="label" style={{ color: "var(--paper-2)" }}>
@@ -132,11 +181,8 @@ export function ResultModal({
         <div className="result__actions">
           {daily ? (
             <>
-              <button className="btn" onClick={onRetry}>
-                Retry
-              </button>
               {onHome && (
-                <button className="btn" onClick={onHome}>
+                <button className="btn" onClick={() => closeWith(onHome)}>
                   Menu
                 </button>
               )}

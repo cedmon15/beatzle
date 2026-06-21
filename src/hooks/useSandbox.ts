@@ -4,7 +4,9 @@ import { audioEngine, AUDIO_WAKE_EVENT } from "../audio/AudioEngine";
 import { Sequencer } from "../audio/Sequencer";
 import { ALL_SOUND_IDS } from "../game/sounds";
 import { fillLayer, generatePattern, mutatePattern } from "../game/generator";
+import { makeMelody } from "../game/melody";
 import { decodeRemix, encodeRemix } from "../game/share";
+import { formatHash } from "./useRoute";
 
 // State machine for the free-build Sandbox (no target, no scoring). Reuses the
 // shared AudioEngine + Sequencer and the procedural generator so players get
@@ -31,7 +33,7 @@ function normalize(pattern: Pattern): Pattern {
   return out;
 }
 
-export function useSandbox() {
+export function useSandbox(remixCode?: string) {
   const seqRef = useRef<Sequencer>();
   if (!seqRef.current) seqRef.current = new Sequencer();
   // Advancing seed gives each Generate/Fill/Variation a fresh-but-deterministic
@@ -51,16 +53,21 @@ export function useSandbox() {
   const [playhead, setPlayhead] = useState(-1);
   const [playing, setPlaying] = useState(false);
 
-  // Load a shared beat from the URL hash on first mount (#remix=...). This is
-  // how remix links open straight into a playable copy with no server.
+  // Genre melody resolver for the three melodic voices. A fixed seed per genre
+  // keeps each genre's melodic flavour consistent across the free-build session.
+  const melody = useMemo(() => makeMelody(genre, STEPS, 1), [genre]);
+
+  // Load a shared beat from the remix code (parsed from the URL by the router)
+  // on first mount. This is how remix links open straight into a playable copy
+  // with no server.
   useEffect(() => {
-    const m = window.location.hash.match(/^#remix=(.+)$/);
-    if (!m) return;
-    const state = decodeRemix(m[1]);
+    if (!remixCode) return;
+    const state = decodeRemix(remixCode);
     if (!state) return;
     setGenre(state.genre);
     setBpm(state.bpm);
     setPattern(normalize(state.pattern));
+    // Mount-only: later edits must not be clobbered by re-applying the link.
   }, []);
 
   // Live editing: push pattern/tempo changes into a running loop so edits and
@@ -71,6 +78,9 @@ export function useSandbox() {
   useEffect(() => {
     if (playing) seqRef.current?.setBpm(bpm);
   }, [bpm, playing]);
+  useEffect(() => {
+    if (playing) seqRef.current?.setMelody(melody);
+  }, [melody, playing]);
 
   const stop = useCallback(() => {
     seqRef.current?.stop();
@@ -85,8 +95,9 @@ export function useSandbox() {
     seqRef.current?.start(pattern, STEPS, bpm, {
       loop: true,
       onStep: setPlayhead,
+      melody,
     });
-  }, [pattern, bpm]);
+  }, [pattern, bpm, melody]);
 
   const toggleCell = useCallback((sound: SoundId, step: number) => {
     const row = (patternRef.current[sound] ?? new Array(STEPS).fill(false)).slice();
@@ -144,9 +155,13 @@ export function useSandbox() {
   // page can be bookmarked/shared without a backend.
   const buildLink = useCallback(() => {
     const code = encodeRemix({ genre, steps: STEPS, bpm, pattern });
-    const url = `${window.location.origin}${window.location.pathname}#remix=${code}`;
+    const hash = formatHash({ mode: "sandbox", remix: code });
+    const url = `${window.location.origin}${window.location.pathname}${hash}`;
     try {
-      window.history.replaceState(null, "", `#remix=${code}`);
+      // replaceState (not location.hash) so reflecting the link in the address
+      // bar adds no history entry and fires no hashchange — the live sandbox
+      // state is preserved and not reloaded from the link we just wrote.
+      window.history.replaceState(null, "", hash);
     } catch {
       /* ignore: history may be unavailable in some embeds */
     }

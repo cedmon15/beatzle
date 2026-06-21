@@ -1,31 +1,32 @@
-import type { Genre, Mode } from "../types";
+import type { Mode } from "../types";
+import { LevelSelect } from "./LevelSelect";
 
-// Top bar: brand mark (doubles as a Home button) + a context tag for the
-// current mode. Each screen renders its own Header so it can show the right
-// context (level/genre for puzzles, "Daily", or "Sandbox"). Purely presentational.
+// Top bar: brand mark (doubles as a Home button) + practice level strip + tags.
+// LevelSelect sits in the header center on desktop; wraps to full width on phones.
+
+interface LevelSelectConfig {
+  currentLevel: number;
+  completedThrough: number;
+  onSelect: (level: number) => void;
+}
 
 interface HeaderProps {
   mode: Mode;
   onHome?: () => void;
   /** Puzzle screens pass this to open the stepped How to play modal. */
   onHowToPlay?: () => void;
-  level?: number;
-  genre?: Genre;
+  /** Practice mode only — level carousel embedded in the header. */
+  levelSelect?: LevelSelectConfig | null;
 }
 
-const GENRE_LABELS: Record<Genre, string> = {
-  boombap: "Boom Bap",
-  trap: "Trap",
-  disco: "Disco",
-  synthwave: "Synthwave",
-  house: "House",
-  techno: "Techno",
-  dnb: "Drum & Bass",
-  reggaeton: "Reggaeton",
-  lofi: "Lo-Fi",
-};
+export function Header({
+  mode,
+  onHome,
+  onHowToPlay,
+  levelSelect,
+}: HeaderProps) {
+  const showLevelSelect = mode === "practice" && levelSelect != null;
 
-export function Header({ mode, onHome, onHowToPlay, level, genre }: HeaderProps) {
   const brand = (
     <div className="brand">
       <div className="brand__mark" aria-hidden="true">
@@ -43,13 +44,23 @@ export function Header({ mode, onHome, onHowToPlay, level, genre }: HeaderProps)
   );
 
   return (
-    <header className="header">
+    <header
+      className={`header${showLevelSelect ? " header--with-levels" : ""}`}
+    >
       {onHome ? (
-        <button className="brand-btn" onClick={onHome} aria-label="Back to menu">
+        <button className="brand-btn header__brand" onClick={onHome} aria-label="Back to menu">
           {brand}
         </button>
       ) : (
-        brand
+        <div className="header__brand">{brand}</div>
+      )}
+
+      {showLevelSelect && (
+        <LevelSelect
+          currentLevel={levelSelect.currentLevel}
+          completedThrough={levelSelect.completedThrough}
+          onSelect={levelSelect.onSelect}
+        />
       )}
 
       <div className="header__meta">
@@ -63,16 +74,8 @@ export function Header({ mode, onHome, onHowToPlay, level, genre }: HeaderProps)
             How to play
           </button>
         )}
-        {mode === "practice" && (
-          <span className="tag">
-            LVL <b>{level}</b>
-          </span>
-        )}
         {mode === "daily" && <span className="tag">Daily</span>}
         {mode === "sandbox" && <span className="tag">Sandbox</span>}
-        {genre && mode !== "sandbox" && (
-          <span className="tag tag--accent">{GENRE_LABELS[genre]}</span>
-        )}
       </div>
     </header>
   );

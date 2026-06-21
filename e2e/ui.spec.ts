@@ -56,7 +56,11 @@ test("result overlay renders after checking", async ({ page }) => {
   await expect(page.getByText("%", { exact: false })).toBeVisible();
   await expect(page.getByText(/your beat/i)).toBeVisible();
 
-  const feedback = page.locator(".result__feedback-wrap");
+  // Result shows two feedback grids ("Your beat" + "The real beat"); scope to the first.
+  const feedback = page
+    .getByRole("dialog", { name: /results/i })
+    .locator(".result__feedback-wrap")
+    .first();
   await expect(feedback).toBeVisible();
   // One placement leaves most target hits missed — red feedback cells should show.
   await expect(feedback.locator(".cell--missed").first()).toBeVisible();
@@ -82,12 +86,13 @@ test("wide 16-step grid renders on a later level", async ({ page }) => {
   await page.screenshot({ path: shot("04-wide-grid.png"), fullPage: true });
 });
 
-test("sandbox generates a beat and renders the full kit", async ({ page }) => {
+test("sandbox renders play controls and full kit", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: /sandbox/i }).click();
-  await expect(page.getByRole("button", { name: /generate beat/i })).toBeVisible();
-  await page.getByRole("button", { name: /generate beat/i }).click();
-  // The generated grid should now contain placed shapes.
+  await expect(page.getByRole("button", { name: /play/i })).toBeVisible();
+  await expect(page.getByText(/your kit/i).first()).toBeVisible();
+  // Place a shape so the grid shows activity in the screenshot.
+  await page.getByRole("button", { name: /step/i }).first().click();
   await expect(page.getByText(/step grid/i).first()).toBeVisible();
   await page.waitForTimeout(200);
   await page.screenshot({ path: shot("05-sandbox.png"), fullPage: true });
@@ -118,7 +123,8 @@ test("daily how-to tour opens with spotlight callout", async ({ page }) => {
 test("check it is disabled while how-to tour is open", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: /daily puzzle/i }).click();
-  await page.getByRole("button", { name: /how to play/i }).click();
+  // Place a hit first — tour scrim blocks grid taps once open.
   await page.getByRole("button", { name: /step/i }).first().click();
+  await page.getByRole("button", { name: /how to play/i }).click();
   await expect(page.getByRole("button", { name: /check it/i })).toBeDisabled();
 });
