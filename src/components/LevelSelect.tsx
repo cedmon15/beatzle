@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { practiceUnlockedMax } from "../game/dev";
 
 // Practice level picker — lives in the header on desktop; scroll/drag horizontally
@@ -6,7 +6,7 @@ import { practiceUnlockedMax } from "../game/dev";
 
 interface LevelSelectProps {
   currentLevel: number;
-  completedThrough: number;
+  completedLevels: number[];
   onSelect: (level: number) => void;
 }
 
@@ -32,14 +32,15 @@ const IDLE_DRAG: DragState = {
 
 export function LevelSelect({
   currentLevel,
-  completedThrough,
+  completedLevels,
   onSelect,
 }: LevelSelectProps) {
   const trackRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<DragState>(IDLE_DRAG);
 
-  const unlockedMax = practiceUnlockedMax(completedThrough);
+  const unlockedMax = practiceUnlockedMax(completedLevels);
   const levels = Array.from({ length: unlockedMax }, (_, i) => i + 1);
+  const completedSet = useMemo(() => new Set(completedLevels), [completedLevels]);
 
   const scrollToLevel = useCallback((level: number, behavior: ScrollBehavior = "smooth") => {
     const track = trackRef.current;
@@ -144,7 +145,7 @@ export function LevelSelect({
       <div className="level-select__track" ref={trackRef}>
         {levels.map((n) => {
           const isCurrent = n === currentLevel;
-          const isCompleted = n <= completedThrough;
+          const isCompleted = completedSet.has(n);
           const classNames = [
             "level-select__item",
             isCompleted ? "level-select__item--completed" : "",

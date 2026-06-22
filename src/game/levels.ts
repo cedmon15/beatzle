@@ -25,7 +25,7 @@ const CURATED: Omit<LevelConfig, "level">[] = [
     sounds: ["bass", "snare"],
     genre: "boombap",
     bpm: 92,
-    hint: "Two shapes now. The Crack lands on the off-beats. Stuck? While the beat plays, tap a shape to hear just that layer (1 peek).",
+    hint: "Two shapes now. The Crack lands on the off-beats. Stuck? Tap a shape in Your kit to focus that layer, then play the beat (1 peek).",
   },
   {
     steps: 8,
@@ -325,7 +325,7 @@ export function getLevel(level: number): LevelConfig {
     sounds: pickPracticeKit(profile, extrasCount, levelSeed(level)),
     genre,
     bpm: profile.bpm,
-    hint: `${profile.hint} Trust your ears - while the beat plays, tap a shape to focus one layer.`,
+    hint: `${profile.hint} Trust your ears — tap a shape in Your kit to focus one layer, then play the beat.`,
   };
 }
 

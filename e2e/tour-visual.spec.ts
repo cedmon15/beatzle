@@ -37,12 +37,12 @@ test("how-to tour — all steps captured for visual review", async ({ page }) =>
   await page.getByRole("button", { name: /stop/i }).first().click();
   await page.waitForTimeout(350);
 
-  // Step 3 — Your kit (brush audition)
-  await expect(tour.getByRole("heading", { name: /hear the sounds/i })).toBeVisible();
-  await page.screenshot({ path: shot("03-palette.png") });
+  // Step 3 — row labels on the grid.
+  await expect(tour.getByRole("heading", { name: /hear each sound/i })).toBeVisible();
+  await page.screenshot({ path: shot("03-grid-labels.png") });
 
-  await page.locator('[data-tour="palette"] .chip').first().click();
-  await page.locator('[data-tour="palette"] .chip').nth(1).click();
+  await page.locator('[data-tour="grid-label"]').first().click();
+  await page.locator('[data-tour="grid-label"]').nth(1).click();
   await tour.getByRole("button", { name: /^next$/i }).click();
   await page.waitForTimeout(350);
 
@@ -76,15 +76,15 @@ test("how-to tour — all steps captured for visual review", async ({ page }) =>
   await tour.getByRole("button", { name: /^next$/i }).click();
   await page.waitForTimeout(350);
 
-  // Step 7 — Focus a layer (last)
+  // Step 7 — Focus a layer: arm on kit, then play.
   await expect(tour.getByRole("heading", { name: /focus a layer/i })).toBeVisible();
   await page.screenshot({ path: shot("07-focus-layer-idle.png") });
+
+  await page.locator('[data-tour="palette"] .chip').first().click();
+  await page.waitForTimeout(350);
+  await page.screenshot({ path: shot("07-focus-layer-armed.png") });
 
   await page.getByRole("button", { name: /play the beat/i }).click();
   await page.waitForTimeout(350);
   await page.screenshot({ path: shot("07-focus-layer-playing.png") });
-
-  await page.locator('[data-tour="palette"] .chip').first().click();
-  await page.waitForTimeout(350);
-  await page.screenshot({ path: shot("07-focus-layer-done.png") });
 });

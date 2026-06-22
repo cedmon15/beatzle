@@ -6,14 +6,15 @@ import { TOTAL_CURATED } from "./levels";
 export const MAX_PRACTICE_LEVEL = Math.max(TOTAL_CURATED, 99);
 
 /** Top selectable practice level (never below the player's own progress). */
-export function practiceUnlockedMax(completedThrough: number): number {
-  return Math.max(MAX_PRACTICE_LEVEL, completedThrough + 1);
+export function practiceUnlockedMax(completedLevels: number[]): number {
+  const maxCompleted = completedLevels.length ? Math.max(...completedLevels) : 0;
+  return Math.max(MAX_PRACTICE_LEVEL, maxCompleted + 1);
 }
 
 /** Every level from 1 up to the cap is selectable — no gating. */
 export function isPracticeLevelUnlocked(
   level: number,
-  completedThrough: number
+  completedLevels: number[]
 ): boolean {
-  return level >= 1 && level <= practiceUnlockedMax(completedThrough);
+  return level >= 1 && level <= practiceUnlockedMax(completedLevels);
 }

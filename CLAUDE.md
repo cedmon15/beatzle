@@ -44,7 +44,7 @@ Everything that must be "the same beat for everyone" flows from a seed through `
 
 ### Game state machines (hooks)
 
-[src/hooks/useGame.ts](src/hooks/useGame.ts) drives the puzzle loop: phases `intro → building → result`, owns one `Sequencer` for both target preview and player playback, derives the target deterministically from config+seed via `useMemo`. It handles both `daily` and `level` puzzles, the **layer-peek** mechanic (isolate target instruments while previewing; budget = `ceil(kit/2)`), and practice progression. Practice progress persists to `localStorage` via [src/game/practiceProgress.ts](src/game/practiceProgress.ts) (`level` = frontier, `completedThrough` = cleared, `hasBegun`), with cross-tab `storage`-event sync. Strict-Mode double-invocation is explicitly guarded in `toggleCell` (live grid is read from a ref, not from inside `setState`). [src/hooks/useSandbox.ts](src/hooks/useSandbox.ts) is the free-build counterpart.
+[src/hooks/useGame.ts](src/hooks/useGame.ts) drives the puzzle loop: phases `intro → building → result`, owns one `Sequencer` for both target preview and player playback, derives the target deterministically from config+seed via `useMemo`. It handles both `daily` and `level` puzzles, the **layer-peek** mechanic (isolate target instruments while previewing; budget = `ceil(kit/2)`), and practice progression. Practice progress persists to `localStorage` via [src/game/practiceProgress.ts](src/game/practiceProgress.ts) (`level` = frontier, `completedLevels` = the exact set of cleared levels, `hasBegun`), with cross-tab `storage`-event sync. Completion is tracked per level — clearing level 80 marks only 80, not 1..80 — so jumping ahead via the picker doesn't falsely mark earlier levels done. Strict-Mode double-invocation is explicitly guarded in `toggleCell` (live grid is read from a ref, not from inside `setState`). [src/hooks/useSandbox.ts](src/hooks/useSandbox.ts) is the free-build counterpart.
 
 ### Scoring & sharing
 
@@ -52,4 +52,4 @@ Everything that must be "the same beat for everyone" flows from a seed through `
 
 ### Dev/QA gating
 
-[src/game/dev.ts](src/game/dev.ts): practice levels are ungated — every user can pick any level from 1 up to `MAX_PRACTICE_LEVEL` (the picker needs a finite ceiling since procedural levels are endless). `completedThrough` still drives the "completed ✓" marks, not unlocking.
+[src/game/dev.ts](src/game/dev.ts): practice levels are ungated — every user can pick any level from 1 up to `MAX_PRACTICE_LEVEL` (the picker needs a finite ceiling since procedural levels are endless). `completedLevels` still drives the "completed ✓" marks, not unlocking.

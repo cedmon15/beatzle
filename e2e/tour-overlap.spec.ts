@@ -64,16 +64,16 @@ test("callout never blocks the control the step points at", async ({ page }) => 
   await checkClear(page, tour, page.getByRole("button", { name: /stop/i }).first(), "2-stop");
   await page.getByRole("button", { name: /stop/i }).first().click();
 
-  // Step 3 — Your kit palette (reported worst case).
-  await expect(tour.getByRole("heading", { name: /hear the sounds/i })).toBeVisible();
-  await checkClear(page, tour, page.locator('[data-tour="palette"]'), "3-kit");
-  await page.locator('[data-tour="palette"] .chip').first().click();
+  // Step 3 — row labels on the grid.
+  await expect(tour.getByRole("heading", { name: /hear each sound/i })).toBeVisible();
+  await checkClear(page, tour, page.locator('[data-tour="grid-label"]').first(), "3-grid-label", 35);
+  await page.locator('[data-tour="grid-label"]').first().click();
   await tour.getByRole("button", { name: /^next$/i }).click();
 
   // Step 4 — Step grid. It is taller than the phone screen, so allow a small
   // covered sliver but require the majority to remain visible.
   await expect(tour.getByRole("heading", { name: /tap to place/i })).toBeVisible();
-  await checkClear(page, tour, page.locator('[data-tour="grid"]'), "4-grid", 35);
+  await checkClear(page, tour, page.locator('[data-tour="grid-body"]'), "4-grid-body", 35);
   await tour.getByRole("button", { name: /^next$/i }).click();
 
   // Step 5 — gated: the player places 3 shapes (grid highlighted), then Play yours
@@ -93,13 +93,14 @@ test("callout never blocks the control the step points at", async ({ page }) => 
   await checkClear(page, tour, page.getByRole("button", { name: /check it/i }), "6-score");
   await tour.getByRole("button", { name: /^next$/i }).click();
 
-  // Step 7 — Focus a layer: Play the beat, then the palette.
+  // Step 7 — Focus a layer: arm on kit, then play the beat.
   await expect(tour.getByRole("heading", { name: /focus a layer/i })).toBeVisible();
   await expect(page.locator(".tour-arrow")).toBeVisible();
-  await checkClear(page, tour, page.getByRole("button", { name: /play the beat/i }), "7-focus-pre");
+  await checkClear(page, tour, page.locator('[data-tour="palette"]'), "7-focus-arm");
+  await page.locator('[data-tour="palette"] .chip').first().click();
+  await expect(tour.getByText(/layer focused/i)).toBeVisible();
+  await checkClear(page, tour, page.getByRole("button", { name: /play the beat/i }), "7-focus-play");
   await page.getByRole("button", { name: /play the beat/i }).click();
-  await expect(tour.getByText(/tap a shape to focus/i)).toBeVisible();
-  await checkClear(page, tour, page.locator('[data-tour="palette"]'), "7-focus-playing");
 
   expect(failures, `popup blocks the control:\n${failures.join("\n")}`).toEqual([]);
 });

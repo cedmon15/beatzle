@@ -244,6 +244,10 @@ export function ResultModal({
                   Menu
                 </button>
               )}
+              {/* Daily post-submit free play — return to the grid without resetting tries or peeks. */}
+              <button className="btn" onClick={() => closeWith(onRetry)}>
+                Keep playing
+              </button>
               {shareButton("btn btn--primary")}
             </>
           ) : (

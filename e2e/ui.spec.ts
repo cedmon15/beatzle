@@ -131,3 +131,29 @@ test("check it is disabled while how-to tour is open", async ({ page }) => {
   await page.getByRole("button", { name: /how to play/i }).click();
   await expect(page.getByRole("button", { name: /check it/i })).toBeDisabled();
 });
+
+test("daily result — keep playing returns to editable grid", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: /daily puzzle/i }).click();
+
+  const cells = page.getByRole("button", { name: /step/i });
+  // Burn through 3 official tries to trigger the full result modal.
+  for (let i = 0; i < 3; i++) {
+    await cells.nth(i).click();
+    await page.getByRole("button", { name: /check it/i }).click();
+    if (i < 2) {
+      await expect(page.locator(".attempt-tip")).toBeVisible();
+    }
+  }
+
+  const result = page.getByRole("dialog", { name: /results/i });
+  await expect(result).toBeVisible();
+  await result.getByRole("button", { name: /keep playing/i }).click();
+  await expect(result).not.toBeVisible();
+
+  // Grid is editable again; a 4th submit shows the pill, not the modal.
+  await cells.nth(3).click();
+  await page.getByRole("button", { name: /check it/i }).click();
+  await expect(page.locator(".attempt-tip")).toBeVisible();
+  await expect(page.getByRole("dialog", { name: /results/i })).not.toBeVisible();
+});

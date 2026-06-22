@@ -6,7 +6,7 @@ import { LevelSelect } from "./LevelSelect";
 
 interface LevelSelectConfig {
   currentLevel: number;
-  completedThrough: number;
+  completedLevels: number[];
   onSelect: (level: number) => void;
 }
 
@@ -58,7 +58,7 @@ export function Header({
       {showLevelSelect && (
         <LevelSelect
           currentLevel={levelSelect.currentLevel}
-          completedThrough={levelSelect.completedThrough}
+          completedLevels={levelSelect.completedLevels}
           onSelect={levelSelect.onSelect}
         />
       )}

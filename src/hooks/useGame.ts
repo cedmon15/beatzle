@@ -2,40 +2,40 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { GamePhase, Pattern, Score, SoundId } from "../types";
 import { audioEngine, AUDIO_WAKE_EVENT } from "../audio/AudioEngine";
 import { Sequencer } from "../audio/Sequencer";
+import {
+  DAILY_PROGRESS_STORAGE_KEY,
+  loadDailyProgress,
+  saveDailyProgress,
+} from "../game/dailyProgress";
 import { generateDailyPattern, generatePattern } from "../game/generator";
 import { makeMelody } from "../game/melody";
 import { isPracticeLevelUnlocked } from "../game/dev";
 import { getDailyLevel, getLevel, levelSeed } from "../game/levels";
 import {
   loadPracticeProgress,
+  markLevelCompleted,
   PRACTICE_PROGRESS_STORAGE_KEY,
   savePracticeProgress,
 } from "../game/practiceProgress";
 import { scorePattern } from "../game/scoring";
-
 export type PlaySource = "target" | "player" | null;
-
 /** Daily puzzle: number of submits allowed before the final result locks in. */
 export const DAILY_MAX_TRIES = 3;
-
 /** A scored attempt plus the grid that produced it (used to keep the player's best). */
 interface AttemptResult {
   score: Score;
   player: Pattern;
 }
-
 /** Vague per-submit feedback shown inline between daily tries (never reveals cells). */
 export interface AttemptFeedback {
   accuracy: number;
   /** Missed + extra hits — "how many spots are wrong" without saying which. */
   wrong: number;
 }
-
 /** Layer peeks per attempt — half the kit size, rounded up (scales with instruments). */
 export function maxPeeksForSoundCount(soundCount: number): number {
   return Math.ceil(soundCount / 2);
 }
-
 /** Target pattern filtered to the active isolation set (multi-layer peek). */
 function filterPattern(target: Pattern, sounds: Iterable<SoundId>): Pattern {
   const p: Pattern = {};
@@ -44,7 +44,6 @@ function filterPattern(target: Pattern, sounds: Iterable<SoundId>): Pattern {
   }
   return p;
 }
-
 /**
  * What puzzle this game instance is running. "level" walks the campaign and
  * supports Next; "daily" is the single date-seeded puzzle (no Next). App picks
@@ -53,14 +52,12 @@ function filterPattern(target: Pattern, sounds: Iterable<SoundId>): Pattern {
 export type Puzzle =
   | { kind: "level"; level: number }
   | { kind: "daily" };
-
 /** Build an all-false grid for the given sounds/steps (the player starts empty). */
 function emptyPattern(sounds: SoundId[], steps: number): Pattern {
   const p: Pattern = {};
   for (const id of sounds) p[id] = new Array(steps).fill(false);
   return p;
 }
-
 /**
  * Central game state machine driving the "Hear It, Recreate It" loop.
  * Phases: intro -> building -> result. Owns one Sequencer for both previewing
@@ -70,10 +67,20 @@ function emptyPattern(sounds: SoundId[], steps: number): Pattern {
 export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
   const seqRef = useRef<Sequencer>();
   if (!seqRef.current) seqRef.current = new Sequencer();
-
   const isDaily = puzzle.kind === "daily";
+  // The daily puzzle is fixed for the session (seeded by today's date). Computing
+  // it once keeps config/seed stable across renders.
+  const daily = useMemo(() => getDailyLevel(), []);
+  // Daily reads browser storage once on mount so returning players resume today's grid.
+  const savedDaily = useMemo(
+    () =>
+      isDaily ? loadDailyProgress(daily.sounds, daily.steps) : null,
+    [isDaily, daily.sounds, daily.steps]
+  );
+  const skipDailyResetRef = useRef(isDaily && savedDaily !== null);
+  const bestHydratedRef = useRef(false);
   // Practice reads browser storage once on mount so returning players jump back
-  // to their last level; daily ignores this entirely.
+  // to their last level.
   const savedPractice = useMemo(
     () => (puzzle.kind === "level" ? loadPracticeProgress() : null),
     [puzzle.kind]
@@ -85,8 +92,9 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
   const [frontierLevel, setFrontierLevel] = useState(() =>
     puzzle.kind === "level" ? savedPractice!.level : 0
   );
-  const [completedThrough, setCompletedThrough] = useState(() =>
-    puzzle.kind === "level" ? savedPractice!.completedThrough : 0
+  /** Levels the player has individually cleared (drives picker ✓ marks). */
+  const [completedLevels, setCompletedLevels] = useState<number[]>(() =>
+    puzzle.kind === "level" ? savedPractice!.completedLevels : []
   );
   // Daily skips intro (home CTA committed them). Resumed practice skips intro too.
   const [phase, setPhase] = useState<GamePhase>(() => {
@@ -99,7 +107,9 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
     }
     return "intro";
   });
-  const [player, setPlayer] = useState<Pattern>({});
+  const [player, setPlayer] = useState<Pattern>(() =>
+    isDaily && savedDaily ? savedDaily.player : {}
+  );
   const playerRef = useRef(player);
   playerRef.current = player;
   const [selected, setSelected] = useState<SoundId>("bass");
@@ -113,22 +123,27 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
   const [resultPlayer, setResultPlayer] = useState<Pattern>({});
   // Daily 3-try flow: attempts spent, the best attempt so far, and the inline
   // feedback for the most recent (non-final) submit.
-  const [attemptsUsed, setAttemptsUsed] = useState(0);
+  const [attemptsUsed, setAttemptsUsed] = useState(() =>
+    isDaily && savedDaily ? savedDaily.attemptsUsed : 0
+  );
   const [bestResult, setBestResult] = useState<AttemptResult | null>(null);
   const bestResultRef = useRef(bestResult);
   bestResultRef.current = bestResult;
+  const [finalResultShown, setFinalResultShown] = useState(() =>
+    isDaily && savedDaily ? savedDaily.finalResultShown : false
+  );
+  const finalResultShownRef = useRef(finalResultShown);
+  finalResultShownRef.current = finalResultShown;
   const [attemptFeedback, setAttemptFeedback] = useState<AttemptFeedback | null>(null);
   // Layer peek: unlocked instruments and active isolation set while target plays.
-  const [peekedSounds, setPeekedSounds] = useState<Set<SoundId>>(() => new Set());
+  const [peekedSounds, setPeekedSounds] = useState<Set<SoundId>>(() =>
+    isDaily && savedDaily ? new Set(savedDaily.peekedSounds) : new Set()
+  );
   const [isolatedSounds, setIsolatedSounds] = useState<Set<SoundId>>(() => new Set());
   const peekedSoundsRef = useRef(peekedSounds);
   peekedSoundsRef.current = peekedSounds;
   const isolatedSoundsRef = useRef(isolatedSounds);
   isolatedSoundsRef.current = isolatedSounds;
-
-  // The daily puzzle is fixed for the session (seeded by today's date). Computing
-  // it once keeps config/seed stable across renders.
-  const daily = useMemo(() => getDailyLevel(), []);
   const config = useMemo(
     () => (isDaily ? daily : getLevel(level)),
     [isDaily, daily, level]
@@ -145,25 +160,47 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
   );
   const targetRef = useRef(target);
   targetRef.current = target;
-
   // Melody resolver: supplies the genre-appropriate note each melodic voice plays
   // per step. Keyed off genre + seed so the target's melody is stable/shareable.
   const melody = useMemo(
     () => makeMelody(config.genre, config.steps, seed),
     [config.genre, config.steps, seed]
   );
-
   const maxPeeks = maxPeeksForSoundCount(config.sounds.length);
   const peeksRemaining = maxPeeks - peekedSounds.size;
   const canPeek = config.sounds.length > 1;
-
+  // A layer counts against the budget once it's revealed (heard in isolation) or
+  // armed (toggled on, awaiting playback). You can arm another only under the cap.
+  const revealedOrArmed = (() => {
+    const u = new Set(peekedSounds);
+    for (const s of isolatedSounds) u.add(s);
+    return u.size;
+  })();
+  const canArmMore = revealedOrArmed < maxPeeks;
   const resetPeeks = useCallback(() => {
     setPeekedSounds(new Set());
     setIsolatedSounds(new Set());
   }, []);
-
-  // Reset the working grid and selection whenever we move to a new level.
+  // Rebuild bestResult from storage once target is available (perCell needs scoring).
   useEffect(() => {
+    if (bestHydratedRef.current || !isDaily || !savedDaily?.bestPlayer) return;
+    bestHydratedRef.current = true;
+    const s = scorePattern(
+      target,
+      savedDaily.bestPlayer,
+      config.sounds,
+      config.steps
+    );
+    setBestResult({ score: s, player: savedDaily.bestPlayer });
+  }, [isDaily, savedDaily, target, config]);
+  // Reset the working grid and selection whenever we move to a new level.
+  // Daily: skip once when hydrating today's save; fresh days still reset.
+  useEffect(() => {
+    if (isDaily && skipDailyResetRef.current) {
+      skipDailyResetRef.current = false;
+      setSelected(config.sounds[0]);
+      return;
+    }
     const empty = emptyPattern(config.sounds, config.steps);
     playerRef.current = empty;
     setPlayer(empty);
@@ -171,17 +208,42 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
     setScore(null);
     setAttemptsUsed(0);
     setBestResult(null);
+    setFinalResultShown(false);
     setAttemptFeedback(null);
     resetPeeks();
-  }, [config, resetPeeks]);
-
+  }, [config, resetPeeks, isDaily]);
+  // Persist daily progress so menu → daily resumes free play after official tries.
+  useEffect(() => {
+    if (!isDaily) return;
+    // Wait for bestResult hydration so we don't clobber a stored best on first paint.
+    if (savedDaily?.bestPlayer && !bestHydratedRef.current) return;
+    saveDailyProgress({
+      player,
+      attemptsUsed,
+      finalResultShown,
+      bestPlayer: bestResult?.player ?? null,
+      bestScore: bestResult?.score ?? null,
+      peekedSounds,
+      sounds: config.sounds,
+      steps: config.steps,
+    });
+  }, [
+    isDaily,
+    player,
+    attemptsUsed,
+    finalResultShown,
+    bestResult,
+    peekedSounds,
+    config.sounds,
+    config.steps,
+    savedDaily,
+  ]);
   const stop = useCallback(() => {
     seqRef.current?.stop();
     setPlayhead(-1);
     setSource(null);
-    setIsolatedSounds(new Set());
+    // Keep isolatedSounds armed across stop so idle arming survives replay.
   }, []);
-
   const playPattern = useCallback(
     async (which: "target" | "player", pattern: Pattern) => {
       await audioEngine.resume();
@@ -195,55 +257,70 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
     },
     [config, melody]
   );
-
   const playTarget = useCallback(() => {
-    setIsolatedSounds(new Set());
-    playPattern("target", target);
-  }, [playPattern, target]);
-
+    const armed = isolatedSoundsRef.current;
+    const t = targetRef.current;
+    // Spend peek budget when playback starts with armed isolations.
+    if (armed.size > 0) {
+      setPeekedSounds((prev) => new Set([...prev, ...armed]));
+      void playPattern("target", filterPattern(t, armed));
+    } else {
+      void playPattern("target", t);
+    }
+  }, [playPattern]);
   const playPlayer = useCallback(() => {
-    setIsolatedSounds(new Set());
-    playPattern("player", player);
+    // Keep armed isolations for the next target preview — player playback is never filtered.
+    void playPattern("player", player);
   }, [playPattern, player]);
-
-  // Layer peek: toggle target instruments in/out of the active isolation set.
+  // Layer peek: toggle target instruments in/out of the armed isolation set.
   const isolateLayer = useCallback(
     (sound: SoundId) => {
-      if (sourceRef.current !== "target" || !canPeek) return;
-
+      if (!canPeek) return;
       const t = targetRef.current;
       const current = isolatedSoundsRef.current;
-
+      const peeked = peekedSoundsRef.current;
+      const playingTarget = sourceRef.current === "target";
       if (current.has(sound)) {
         const next = new Set(current);
         next.delete(sound);
         setIsolatedSounds(next);
-        seqRef.current?.updatePattern(
-          next.size === 0 ? t : filterPattern(t, next)
-        );
+        if (playingTarget) {
+          seqRef.current?.updatePattern(
+            next.size === 0 ? t : filterPattern(t, next)
+          );
+        }
         return;
       }
-
-      const alreadyPeeked = peekedSoundsRef.current.has(sound);
-      const remaining = maxPeeks - peekedSoundsRef.current.size;
-      if (!alreadyPeeked && remaining <= 0) return;
-
-      if (!alreadyPeeked) {
-        setPeekedSounds((prev) => new Set([...prev, sound]));
+      // Arm cap: spent peeks + currently armed layers must stay under maxPeeks.
+      const revealedOrArmedCount = new Set([...peeked, ...current]).size;
+      if (
+        !peeked.has(sound) &&
+        !current.has(sound) &&
+        revealedOrArmedCount >= maxPeeks
+      ) {
+        return;
       }
       const next = new Set([...current, sound]);
       setIsolatedSounds(next);
-      seqRef.current?.updatePattern(filterPattern(t, next));
+      // Mid-playback arming spends a peek immediately (beat is already playing).
+      if (playingTarget) {
+        if (!peeked.has(sound)) {
+          setPeekedSounds((prev) => new Set([...prev, sound]));
+        }
+        seqRef.current?.updatePattern(filterPattern(t, next));
+      }
     },
     [canPeek, maxPeeks]
   );
-
+  /** Row-label audition — preview only, no isolation toggle. */
+  const auditionSound = useCallback((sound: SoundId) => {
+    void audioEngine.preview(sound);
+  }, []);
   // Live editing: push grid changes into a running "Play yours" loop so edits
   // are heard on the next pass without stopping and restarting playback.
   useEffect(() => {
     if (source === "player") seqRef.current?.updatePattern(player);
   }, [player, source]);
-
   // Toggle a single (sound, step) cell and give immediate audio feedback so
   // placing a shape always makes the sound it represents.
   const toggleCell = useCallback(
@@ -277,7 +354,6 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
     },
     []
   );
-
   const begin = useCallback(() => {
     void audioEngine.resume();
     setPhase("building");
@@ -285,11 +361,10 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
       savePracticeProgress({
         level: frontierLevel,
         hasBegun: true,
-        completedThrough,
+        completedLevels,
       });
     }
-  }, [isDaily, frontierLevel, completedThrough]);
-
+  }, [isDaily, frontierLevel, completedLevels]);
   const check = useCallback(() => {
     stop();
     const s = scorePattern(target, player, config.sounds, config.steps);
@@ -299,9 +374,8 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
       setPhase("result");
       return;
     }
-    // Daily: 3 tries. Track the best attempt; show inline feedback until the
-    // final submit (tries exhausted or a perfect match), then reveal the result
-    // for the highest-% attempt — not necessarily the most recent one.
+    // Daily: track best attempt. First final (3rd try or perfect) opens the full
+    // result once; after that, only the inline pill — including free-play submits.
     const used = attemptsUsed + 1;
     setAttemptsUsed(used);
     const prevBest = bestResultRef.current;
@@ -310,8 +384,11 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
         ? { score: s, player }
         : prevBest;
     setBestResult(best);
-    const isFinal = used >= DAILY_MAX_TRIES || s.accuracy === 100;
-    if (isFinal) {
+    const triggersFinalModal =
+      !finalResultShownRef.current &&
+      (used >= DAILY_MAX_TRIES || s.accuracy === 100);
+    if (triggersFinalModal) {
+      setFinalResultShown(true);
       setResultPlayer(best.player);
       setScore(best.score);
       setPhase("result");
@@ -319,58 +396,54 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
       setAttemptFeedback({ accuracy: s.accuracy, wrong: s.missed + s.extra });
     }
   }, [stop, target, player, config, isDaily, attemptsUsed]);
-
   const dismissAttemptFeedback = useCallback(() => setAttemptFeedback(null), []);
-
   const clear = useCallback(() => {
     stop();
     const empty = emptyPattern(config.sounds, config.steps);
     playerRef.current = empty;
     setPlayer(empty);
   }, [stop, config]);
-
   const retry = useCallback(() => {
     stop();
     setScore(null);
     setPhase("building");
     resetPeeks();
-    // Daily retry keeps the grid so players can tweak and resubmit; practice
-    // still wipes the board for a fresh attempt at the level.
-    if (!isDaily) {
-      const empty = emptyPattern(config.sounds, config.steps);
-      playerRef.current = empty;
-      setPlayer(empty);
-    }
-  }, [stop, config, isDaily, resetPeeks]);
-
+    // Retry keeps the grid so players can tweak and resubmit rather than
+    // rebuild from scratch. Use the explicit "clear" action to wipe the board.
+  }, [stop, resetPeeks]);
+  /** Daily: leave the result modal and keep editing today's grid (post-submit free play). */
+  const continueDaily = useCallback(() => {
+    stop();
+    setScore(null);
+    setPhase("building");
+  }, [stop]);
   const nextLevel = useCallback(() => {
     stop();
-    const cleared = Math.max(completedThrough, level);
+    // Mark only the level just cleared — not everything below it.
+    const cleared = markLevelCompleted(completedLevels, level);
     const next = level + 1;
     const newFrontier = Math.max(frontierLevel, next);
-    setCompletedThrough(cleared);
+    setCompletedLevels(cleared);
     setFrontierLevel(newFrontier);
     setLevel(next);
     savePracticeProgress({
       level: newFrontier,
       hasBegun: true,
-      completedThrough: cleared,
+      completedLevels: cleared,
     });
     setPhase("building");
-  }, [stop, completedThrough, level, frontierLevel]);
-
+  }, [stop, completedLevels, level, frontierLevel]);
   const selectLevel = useCallback(
     (n: number) => {
       if (isDaily) return;
-      if (!isPracticeLevelUnlocked(n, completedThrough) || n === level) return;
+      if (!isPracticeLevelUnlocked(n, completedLevels) || n === level) return;
       stop();
       setScore(null);
       setLevel(n);
       setPhase("building");
     },
-    [isDaily, completedThrough, level, stop]
+    [isDaily, completedLevels, level, stop]
   );
-
   // Another tab may advance practice progress — refresh unlock highlights only.
   useEffect(() => {
     if (isDaily) return;
@@ -378,26 +451,48 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
       if (e.key !== PRACTICE_PROGRESS_STORAGE_KEY) return;
       const saved = loadPracticeProgress();
       setFrontierLevel(saved.level);
-      setCompletedThrough(saved.completedThrough);
+      setCompletedLevels(saved.completedLevels);
     };
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
   }, [isDaily]);
-
+  // Cross-tab daily sync: another tab may submit or edit today's grid.
+  useEffect(() => {
+    if (!isDaily) return;
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== DAILY_PROGRESS_STORAGE_KEY) return;
+      const saved = loadDailyProgress(config.sounds, config.steps);
+      if (!saved) return;
+      playerRef.current = saved.player;
+      setPlayer(saved.player);
+      setAttemptsUsed(saved.attemptsUsed);
+      setFinalResultShown(saved.finalResultShown);
+      setPeekedSounds(new Set(saved.peekedSounds));
+      if (saved.bestPlayer) {
+        const scored = scorePattern(
+          target,
+          saved.bestPlayer,
+          config.sounds,
+          config.steps
+        );
+        setBestResult({ score: scored, player: saved.bestPlayer });
+      }
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [isDaily, config.sounds, config.steps, target]);
   // Tidy up the scheduler if the component tree unmounts mid-loop.
   useEffect(() => () => seqRef.current?.stop(), []);
-
   // iPhone lock/unlock: resync the look-ahead scheduler when audio wakes.
   useEffect(() => {
     const onWake = () => seqRef.current?.resyncClock();
     window.addEventListener(AUDIO_WAKE_EVENT, onWake);
     return () => window.removeEventListener(AUDIO_WAKE_EVENT, onWake);
   }, []);
-
   return {
     level,
     frontierLevel,
-    completedThrough,
+    completedLevels,
     config,
     phase,
     isDaily,
@@ -409,7 +504,8 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
     score,
     resultPlayer,
     attemptsUsed,
-    triesRemaining: DAILY_MAX_TRIES - attemptsUsed,
+    triesRemaining: Math.max(0, DAILY_MAX_TRIES - attemptsUsed),
+    finalResultShown,
     attemptFeedback,
     isPlaying: source !== null,
     peekedSounds,
@@ -417,6 +513,7 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
     peeksRemaining,
     isolatedSounds,
     canPeek,
+    canArmMore,
     actions: {
       begin,
       playTarget,
@@ -425,10 +522,12 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
       toggleCell,
       selectSound: setSelected,
       isolateLayer,
+      auditionSound,
       check,
       dismissAttemptFeedback,
       clear,
       retry,
+      continueDaily,
       nextLevel,
       selectLevel,
     },

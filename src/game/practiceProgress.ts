@@ -8,28 +8,65 @@ export type PracticeProgress = {
   level: number;
   /** True once the player has tapped Start (skips intro on return). */
   hasBegun: boolean;
-  /** Highest level cleared via Next (0 = none). Drives level-select highlights. */
-  completedThrough: number;
+  /**
+   * The exact levels the player has cleared (sorted, deduped). Each level is
+   * tracked individually — clearing level 80 marks only 80, not 1..80 — so the
+   * level picker shows a ✓ on the levels actually completed.
+   */
+  completedLevels: number[];
 };
 
-const DEFAULT: PracticeProgress = { level: 1, hasBegun: false, completedThrough: 0 };
+const DEFAULT: PracticeProgress = { level: 1, hasBegun: false, completedLevels: [] };
 
-/** Migrate older saves that predate completedThrough. */
-function normalizeProgress(parsed: Partial<PracticeProgress>): PracticeProgress {
+/** A new sorted, deduped array with `level` added to the cleared set. */
+export function markLevelCompleted(completed: number[], level: number): number[] {
+  return sanitizeLevels([...completed, level]);
+}
+
+/** Coerce to a sorted, deduped array of positive integers. */
+function sanitizeLevels(levels: unknown): number[] {
+  if (!Array.isArray(levels)) return [];
+  const seen = new Set<number>();
+  for (const raw of levels) {
+    if (typeof raw === "number" && Number.isFinite(raw) && raw >= 1) {
+      seen.add(Math.floor(raw));
+    }
+  }
+  return [...seen].sort((a, b) => a - b);
+}
+
+/** Contiguous [1..through] — used to migrate the legacy "completedThrough" scalar. */
+function rangeThrough(through: number): number[] {
+  return Array.from({ length: Math.max(0, Math.floor(through)) }, (_, i) => i + 1);
+}
+
+/** Migrate older saves that predate completedLevels. */
+function normalizeProgress(
+  parsed: Partial<PracticeProgress> & { completedThrough?: unknown }
+): PracticeProgress {
   const safeLevel =
     typeof parsed.level === "number" && Number.isFinite(parsed.level) && parsed.level >= 1
       ? Math.floor(parsed.level)
       : 1;
   const hasBegun = !!parsed.hasBegun;
-  let completedThrough = 0;
-  if (typeof parsed.completedThrough === "number" && Number.isFinite(parsed.completedThrough)) {
-    completedThrough = Math.max(0, Math.floor(parsed.completedThrough));
+
+  let completedLevels: number[];
+  if (Array.isArray(parsed.completedLevels)) {
+    completedLevels = sanitizeLevels(parsed.completedLevels);
+  } else if (
+    typeof parsed.completedThrough === "number" &&
+    Number.isFinite(parsed.completedThrough)
+  ) {
+    // Legacy scalar: it meant "everything through N is done" — expand to [1..N].
+    completedLevels = rangeThrough(parsed.completedThrough);
   } else if (hasBegun) {
-    // Legacy saves: infer cleared levels from the saved frontier.
-    completedThrough = Math.max(0, safeLevel - 1);
+    // Even older saves: infer cleared levels from the saved frontier.
+    completedLevels = rangeThrough(safeLevel - 1);
+  } else {
+    completedLevels = [];
   }
-  completedThrough = Math.min(completedThrough, safeLevel - 1);
-  return { level: safeLevel, hasBegun, completedThrough };
+
+  return { level: safeLevel, hasBegun, completedLevels };
 }
 
 /** Read saved practice progress; falls back to level 1 on missing or bad data. */

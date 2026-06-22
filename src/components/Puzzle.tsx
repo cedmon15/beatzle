@@ -7,7 +7,7 @@ import { SOUNDS } from "../game/sounds";
 import { ClearBurst } from "./ClearBurst";
 import { Header } from "./Header";
 import { LevelIntro } from "./LevelIntro";
-import { Grid } from "./Grid";
+import { Grid, gridResolutionLabel } from "./Grid";
 import { Palette } from "./Palette";
 import { TransportControls } from "./TransportControls";
 import { HowToPlayTour } from "./HowToPlayTour";
@@ -38,7 +38,7 @@ export function Puzzle({ puzzle, onHome }: PuzzleProps) {
     config,
     phase,
     isDaily,
-    completedThrough,
+    completedLevels,
     player,
     target,
     selected,
@@ -53,10 +53,10 @@ export function Puzzle({ puzzle, onHome }: PuzzleProps) {
     peeksRemaining,
     isolatedSounds,
     canPeek,
+    canArmMore,
     actions,
   } = useGame(puzzle);
 
-  const targetPlaying = source === "target";
   // Loop anchor: yellow column on step 0 only while hearing the reference beat.
   const gridPlayhead =
     source === "player"
@@ -65,9 +65,11 @@ export function Puzzle({ puzzle, onHome }: PuzzleProps) {
         ? 0
         : -1;
   const paletteHint = (() => {
-    if (!targetPlaying || !canPeek) return "Tap a shape to hear it";
-    if (peeksRemaining > 0) {
-      return `Tap a shape to focus that layer · ${peeksRemaining} left`;
+    if (!canPeek) return "Tap a shape to hear it";
+    if (canArmMore) {
+      return `Tap a shape to focus that layer · ${peeksRemaining} peek${
+        peeksRemaining === 1 ? "" : "s"
+      } left`;
     }
     return "Tap an unlocked shape to focus it";
   })();
@@ -127,7 +129,7 @@ export function Puzzle({ puzzle, onHome }: PuzzleProps) {
           !isDaily && phase !== "result"
             ? {
                 currentLevel: config.level,
-                completedThrough,
+                completedLevels,
                 onSelect: actions.selectLevel,
               }
             : null
@@ -200,7 +202,10 @@ export function Puzzle({ puzzle, onHome }: PuzzleProps) {
 
           <div className="panel" data-tour="grid">
             <div className="panel__head">
-              <span className="label">Step grid</span>
+              <span className="label">
+                Step grid
+                <span className="grid-note">{gridResolutionLabel(config.steps)}</span>
+              </span>
               <div className="panel__head-right">
                 {isDaily && (
                   <span className="build-prompt__tries">
@@ -218,13 +223,14 @@ export function Puzzle({ puzzle, onHome }: PuzzleProps) {
                 </button>
               </div>
             </div>
-            <div className="grid-wrap" ref={gridRef}>
+            <div className="grid-wrap" ref={gridRef} data-tour="grid-body">
               <Grid
                 sounds={config.sounds}
                 pattern={player}
                 steps={config.steps}
                 playhead={gridPlayhead}
                 onToggle={phase === "result" ? undefined : actions.toggleCell}
+                onSoundPreview={phase === "result" ? undefined : actions.auditionSound}
                 readOnly={phase === "result"}
                 cellResults={phase === "result" && score ? score.perCell : undefined}
               />
@@ -236,7 +242,7 @@ export function Puzzle({ puzzle, onHome }: PuzzleProps) {
               <span className="label">Your kit</span>
               <span className="label palette-hint">
                 {paletteHint}
-                {targetPlaying && canPeek && (
+                {canPeek && (
                   <span className="peek-pips" aria-hidden="true">
                     {Array.from({ length: maxPeeks }, (_, i) => (
                       <span
@@ -256,10 +262,9 @@ export function Puzzle({ puzzle, onHome }: PuzzleProps) {
               sounds={config.sounds}
               selected={selected}
               onSelect={actions.selectSound}
-              targetPlaying={targetPlaying && canPeek}
               peekedSounds={peekedSounds}
-              peeksRemaining={peeksRemaining}
               isolatedSounds={isolatedSounds}
+              canArmMore={canArmMore}
               onIsolate={canPeek ? actions.isolateLayer : undefined}
             />
           </div>
@@ -274,7 +279,7 @@ export function Puzzle({ puzzle, onHome }: PuzzleProps) {
           target={target}
           player={resultPlayer}
           daily={isDaily}
-          onRetry={actions.retry}
+          onRetry={isDaily ? actions.continueDaily : actions.retry}
           onNext={actions.nextLevel}
           onHome={onHome}
         />

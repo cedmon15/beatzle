@@ -460,6 +460,17 @@ button {
   text-transform: uppercase;
   color: var(--ink-soft);
 }
+/* "1 cell = 1/16 note" caption beside the Step grid label: a soft, normal-case
+   hint that the musical weight of a cell changes between puzzles. */
+.grid-note {
+  margin-left: 8px;
+  font-size: 0.68rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ink-soft);
+  opacity: 0.75;
+}
 
 /* ---------- Transport ---------- */
 .transport {
@@ -479,8 +490,11 @@ button {
    .grid--wrap-8). Smaller grids fill the panel without wrapping. Labels share
    each row with their cells (stretch) so icon boxes stay vertically aligned. */
 .grid-wrap {
-  --label-w: 116px;
-  --cell-gap: 5px;
+  --label-w: 128px;
+  /* Uniform gap between every slot. Cells are spread across a fixed 16-slot bar
+     (empty slots are spacers), so a cell's position maps to its moment in the bar
+     and beats line up across step counts — no per-beat grouping gap needed. */
+  --cell-gap: 3px;
   padding: var(--s-4) var(--s-3);
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
@@ -499,41 +513,81 @@ button {
   align-items: stretch;
   gap: var(--s-3);
 }
-/* Each instrument lane is a recessed strip with its color flagged on the left.
-   Sticky only while the lane scrolls (.grid-wrap--scroll). */
+/* Each instrument lane label. Interactive rows use .grid__label--btn (audition). */
 .grid__label {
   position: relative;
   z-index: 2;
-  /* Purely presentational; never swallow a tap meant for a step cell. */
-  pointer-events: none;
   display: flex;
   align-items: center;
   justify-content: flex-start;
-  gap: 8px;
-  width: var(--label-w, 116px);
+  gap: 6px;
+  width: var(--label-w, 128px);
   min-width: 0;
-  max-width: var(--label-w, 116px);
+  max-width: var(--label-w, 128px);
   flex-shrink: 0;
-  padding: 0 8px;
-  font-size: 0.78rem;
-  font-weight: 500;
+  padding: 0 8px 0 6px;
+  min-height: var(--cell-size, 36px);
+  font-size: 0.72rem;
+  font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.02em;
   background: var(--paper-2);
   border: var(--border-thin);
-  border-radius: var(--r-btn);
+  border-radius: var(--r-cell);
   box-sizing: border-box;
+}
+/* Read-only labels never steal taps meant for step cells. */
+.grid__label:not(.grid__label--btn) {
+  pointer-events: none;
+}
+/* Full-row audition — cell-sized, slightly bolder than step squares. */
+.grid__label--btn {
+  pointer-events: auto;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  height: var(--cell-size, 36px);
+  min-height: var(--cell-size, 36px);
+  max-height: var(--cell-size, 36px);
+  padding: 0 8px 0 6px;
+  background: var(--card);
+  border: var(--border);
+  border-radius: var(--r-cell);
+  box-shadow: 2px 2px 0 color-mix(in srgb, var(--ink) 16%, transparent);
+  transition:
+    background 0.08s linear,
+    transform 0.05s linear,
+    box-shadow 0.05s linear;
+}
+.grid__label--btn:hover {
+  background: var(--paper-2);
+  transform: translate(-1px, -1px);
+  box-shadow: 3px 3px 0 color-mix(in srgb, var(--ink) 45%, transparent);
+}
+.grid__label--btn:active {
+  background: var(--paper);
+  transform: translate(1px, 1px);
+  box-shadow: 1px 1px 0 color-mix(in srgb, var(--ink) 16%, transparent);
+}
+.grid__label--btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 .grid-wrap--scroll .grid__label {
   position: sticky;
   left: 0;
+}
+.grid-wrap--scroll .grid__label:not(.grid__label--btn) {
   background: var(--paper-2);
 }
-.grid__label .glyph {
-  width: 16px;
-  height: 16px;
+.grid-wrap--scroll .grid__label--btn {
+  background: var(--card);
+}
+.grid__label .glyph,
+.grid__label--btn .grid__label-glyph {
   flex-shrink: 0;
-  display: inline-grid;
+  display: grid;
   place-items: center;
 }
 .grid__label .grid__label-text {
@@ -561,7 +615,6 @@ button {
 }
 .grid--wrap-8:not(.grid--mini) {
   --row-steps: 8;
-  --beat-extra: 9px;
 }
 .grid__half {
   display: flex;
@@ -575,7 +628,7 @@ button {
 .grid-wrap:has(.grid--wrap-8) {
   overflow-x: hidden;
 }
-/* Lane sizing vars (--steps, --beat-extra) are set on .grid; cells inherit --cell-size. */
+/* Lane sizing vars (--steps = slots in the bar) are set on .grid; cells inherit --cell-size. */
 .grid:not(.grid--mini) {
   --cell-size: 36px;
   --row-steps: var(--steps);
@@ -595,10 +648,15 @@ button {
 .cell:hover:not(:disabled) {
   background: var(--paper-2);
 }
-/* Downbeat markers: every 4th step gets a heavier left edge instead of a gap. */
-.cell--beat {
-  margin-left: 9px;
-  border-left-width: var(--bw);
+/* Empty slot between spread cells: a translucent ghost of a real cell so the bar
+   reads as one continuous strip of slots instead of dead space, but stays inert. */
+.cell--spacer {
+  opacity: 0.15;
+  pointer-events: none;
+}
+/* Under the playhead, a ghost slot lights up fully so the yellow sweep is solid. */
+.cell--spacer.cell--playhead {
+  opacity: 1;
 }
 .cell--on {
   background: var(--card);
@@ -979,47 +1037,87 @@ button {
 .reveal .label {
   margin-bottom: 8px;
 }
-/* Feedback grid in the result card reuses .grid-wrap phone layout (8+8 wrap, fluid cells). */
+/* Feedback grid in the result card — icon labels are cell-sized squares that
+   share the same fluid --cell-size as step cells (one label + N steps per row). */
 .result__feedback-wrap {
-  padding: var(--s-3) var(--s-2);
+  --row-gap: 6px;
+  --cell-gap: 3px;
+  padding: var(--s-2) var(--s-1);
   border: var(--border);
   background: var(--paper-2);
+  overflow-x: hidden;
+  container-type: inline-size;
 }
-/* Narrow result card (max-width 440px below 760px): stretch cells to fill each row
-   so the feedback grids use the full lane width (no dead space on the right). */
+.result__feedback-wrap .grid:not(.grid--mini) {
+  /* Label column counts as one cell in the row width budget (like phone build grid). */
+  --cell-size: clamp(
+    14px,
+    calc(
+      (
+          100cqw - var(--row-gap) -
+            (var(--row-steps) - 1) * var(--cell-gap)
+        ) / (var(--row-steps) + 1)
+    ),
+    48px
+  );
+  min-width: 0;
+  width: 100%;
+}
+.result__feedback-wrap .grid__row {
+  width: 100%;
+  gap: var(--row-gap);
+  align-items: center;
+}
+/* Icon-only lane label — same footprint as a step cell, no white fill. */
+.result__feedback-wrap .grid__label {
+  width: var(--cell-size);
+  max-width: var(--cell-size);
+  min-width: var(--cell-size);
+  height: var(--cell-size);
+  min-height: var(--cell-size);
+  max-height: var(--cell-size);
+  padding: 0;
+  justify-content: center;
+  gap: 0;
+  background: transparent;
+  border: var(--border-thin);
+  overflow: hidden;
+}
+.result__feedback-wrap .grid__label-text {
+  display: none;
+}
+.result__feedback-wrap .grid__cells,
+.result__feedback-wrap .grid__cells--split {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(var(--row-steps, 8), minmax(0, 1fr));
+  gap: var(--cell-gap);
+  align-items: center;
+}
+.result__feedback-wrap .cell {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  flex-shrink: 1;
+  overflow: hidden;
+}
+.result__feedback-wrap .cell .cell__shape {
+  width: 72%;
+  height: 72%;
+}
+/* Labels inherit --cell-size from the row; use it directly (not %) so glyphs
+   don't blow past the square like the old fixed 22px strip rules did. */
+.result__feedback-wrap .grid__label .glyph .cell__shape,
+.result__feedback-wrap .grid__label .cell__shape {
+  width: calc(var(--cell-size) * 0.72);
+  height: calc(var(--cell-size) * 0.72);
+}
+/* Narrow result card (max-width 440px below 760px): trim outer padding. */
 @media (max-width: 759px) {
   .result__body {
     padding-left: var(--s-2);
     padding-right: var(--s-2);
-  }
-  .result__feedback-wrap {
-    --cell-gap: 3px;
-    padding: var(--s-2) var(--s-1);
-    overflow-x: hidden;
-  }
-  .result__feedback-wrap .grid {
-    width: 100%;
-    min-width: 0;
-  }
-  .result__feedback-wrap .grid__row {
-    width: 100%;
-  }
-  .result__feedback-wrap .grid__cells {
-    flex: 1;
-    min-width: 0;
-    display: grid;
-    grid-template-columns: repeat(var(--row-steps, 8), minmax(0, 1fr));
-    gap: var(--cell-gap);
-    align-items: center;
-  }
-  .result__feedback-wrap .cell {
-    width: 100%;
-    height: auto;
-    aspect-ratio: 1;
-  }
-  /* Beat downbeat margin fights 1fr columns; steps 5–8 already sit in the lower half. */
-  .result__feedback-wrap .cell--beat {
-    margin-left: 0;
   }
 }
 .toast {
@@ -1163,6 +1261,12 @@ button[data-tour].tour-target--active {
 }
 .panel[data-tour].tour-target--active {
   background-color: var(--card);
+}
+/* Tour grid steps: fill the playfield (labels + cells) so the whole lane reads lit,
+   not just an outline over the transparent wrap padding. */
+.grid-wrap[data-tour].tour-target--active {
+  background-color: color-mix(in srgb, var(--paper) 90%, var(--accent) 10%);
+  border-radius: var(--r-btn);
 }
 .tour-callout {
   position: fixed;
@@ -1643,7 +1747,7 @@ button[data-tour].tour-target--active {
       30px,
       calc(
         (
-            100cqw - var(--label-w) - var(--s-3) - var(--beat-extra, 0px) -
+            100cqw - var(--label-w) - var(--s-3) -
               (var(--row-steps) - 1) * var(--cell-gap)
           ) / var(--row-steps)
       ),
@@ -1731,10 +1835,24 @@ button[data-tour].tour-target--active {
     padding: var(--s-3) var(--s-2);
   }
   .grid__label {
+    width: var(--cell-size, 36px);
+    max-width: var(--cell-size, 36px);
+    min-width: var(--cell-size, 36px);
+    height: var(--cell-size, 36px);
+    min-height: var(--cell-size, 36px);
+    max-height: var(--cell-size, 36px);
     padding: 0;
     justify-content: center;
     font-size: 0.66rem;
     gap: 0;
+  }
+  .grid__label--btn {
+    padding: 0;
+    border: var(--border);
+    box-shadow: 2px 2px 0 color-mix(in srgb, var(--ink) 20%, transparent);
+  }
+  .grid__label--btn:hover {
+    box-shadow: 3px 3px 0 color-mix(in srgb, var(--ink) 50%, transparent);
   }
   .grid__label-text {
     display: none;
@@ -1744,7 +1862,7 @@ button[data-tour].tour-target--active {
       28px,
       calc(
         (
-            100cqw - var(--label-w) - var(--s-3) - var(--beat-extra, 0px) -
+            100cqw - var(--label-w) - var(--s-3) -
               (var(--row-steps) - 1) * var(--cell-gap)
           ) / var(--row-steps)
       ),

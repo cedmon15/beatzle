@@ -27,10 +27,10 @@ test("daily tour — full step progression with layer isolation last", async ({ 
   await expect(tour.getByText(/press stop/i)).toBeVisible();
   await page.getByRole("button", { name: /stop/i }).first().click();
 
-  // Step 3 — hear kit (brush audition, not peek mode).
+  // Step 3 — preview via row label (not kit isolation).
   await expect(tour.getByText("3 / 7")).toBeVisible();
-  await expect(tour.getByRole("heading", { name: /hear the sounds/i })).toBeVisible();
-  await page.locator('[data-tour="palette"] .chip').first().click();
+  await expect(tour.getByRole("heading", { name: /hear each sound/i })).toBeVisible();
+  await page.locator('[data-tour="grid-label"]').first().click();
   await tour.getByRole("button", { name: /^next$/i }).click();
 
   // Step 4 — grid.
@@ -51,14 +51,14 @@ test("daily tour — full step progression with layer isolation last", async ({ 
   await expect(tour.getByRole("heading", { name: /score it/i })).toBeVisible();
   await tour.getByRole("button", { name: /^next$/i }).click();
 
-  // Step 7 — focus a layer: play target, tap chip, Got it closes tour.
+  // Step 7 — focus a layer: arm on kit, play target, Got it closes tour.
   await expect(tour.getByText("7 / 7")).toBeVisible();
   await expect(tour.getByRole("heading", { name: /focus a layer/i })).toBeVisible();
-  await page.getByRole("button", { name: /play the beat/i }).click();
-  await expect(tour.getByText(/tap a shape to focus/i)).toBeVisible();
   await page.locator('[data-tour="palette"] .chip').first().click();
+  await expect(tour.getByText(/layer focused/i)).toBeVisible();
+  await page.getByRole("button", { name: /play the beat/i }).click();
   await expect(page.getByRole("button", { name: /stop · hearing/i })).toBeVisible();
-  await expect(tour.getByText(/you focused one layer/i)).toBeVisible();
+  await expect(tour.getByText(/you heard one layer/i)).toBeVisible();
   await tour.getByRole("button", { name: /got it/i }).click();
   await expect(tour).toBeHidden();
 });
@@ -77,13 +77,13 @@ test("practice level 1 tour — skips focus step (single sound)", async ({ page 
   await page.getByRole("button", { name: /play the beat/i }).click();
   await page.getByRole("button", { name: /stop/i }).first().click();
 
-  // Level 1 skips "Focus a layer"; next is kit audition.
+  // Level 1 skips "Focus a layer"; next is row-label preview.
   await expect(tour.getByText("3 / 6")).toBeVisible();
-  await expect(tour.getByRole("heading", { name: /hear the sounds/i })).toBeVisible();
+  await expect(tour.getByRole("heading", { name: /hear each sound/i })).toBeVisible();
   await expect(tour.getByRole("heading", { name: /focus a layer/i })).toBeHidden();
 });
 
-test("focus-to-kit transition — kit audition works after hear the beat", async ({
+test("focus-to-kit transition — isolation hint stays after hear the beat", async ({
   page,
 }) => {
   // Regression: focus step used to auto-advance into hear-the-sounds while
@@ -95,10 +95,9 @@ test("focus-to-kit transition — kit audition works after hear the beat", async
   await page.getByRole("button", { name: /play the beat/i }).click();
   await page.getByRole("button", { name: /stop/i }).first().click();
 
-  await expect(tour.getByRole("heading", { name: /hear the sounds/i })).toBeVisible();
-  // With playback stopped, palette hint should be brush mode — not peek copy.
-  await expect(page.getByText(/tap a shape to hear it/i)).toBeVisible();
-  await expect(page.getByText(/focus that layer/i)).toBeHidden();
+  await expect(tour.getByRole("heading", { name: /hear each sound/i })).toBeVisible();
+  // Multi-sound daily: isolation hint is always shown (not gated on playback).
+  await expect(page.getByText(/focus that layer/i)).toBeVisible();
 });
 
 test("non-highlighted controls are inert — scrim blocks all but the lit target", async ({

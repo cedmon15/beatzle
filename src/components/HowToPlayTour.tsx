@@ -13,7 +13,7 @@ import type { SoundId } from "../types";
 
 // Interactive tour for Daily/Practice puzzle screens. Dims the page, brightens
 // the active control in-place, and auto-advances when the player performs each
-// action (play → stop on transport steps; kit and grid use Next).
+// action (play → stop on transport steps; preview/grid steps use Next).
 
 export type TourTarget =
   | "stage"
@@ -21,7 +21,9 @@ export type TourTarget =
   | "play-player"
   | "check"
   | "palette"
-  | "grid";
+  | "grid"
+  | "grid-labels"
+  | "grid-body";
 
 interface TourStep {
   target: TourTarget;
@@ -41,7 +43,9 @@ interface TourStep {
   waitForLayerPeek?: boolean;
   /** Extra elements to spotlight alongside the primary target (not measured for callout placement). */
   alsoHighlight?: TourTarget[];
-  /** Shown on the final layer-peek step after the player focuses a layer. */
+  /** Shown on the layer-peek step once a layer is armed but playback hasn't started. */
+  bodyArmed?: ReactNode;
+  /** Shown on the final layer-peek step after the player hears a focused layer. */
   bodyDone?: ReactNode;
 }
 
@@ -75,18 +79,18 @@ const BASE_TOUR_STEPS: TourStep[] = [
     ),
   },
   {
-    target: "palette",
-    title: "Hear the sounds",
+    target: "grid-labels",
+    title: "Hear each sound",
     manualAdvance: true,
     body: (
       <>
-        Tap a shape in <strong>Your kit</strong> to hear what it sounds like.
-        Each shape matches a row on the step grid.
+        Tap a <strong>row label</strong> on the step grid to preview that
+        instrument. Each row is one sound in the beat.
       </>
     ),
   },
   {
-    target: "grid",
+    target: "grid-body",
     title: "Tap to place",
     manualAdvance: true,
     body: (
@@ -101,7 +105,7 @@ const BASE_TOUR_STEPS: TourStep[] = [
     title: "Hear yours",
     waitForPlaySource: "player",
     requirePlacements: 3,
-    alsoHighlight: ["grid"],
+    alsoHighlight: ["grid-body"],
     body: (
       <>
         Press <strong>Play yours</strong> to compare your version.
@@ -134,14 +138,20 @@ function layerPeekStep(): TourStep {
     waitForLayerPeek: true,
     body: (
       <>
-        Stuck? Press <strong>Play the beat</strong>, then tap a shape in{" "}
-        <strong>Your kit</strong> to hear just that layer. You get a limited number of peeks per puzzle, so use them wisely!
+        Stuck? Tap a shape in <strong>Your kit</strong> to focus that layer — it
+        lights up. Then press <strong>Play the beat</strong> to hear it solo.
+        Peeks are only used when you play with a layer focused.
       </>
     ),
-    bodyPlaying: <>Tap a shape to focus that layer in the mix.</>,
+    bodyArmed: (
+      <>
+        Layer focused — now press <strong>Play the beat</strong> to hear just
+        that instrument.
+      </>
+    ),
     bodyDone: (
       <>
-        Nice — you focused one layer. Press <strong>Got it</strong> when
+        Nice — you heard one layer on its own. Press <strong>Got it</strong> when
         you&apos;re ready.
       </>
     ),
@@ -345,15 +355,43 @@ function placeCallout(
 }
 
 function measureTarget(target: TourTarget): TargetRect | null {
-  const el = document.querySelector(`[data-tour="${target}"]`);
-  if (!el) return null;
-  const r = el.getBoundingClientRect();
+  const els = resolveTourElements(target);
+  if (els.length === 0) return null;
+  if (els.length === 1) {
+    const r = els[0].getBoundingClientRect();
+    return {
+      top: r.top - TARGET_PAD,
+      left: r.left - TARGET_PAD,
+      width: r.width + TARGET_PAD * 2,
+      height: r.height + TARGET_PAD * 2,
+    };
+  }
+  let top = Infinity;
+  let left = Infinity;
+  let right = -Infinity;
+  let bottom = -Infinity;
+  for (const el of els) {
+    const r = el.getBoundingClientRect();
+    top = Math.min(top, r.top);
+    left = Math.min(left, r.left);
+    right = Math.max(right, r.right);
+    bottom = Math.max(bottom, r.bottom);
+  }
   return {
-    top: r.top - TARGET_PAD,
-    left: r.left - TARGET_PAD,
-    width: r.width + TARGET_PAD * 2,
-    height: r.height + TARGET_PAD * 2,
+    top: top - TARGET_PAD,
+    left: left - TARGET_PAD,
+    width: right - left + TARGET_PAD * 2,
+    height: bottom - top + TARGET_PAD * 2,
   };
+}
+
+/** Map a tour target to the DOM node(s) to spotlight and measure. */
+function resolveTourElements(target: TourTarget): Element[] {
+  if (target === "grid-labels") {
+    return [...document.querySelectorAll('[data-tour="grid-label"]')];
+  }
+  const el = document.querySelector(`[data-tour="${target}"]`);
+  return el ? [el] : [];
 }
 
 function clearTargetHighlights() {
@@ -454,15 +492,15 @@ export function HowToPlayTour({
   const placementsNeeded = current.requirePlacements ?? 0;
   const placementsLocked = placedCount < placementsNeeded;
 
-  // Layer peek: highlight transport until the beat plays, then the kit for chip taps.
-  // Keeps the callout from covering Play the beat on narrow layouts.
+  // Layer peek: palette to arm, then transport to play with the filter active.
   const effectiveTarget: TourTarget = useMemo(() => {
-    if (placementsLocked) return "grid";
+    if (placementsLocked) return "grid-body";
     if (current.waitForLayerPeek) {
-      return source === "target" ? "palette" : "play-target";
+      if (isolatedSounds.size > 0 && source !== "target") return "play-target";
+      return "palette";
     }
     return current.target;
-  }, [placementsLocked, current.waitForLayerPeek, current.target, source]);
+  }, [placementsLocked, current.waitForLayerPeek, current.target, source, isolatedSounds.size]);
 
   // While gated, spotlight only the grid (don't also-light the inert control).
   const effectiveAlsoHighlight = placementsLocked ? undefined : current.alsoHighlight;
@@ -485,10 +523,8 @@ export function HowToPlayTour({
   // scroll) so the player can then scroll freely without being yanked back.
   const scrollTargetIntoView = useCallback(() => {
     if (current.centered) return;
-    const el = document.querySelector(`[data-tour="${effectiveTarget}"]`);
-    // Instant, not "smooth": over a long jump (e.g. scrolled to top, kit far
-    // below) smooth scrolling crawls and the callout lags behind the target.
-    el?.scrollIntoView({ block: "nearest", behavior: "auto" });
+    const els = resolveTourElements(effectiveTarget);
+    els[0]?.scrollIntoView({ block: "nearest", behavior: "auto" });
   }, [current.centered, effectiveTarget]);
 
   // Reset tour state and silence audio on open (not on every render while open).
@@ -530,9 +566,7 @@ export function HowToPlayTour({
     clearTargetHighlights();
     if (!open || current.centered) return;
     const targets = [effectiveTarget, ...(effectiveAlsoHighlight ?? [])];
-    const els = targets
-      .map((t) => document.querySelector(`[data-tour="${t}"]`))
-      .filter((el): el is Element => el !== null);
+    const els = targets.flatMap((t) => resolveTourElements(t));
     els.forEach((el) => el.classList.add(TOUR_TARGET_CLASS));
     return () => {
       els.forEach((el) => el.classList.remove(TOUR_TARGET_CLASS));
@@ -560,8 +594,9 @@ export function HowToPlayTour({
     window.addEventListener("resize", onReposition);
     window.addEventListener("scroll", onReposition, true);
     const ro = new ResizeObserver(onReposition);
-    const el = document.querySelector(`[data-tour="${effectiveTarget}"]`);
-    if (el) ro.observe(el);
+    for (const el of resolveTourElements(effectiveTarget)) {
+      ro.observe(el);
+    }
     return () => {
       window.removeEventListener("resize", onReposition);
       window.removeEventListener("scroll", onReposition, true);
@@ -599,9 +634,10 @@ export function HowToPlayTour({
     }
     if (current.waitForLayerPeek) {
       if (layerPeekDone && current.bodyDone) return current.bodyDone;
-      if (source !== "target") return current.body;
-      if (isolatedSounds.size === 0) return current.bodyPlaying ?? current.body;
-      return current.bodyPlaying ?? current.body;
+      if (isolatedSounds.size > 0 && source !== "target") {
+        return current.bodyArmed ?? current.body;
+      }
+      return current.body;
     }
     if (current.waitForPlaySource && playPhase === "playing" && current.bodyPlaying) {
       return current.bodyPlaying;

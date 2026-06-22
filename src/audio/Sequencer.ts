@@ -1,5 +1,6 @@
 import type { Pattern, SoundId } from "../types";
 import type { MelodyResolver } from "../game/melody";
+import { barSlotsFor } from "../game/grid";
 import { audioEngine } from "./AudioEngine";
 
 /**
@@ -21,8 +22,16 @@ export class Sequencer {
   private loop = true;
   private onStep?: (step: number) => void;
   private onDone?: () => void;
+  /** Cosmetic playhead sub-steps per audio step (e.g. 4 for a spread 4-step grid). */
+  private subPerStep = 1;
+  /** Bumped on every stop so cosmetic ticks queued for a finished run are dropped. */
+  private playToken = 0;
   /** Resolves the note (Hz) a melodic sound plays on a step; undefined = percussion. */
   private melody?: MelodyResolver;
+  /** False until the audio clock is confirmed advancing; gates the first anchor. */
+  private anchored = false;
+  /** currentTime captured at start; the clock is "live" once it ticks past this. */
+  private startClock = 0;
 
   private readonly lookahead = 25; // ms between scheduler scans
   private readonly scheduleAheadTime = 0.1; // seconds of audio scheduled ahead
@@ -51,12 +60,22 @@ export class Sequencer {
     this.onStep = opts?.onStep;
     this.onDone = opts?.onDone;
     this.melody = opts?.melody;
+    // Cosmetic playhead runs at the grid's display resolution (16th-note slots), so
+    // a low-res grid advances the highlight one slot at a time across its spread.
+    this.subPerStep = Math.max(1, Math.round(barSlotsFor(steps) / steps));
     this.currentStep = 0;
-    this.nextStepTime = audioEngine.currentTime + 0.06;
+    // Anchor on the first scan that sees a live clock, not here: a freshly created
+    // AudioContext reports a frozen currentTime (~100-400ms) while the device spins
+    // up. Anchoring against it lets the wall-clock cosmetic playhead race ahead of
+    // the stalled scheduler, which reads as a mid-sweep freeze on the first play.
+    this.anchored = false;
+    this.startClock = audioEngine.currentTime;
     this.timer = window.setInterval(() => this.scan(), this.lookahead);
   }
 
   stop(): void {
+    // Invalidate any cosmetic ticks still queued from this run.
+    this.playToken += 1;
     if (this.timer !== null) {
       window.clearInterval(this.timer);
       this.timer = null;
@@ -96,6 +115,15 @@ export class Sequencer {
 
   private scan(): void {
     const now = audioEngine.currentTime;
+    if (!this.anchored) {
+      // Wait for the audio clock to actually advance before scheduling. A warm
+      // context clears this on the first scan (no behavior change); a cold one
+      // turns its startup latency into a brief pause before the playhead moves
+      // rather than a freeze partway through the first step's sweep.
+      if (now <= this.startClock) return;
+      this.anchored = true;
+      this.nextStepTime = now + 0.06;
+    }
     while (this.nextStepTime < now + this.scheduleAheadTime) {
       this.scheduleStep(this.currentStep, this.nextStepTime);
       this.advance();
@@ -109,9 +137,18 @@ export class Sequencer {
       }
     }
     // Notify UI close to when the hit is heard. setTimeout is coarse but the
-    // playhead is purely cosmetic, so slight drift is acceptable.
-    const delayMs = Math.max(0, (time - audioEngine.currentTime) * 1000);
-    window.setTimeout(() => this.onStep?.(step), delayMs);
+    // playhead is purely cosmetic, so slight drift is acceptable. Spread grids tick
+    // several display slots per audio step so the highlight moves one cell at a time
+    // across the empty slots between hits.
+    const subDur = this.secondsPerStep / this.subPerStep;
+    const token = this.playToken;
+    for (let k = 0; k < this.subPerStep; k++) {
+      const slot = step * this.subPerStep + k;
+      const delayMs = Math.max(0, (time + k * subDur - audioEngine.currentTime) * 1000);
+      window.setTimeout(() => {
+        if (this.playToken === token) this.onStep?.(slot);
+      }, delayMs);
+    }
   }
 
   private advance(): void {

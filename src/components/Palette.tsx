@@ -3,19 +3,17 @@ import { SOUNDS } from "../game/sounds";
 import { Shape } from "./Shape";
 import { audioEngine } from "../audio/AudioEngine";
 
-// Sound picker. Selecting a chip sets the "brush" used when tapping the grid and
-// auditions that sound. While the reference beat plays, taps focus that layer
-// instead (layer peek — see useGame.isolateLayer).
+// Sound picker. Multi-sound kits always toggle layer isolation on tap (layer peek —
+// see useGame.isolateLayer) and audition the sound. Single-sound kits select the
+// placement brush only.
 
 interface PaletteProps {
   sounds: SoundId[];
   selected: SoundId;
   onSelect: (id: SoundId) => void;
-  /** Layer peek — only active while reference beat is playing. */
-  targetPlaying?: boolean;
   peekedSounds?: ReadonlySet<SoundId>;
-  peeksRemaining?: number;
   isolatedSounds?: ReadonlySet<SoundId>;
+  canArmMore?: boolean;
   onIsolate?: (id: SoundId) => void;
 }
 
@@ -23,20 +21,22 @@ export function Palette({
   sounds,
   selected,
   onSelect,
-  targetPlaying = false,
   peekedSounds,
-  peeksRemaining = 0,
   isolatedSounds,
+  canArmMore = true,
   onIsolate,
 }: PaletteProps) {
-  const peekMode = targetPlaying && onIsolate != null;
+  const peekMode = onIsolate != null;
 
   const handleTap = (id: SoundId) => {
     if (peekMode) {
-      const unlocked = peekedSounds?.has(id);
-      const locked = !unlocked && peeksRemaining <= 0;
-      if (locked) return;
+      const spent = peekedSounds?.has(id);
+      const armed = isolatedSounds?.has(id);
+      const armLocked = !spent && !armed && !canArmMore;
+      if (armLocked) return;
       onIsolate(id);
+      onSelect(id);
+      void audioEngine.preview(id);
       return;
     }
 
@@ -49,15 +49,16 @@ export function Palette({
       {sounds.map((id) => {
         const s = SOUNDS[id];
         const color = `var(${s.colorVar})`;
-        const unlocked = peekedSounds?.has(id);
-        const peekLocked = peekMode && !unlocked && peeksRemaining <= 0;
-        const isIsolated = peekMode && (isolatedSounds?.has(id) ?? false);
+        const spent = peekedSounds?.has(id);
+        const armed = isolatedSounds?.has(id);
+        const armLocked = peekMode && !spent && !armed && !canArmMore;
+        const isIsolated = peekMode && armed;
 
         const classNames = [
           "chip",
           isIsolated ? "chip--isolated" : "",
-          peekMode && unlocked && !isIsolated ? "chip--peeked" : "",
-          peekLocked ? "chip--peek-locked" : "",
+          peekMode && spent && !isIsolated ? "chip--peeked" : "",
+          armLocked ? "chip--peek-locked" : "",
         ]
           .filter(Boolean)
           .join(" ");
@@ -69,13 +70,13 @@ export function Palette({
             className={classNames}
             onClick={() => handleTap(id)}
             aria-pressed={peekMode ? isIsolated : undefined}
-            aria-current={!peekMode && selected === id ? "true" : undefined}
-            aria-disabled={peekLocked || undefined}
+            aria-current={selected === id ? "true" : undefined}
+            aria-disabled={armLocked || undefined}
             title={
-              peekLocked
-                ? "No layer peeks left"
-                : peekMode && !unlocked
-                  ? "Tap to focus this layer (uses a peek)"
+              armLocked
+                ? "No more layers can be focused"
+                : peekMode && !spent && !armed
+                  ? "Tap to focus this layer (uses a peek on play)"
                   : undefined
             }
           >
