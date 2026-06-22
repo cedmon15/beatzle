@@ -3,10 +3,9 @@ import { ALL_SOUND_IDS } from "./sounds";
 
 // Shareable result. Instead of a Wordle-style per-cell grid (which leaked the
 // daily's exact hit positions — green + yellow == the target), the share now
-// renders an *anti-cheat* emoji beat: the player's lanes are kept count-for-count
-// so it still reads like a real groove, but positions are shuffled, colors are
-// reassigned and lanes are reordered, so nothing maps back to the puzzle. A
-// separate accuracy bar carries the brag/comparison signal.
+// renders the player's beat as an emoji grid: row order and hit positions match
+// the puzzle grid, but lane colors are randomized per share so a color never
+// identifies an instrument. The accuracy line carries the brag/comparison signal.
 
 const GENRE_LABEL: Record<Genre, string> = {
   boombap: "Boom Bap",
@@ -67,31 +66,22 @@ function renderBars(lanes: string[][], steps: number): string {
 }
 
 /**
- * Render the player's beat as a scrambled, un-cheatable emoji grid. Each lane
- * the player actually used keeps its hit COUNT (so density still looks musical)
- * but its hits are randomly repositioned, recolored, and the lanes shuffled.
+ * Render the player's beat as an emoji grid. Every kit lane in config.sounds
+ * order gets a row (empty lanes are all rests); hit positions match the player
+ * pattern. Colors are shuffled per share so instrument identity stays hidden.
  */
-function buildScrambledGrid(
+function buildShareGrid(
   player: Pattern,
   sounds: SoundId[],
   steps: number
 ): string {
-  const laneCounts = sounds
-    .map((id) => (player[id] ?? []).slice(0, steps).filter(Boolean).length)
-    .filter((count) => count > 0);
-  // Empty grid (player placed nothing): a single blank bar so the share still
-  // reads as a beat rather than collapsing to no rows.
-  if (laneCounts.length === 0) {
-    return renderBars([Array<string>(steps).fill(REST)], steps);
-  }
   const colors = shuffle(LANE_COLORS);
-  const lanes = shuffle(laneCounts).map((count, i) => {
+  const lanes = sounds.map((id, i) => {
+    const row = (player[id] ?? []).slice(0, steps);
     const color = colors[i % colors.length];
-    const cells = shuffle([
-      ...Array<boolean>(count).fill(true),
-      ...Array<boolean>(Math.max(0, steps - count)).fill(false),
-    ]);
-    return cells.map((on) => (on ? color : REST));
+    return Array.from({ length: steps }, (_, step) =>
+      row[step] ? color : REST
+    );
   });
   return renderBars(lanes, steps);
 }
@@ -117,7 +107,7 @@ export function buildShareText({
   const header = daily
     ? `🥁 Groovle Daily · ${genre} · ${config.bpm} BPM`
     : `🥁 Groovle · Level ${level} · ${genre} · ${config.bpm} BPM`;
-  const grid = buildScrambledGrid(player, config.sounds, config.steps);
+  const grid = buildShareGrid(player, config.sounds, config.steps);
   return `${header}\n${grid}\n${score.accuracy}% match\n🎧 ${APP_URL}`;
 }
 
