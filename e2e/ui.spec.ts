@@ -157,3 +157,29 @@ test("daily result — keep playing returns to editable grid", async ({ page }) 
   await expect(page.locator(".attempt-tip")).toBeVisible();
   await expect(page.getByRole("dialog", { name: /results/i })).not.toBeVisible();
 });
+
+test("result share copies to clipboard on desktop", async ({
+  page,
+  context,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "desktop-only share copy");
+
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+
+  await page.goto("/");
+  await page.getByRole("button", { name: /practice/i }).click();
+  await page.getByRole("button", { name: /^start/i }).click();
+  await page.getByRole("button", { name: /step/i }).first().click();
+  await page.getByRole("button", { name: /check it/i }).click();
+
+  const result = page.getByRole("dialog", { name: /results/i });
+  await expect(result).toBeVisible();
+  await result.getByRole("button", { name: /^share$/i }).click();
+
+  await expect(result.getByRole("status")).toHaveText("Copied to clipboard");
+
+  const text = await page.evaluate(() => navigator.clipboard.readText());
+  expect(text).toContain("Groovle");
+  expect(text).toMatch(/[🟥🟧🟨🟩🟦🟪🟫⬛]/);
+  expect(text).toContain("% match");
+});

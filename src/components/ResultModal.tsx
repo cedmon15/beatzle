@@ -35,6 +35,15 @@ function prefersReducedMotion(): boolean {
   );
 }
 
+/** Native share sheet only on touch-primary devices; desktop copies to clipboard. */
+function prefersNativeShare(): boolean {
+  return (
+    typeof navigator !== "undefined" &&
+    typeof navigator.share === "function" &&
+    window.matchMedia("(pointer: coarse)").matches
+  );
+}
+
 export function ResultModal({
   level,
   score,
@@ -117,9 +126,10 @@ export function ResultModal({
   const copy = useCallback(async () => {
     const text = buildShareText({ level, score, config, player, daily });
 
-    // Prefer the native share sheet on mobile — the most reliable way to get the
-    // grid out of the app on phones, where clipboard writes are flaky.
-    if (typeof navigator !== "undefined" && navigator.share) {
+    // Prefer the native share sheet on touch devices — the most reliable way to
+    // get the grid out of the app on phones, where clipboard writes are flaky.
+    // Desktop skips this and copies straight to clipboard + tooltip.
+    if (prefersNativeShare()) {
       try {
         await navigator.share({ text });
         return;
