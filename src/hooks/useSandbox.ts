@@ -3,15 +3,24 @@ import type { Genre, Pattern, SoundId } from "../types";
 import { audioEngine, AUDIO_WAKE_EVENT } from "../audio/AudioEngine";
 import { Sequencer } from "../audio/Sequencer";
 import { ALL_SOUND_IDS } from "../game/sounds";
-import { fillLayer, generatePattern, mutatePattern } from "../game/generator";
+import {
+  fillLayer,
+  generateDailyPattern,
+  generatePattern,
+  mutatePattern,
+} from "../game/generator";
+import { getDailyLevel } from "../game/levels";
 import { makeMelody } from "../game/melody";
 import { decodeRemix, encodeRemix } from "../game/share";
+import type { PlaySource } from "./useGame";
 import { formatHash } from "./useRoute";
 
-// State machine for the free-build Sandbox (no target, no scoring). Reuses the
-// shared AudioEngine + Sequencer and the procedural generator so players get
-// real beat-making tools: Generate a whole groove, Fill one selected layer,
-// add a Variation, or build by hand - then share the result as a remix link.
+// State machine for the Remix screen (reached from the daily's Remix button, or
+// a shared #remix= link). It's a free-build grid seeded with the carried-over
+// beat, plus today's daily beat reconstructed deterministically so players can
+// A/B their remix against it ("Play the beat") with no score or submit. Reuses
+// the shared AudioEngine + Sequencer; the procedural generator helpers remain
+// available for future tools.
 
 const STEPS = 16;
 
@@ -51,11 +60,25 @@ export function useSandbox(remixCode?: string) {
   patternRef.current = pattern;
   const [selected, setSelected] = useState<SoundId>("bass");
   const [playhead, setPlayhead] = useState(-1);
-  const [playing, setPlaying] = useState(false);
+  // Which loop is live: the player's remix, today's daily beat, or nothing.
+  const [source, setSource] = useState<PlaySource>(null);
+  const sourceRef = useRef<PlaySource>(source);
+  sourceRef.current = source;
 
-  // Genre melody resolver for the three melodic voices. A fixed seed per genre
-  // keeps each genre's melodic flavour consistent across the free-build session.
-  const melody = useMemo(() => makeMelody(genre, STEPS, 1), [genre]);
+  // Today's daily, reconstructed deterministically from the date seed so the
+  // remix screen can play "the beat" for comparison without storing it in the
+  // link. The melody is keyed off the daily seed so both the daily and the
+  // player's remix sound exactly as they did in the puzzle.
+  const daily = useMemo(() => getDailyLevel(), []);
+  const dailyTarget = useMemo(
+    () =>
+      generateDailyPattern(daily.seed, daily.genre, daily.steps, daily.sounds),
+    [daily]
+  );
+  const dailyMelody = useMemo(
+    () => makeMelody(daily.genre, daily.steps, daily.seed),
+    [daily]
+  );
 
   // Load a shared beat from the remix code (parsed from the URL by the router)
   // on first mount. This is how remix links open straight into a playable copy
@@ -70,34 +93,46 @@ export function useSandbox(remixCode?: string) {
     // Mount-only: later edits must not be clobbered by re-applying the link.
   }, []);
 
-  // Live editing: push pattern/tempo changes into a running loop so edits and
-  // the BPM slider are heard immediately without snapping the playhead back.
+  // Live editing: push grid/tempo changes into the running "Play yours" loop so
+  // edits and the BPM slider are heard immediately without snapping the playhead
+  // back. The daily ("target") loop is fixed, so it ignores these.
   useEffect(() => {
-    if (playing) seqRef.current?.updatePattern(pattern);
-  }, [pattern, playing]);
+    if (source === "player") seqRef.current?.updatePattern(pattern);
+  }, [pattern, source]);
   useEffect(() => {
-    if (playing) seqRef.current?.setBpm(bpm);
-  }, [bpm, playing]);
-  useEffect(() => {
-    if (playing) seqRef.current?.setMelody(melody);
-  }, [melody, playing]);
+    if (source === "player") seqRef.current?.setBpm(bpm);
+  }, [bpm, source]);
 
   const stop = useCallback(() => {
     seqRef.current?.stop();
     setPlayhead(-1);
-    setPlaying(false);
+    setSource(null);
   }, []);
 
-  const play = useCallback(async () => {
+  // Play the player's remix at the slider tempo (with the daily melody so the
+  // melodic voices match how they sounded in the puzzle).
+  const playPlayer = useCallback(async () => {
     await audioEngine.resume();
     seqRef.current?.stop();
-    setPlaying(true);
+    setSource("player");
     seqRef.current?.start(pattern, STEPS, bpm, {
       loop: true,
       onStep: setPlayhead,
-      melody,
+      melody: dailyMelody,
     });
-  }, [pattern, bpm, melody]);
+  }, [pattern, bpm, dailyMelody]);
+
+  // Play today's daily beat for comparison, at its own canonical tempo.
+  const playTarget = useCallback(async () => {
+    await audioEngine.resume();
+    seqRef.current?.stop();
+    setSource("target");
+    seqRef.current?.start(dailyTarget, STEPS, daily.bpm, {
+      loop: true,
+      onStep: setPlayhead,
+      melody: dailyMelody,
+    });
+  }, [dailyTarget, daily.bpm, dailyMelody]);
 
   const toggleCell = useCallback((sound: SoundId, step: number) => {
     const row = (patternRef.current[sound] ?? new Array(STEPS).fill(false)).slice();
@@ -106,7 +141,8 @@ export function useSandbox(remixCode?: string) {
     patternRef.current = { ...patternRef.current, [sound]: row };
     // Sync the sequencer immediately so the edit is not lost between setState
     // and the live-editing effect (scheduler scans every ~25ms while playing).
-    if (seqRef.current?.isPlaying) {
+    // Only while playing the remix — never push edits into the daily loop.
+    if (seqRef.current?.isPlaying && sourceRef.current === "player") {
       seqRef.current.updatePattern(patternRef.current);
     }
     setPattern((prev) => {
@@ -151,6 +187,11 @@ export function useSandbox(remixCode?: string) {
     // Palette auditions on chip click — avoid duplicate resume/trigger here.
   }, []);
 
+  /** Row-label audition — preview that instrument only (matches puzzle labels). */
+  const auditionSound = useCallback((sound: SoundId) => {
+    void audioEngine.preview(sound);
+  }, []);
+
   // Build a self-contained remix link and reflect it in the address bar so the
   // page can be bookmarked/shared without a backend.
   const buildLink = useCallback(() => {
@@ -188,14 +229,16 @@ export function useSandbox(remixCode?: string) {
     pattern,
     selected,
     playhead,
-    playing,
+    source,
     sounds,
     hasHits,
     actions: {
-      play,
+      playTarget,
+      playPlayer,
       stop,
       toggleCell,
       selectSound,
+      auditionSound,
       generate,
       fillSelected,
       variation,

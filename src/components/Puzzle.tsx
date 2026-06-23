@@ -3,6 +3,7 @@ import type { SoundId } from "../types";
 import type { Puzzle as PuzzleDescriptor } from "../hooks/useGame";
 import { useGame, DAILY_MAX_TRIES } from "../hooks/useGame";
 import { useClearAnimation } from "../hooks/useClearAnimation";
+import { encodeRemix } from "../game/share";
 import { SOUNDS } from "../game/sounds";
 import { ClearBurst } from "./ClearBurst";
 import { Header } from "./Header";
@@ -20,6 +21,8 @@ import { ResultModal } from "./ResultModal";
 interface PuzzleProps {
   puzzle: PuzzleDescriptor;
   onHome: () => void;
+  /** Daily post-exhaustion: navigate to sandbox with an encoded remix payload. */
+  onRemix?: (code: string) => void;
 }
 
 /** Transport stop label when one or more layers are isolated during target playback. */
@@ -31,7 +34,7 @@ function formatIsolatedLabel(sounds: ReadonlySet<SoundId>): string | undefined {
   return labels.join(", ");
 }
 
-export function Puzzle({ puzzle, onHome }: PuzzleProps) {
+export function Puzzle({ puzzle, onHome, onRemix }: PuzzleProps) {
   const [showHowToPlay, setShowHowToPlay] = useState(false);
   const [tourStartAtFocus, setTourStartAtFocus] = useState(false);
   const {
@@ -98,6 +101,18 @@ export function Puzzle({ puzzle, onHome }: PuzzleProps) {
     setShowHowToPlay(false);
     actions.check();
   }, [actions]);
+
+  // Daily post-exhaustion Remix: encode the grid shown as "Your beat" into sandbox.
+  const handleRemix = useCallback(() => {
+    if (!onRemix || !resultPlayer) return;
+    const code = encodeRemix({
+      genre: config.genre,
+      steps: config.steps,
+      bpm: config.bpm,
+      pattern: resultPlayer,
+    });
+    onRemix(code);
+  }, [onRemix, resultPlayer, config.genre, config.steps, config.bpm]);
 
   // Tour must not overlap the result screen (e.g. if Check was clicked mid-tour).
   useEffect(() => {
@@ -282,6 +297,7 @@ export function Puzzle({ puzzle, onHome }: PuzzleProps) {
           onRetry={isDaily ? actions.continueDaily : actions.retry}
           onNext={actions.nextLevel}
           onHome={onHome}
+          onRemix={isDaily && onRemix ? handleRemix : undefined}
         />
       )}
       {burst && <ClearBurst particles={burst} onDone={dismissBurst} />}

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { LevelConfig, Pattern, Score } from "../types";
+import { MAX_PRACTICE_LEVEL } from "../game/dev";
 import { gradeLabel } from "../game/scoring";
 import { buildShareText } from "../game/share";
 import { Grid } from "./Grid";
@@ -15,11 +16,13 @@ interface ResultModalProps {
   config: LevelConfig;
   target: Pattern;
   player: Pattern;
-  /** Daily puzzles have no "Next" - they offer Share + Back to menu instead. */
+  /** Daily puzzles have no "Next" - they offer Share + Remix + Back to menu instead. */
   daily?: boolean;
   onRetry: () => void;
   onNext: () => void;
   onHome?: () => void;
+  /** Daily exhausted: open sandbox with the player's submitted grid. */
+  onRemix?: () => void;
 }
 
 /** Result card stays 440px wide below 760px — match that for 16-step 8+8 stacking. */
@@ -54,6 +57,7 @@ export function ResultModal({
   onRetry,
   onNext,
   onHome,
+  onRemix,
 }: ResultModalProps) {
   const [toast, setToast] = useState("");
   const [narrowLayout, setNarrowLayout] = useState(
@@ -258,7 +262,16 @@ export function ResultModal({
               <button className="btn" onClick={() => closeWith(onRetry)}>
                 Keep playing
               </button>
-              {shareButton("btn btn--primary")}
+              {/* Share + Remix are both always available; Remix is the emphasized CTA. */}
+              {shareButton("btn")}
+              {onRemix && (
+                <button
+                  className="btn btn--primary btn--pulse"
+                  onClick={() => closeWith(onRemix)}
+                >
+                  Remix
+                </button>
+              )}
             </>
           ) : (
             <>
@@ -266,9 +279,11 @@ export function ResultModal({
               <button className="btn" onClick={onRetry}>
                 Retry
               </button>
-              <button className="btn btn--primary" onClick={onNext}>
-                Next ▸
-              </button>
+              {level < MAX_PRACTICE_LEVEL && (
+                <button className="btn btn--primary" onClick={onNext}>
+                  Next ▸
+                </button>
+              )}
             </>
           )}
         </div>

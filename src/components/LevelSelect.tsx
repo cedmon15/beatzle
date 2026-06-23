@@ -45,6 +45,11 @@ export function LevelSelect({
   const scrollToLevel = useCallback((level: number, behavior: ScrollBehavior = "smooth") => {
     const track = trackRef.current;
     if (!track) return;
+    // Centered flex row: no scroll range until chips overflow the track.
+    if (track.scrollWidth <= track.clientWidth + 1) {
+      track.scrollLeft = 0;
+      return;
+    }
     const chip = track.querySelector<HTMLElement>(`[data-level="${level}"]`);
     if (!chip) return;
     const trackRect = track.getBoundingClientRect();
@@ -59,6 +64,22 @@ export function LevelSelect({
   useEffect(() => {
     scrollToLevel(currentLevel);
   }, [currentLevel, unlockedMax, scrollToLevel]);
+
+  // Header track: center chips when they all fit; switch to flex-start once they overflow.
+  useEffect(() => {
+    const track = trackRef.current;
+    if (!track) return;
+
+    const syncOverflow = () => {
+      const overflows = track.scrollWidth > track.clientWidth + 1;
+      track.classList.toggle("level-select__track--overflow", overflows);
+    };
+
+    syncOverflow();
+    const ro = new ResizeObserver(syncOverflow);
+    ro.observe(track);
+    return () => ro.disconnect();
+  }, [unlockedMax]);
 
   useEffect(() => {
     const track = trackRef.current;

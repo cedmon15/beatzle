@@ -9,7 +9,7 @@ import {
 } from "../game/dailyProgress";
 import { generateDailyPattern, generatePattern } from "../game/generator";
 import { makeMelody } from "../game/melody";
-import { isPracticeLevelUnlocked } from "../game/dev";
+import { isPracticeLevelUnlocked, MAX_PRACTICE_LEVEL } from "../game/dev";
 import { getDailyLevel, getLevel, levelSeed } from "../game/levels";
 import {
   loadPracticeProgress,
@@ -86,11 +86,15 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
     [puzzle.kind]
   );
   const [level, setLevel] = useState(() =>
-    puzzle.kind === "level" ? savedPractice!.level : 0
+    puzzle.kind === "level"
+      ? Math.min(savedPractice!.level, MAX_PRACTICE_LEVEL)
+      : 0
   );
   /** Saved frontier — highest Continue point; can exceed session level during replay. */
   const [frontierLevel, setFrontierLevel] = useState(() =>
-    puzzle.kind === "level" ? savedPractice!.level : 0
+    puzzle.kind === "level"
+      ? Math.min(savedPractice!.level, MAX_PRACTICE_LEVEL)
+      : 0
   );
   /** Levels the player has individually cleared (drives picker ✓ marks). */
   const [completedLevels, setCompletedLevels] = useState<number[]>(() =>
@@ -374,8 +378,8 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
       setPhase("result");
       return;
     }
-    // Daily: track best attempt. First final (3rd try or perfect) opens the full
-    // result once; after that, only the inline pill — including free-play submits.
+    // Daily: track best attempt. Early perfect opens the full result once (Share).
+    // After 3 official tries, every submit reopens the comparison modal (Remix).
     const used = attemptsUsed + 1;
     setAttemptsUsed(used);
     const prevBest = bestResultRef.current;
@@ -384,10 +388,20 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
         ? { score: s, player }
         : prevBest;
     setBestResult(best);
-    const triggersFinalModal =
-      !finalResultShownRef.current &&
-      (used >= DAILY_MAX_TRIES || s.accuracy === 100);
-    if (triggersFinalModal) {
+    const exhausted = used >= DAILY_MAX_TRIES;
+    const earlyPerfect =
+      s.accuracy === 100 &&
+      used < DAILY_MAX_TRIES &&
+      !finalResultShownRef.current;
+    if (exhausted) {
+      if (!finalResultShownRef.current) setFinalResultShown(true);
+      // Official 3rd try shows the best grid; free-play submits show the current one.
+      const display =
+        used === DAILY_MAX_TRIES ? best : { score: s, player };
+      setResultPlayer(display.player);
+      setScore(display.score);
+      setPhase("result");
+    } else if (earlyPerfect) {
       setFinalResultShown(true);
       setResultPlayer(best.player);
       setScore(best.score);
@@ -421,7 +435,7 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
     stop();
     // Mark only the level just cleared — not everything below it.
     const cleared = markLevelCompleted(completedLevels, level);
-    const next = level + 1;
+    const next = Math.min(level + 1, MAX_PRACTICE_LEVEL);
     const newFrontier = Math.max(frontierLevel, next);
     setCompletedLevels(cleared);
     setFrontierLevel(newFrontier);

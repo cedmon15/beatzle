@@ -15,7 +15,6 @@ test("home / mode select renders and is captured", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("button", { name: /daily puzzle/i })).toBeVisible();
   await expect(page.getByRole("button", { name: /practice/i })).toBeVisible();
-  await expect(page.getByRole("button", { name: /sandbox/i })).toBeVisible();
   await page.screenshot({ path: shot("00-home.png"), fullPage: true });
 });
 
@@ -89,10 +88,12 @@ test("wide 16-step grid renders on a later level", async ({ page }) => {
   await page.screenshot({ path: shot("04-wide-grid.png"), fullPage: true });
 });
 
-test("sandbox renders play controls and full kit", async ({ page }) => {
-  await page.goto("/");
-  await page.getByRole("button", { name: /sandbox/i }).click();
-  await expect(page.getByRole("button", { name: /play/i })).toBeVisible();
+test("remix screen renders daily-style controls and full kit", async ({ page }) => {
+  await page.goto("/#/sandbox");
+  // Same transport as the daily puzzle, plus a tempo slider — but no submit.
+  await expect(page.getByRole("button", { name: /play the beat/i })).toBeVisible();
+  await expect(page.getByRole("button", { name: /play yours/i })).toBeVisible();
+  await expect(page.getByRole("button", { name: /check it/i })).toHaveCount(0);
   await expect(page.getByText(/your kit/i).first()).toBeVisible();
   // Place a shape so the grid shows activity in the screenshot.
   await page.getByRole("button", { name: /step/i }).first().click();
@@ -148,14 +149,19 @@ test("daily result — keep playing returns to editable grid", async ({ page }) 
 
   const result = page.getByRole("dialog", { name: /results/i });
   await expect(result).toBeVisible();
+  // Share and Remix are both available at every daily result.
+  await expect(result.getByRole("button", { name: /^share$/i })).toBeVisible();
+  await expect(result.getByRole("button", { name: /^remix$/i })).toBeVisible();
   await result.getByRole("button", { name: /keep playing/i }).click();
   await expect(result).not.toBeVisible();
 
-  // Grid is editable again; a 4th submit shows the pill, not the modal.
+  // Grid is editable again; a 4th submit reopens the comparison modal with both actions.
   await cells.nth(3).click();
   await page.getByRole("button", { name: /check it/i }).click();
-  await expect(page.locator(".attempt-tip")).toBeVisible();
-  await expect(page.getByRole("dialog", { name: /results/i })).not.toBeVisible();
+  const result2 = page.getByRole("dialog", { name: /results/i });
+  await expect(result2).toBeVisible();
+  await expect(result2.getByRole("button", { name: /^remix$/i })).toBeVisible();
+  await expect(result2.getByRole("button", { name: /^share$/i })).toBeVisible();
 });
 
 test("result share copies to clipboard on desktop", async ({

@@ -2,17 +2,20 @@ import type { PlaySource } from "../hooks/useGame";
 
 // Playback + submit controls. The two play buttons toggle to "Stop" while their
 // own loop is live so there's always one obvious way to silence audio. "Check
-// it" is the submit action that scores the player's grid.
+// it" is the submit action that scores the player's grid — omit onCheck (e.g.
+// remix mode) to drop the submit button entirely.
 
 interface TransportProps {
   source: PlaySource;
-  canCheck: boolean;
   /** Friendly label when a layer peek is soloing one instrument. */
   isolatedLabel?: string;
   onPlayTarget: () => void;
   onPlayPlayer: () => void;
   onStop: () => void;
-  onCheck: () => void;
+  /** Submit action. When omitted, the "Check it" button is not rendered. */
+  onCheck?: () => void;
+  /** Whether the grid is submittable; only meaningful when onCheck is provided. */
+  canCheck?: boolean;
 }
 
 export function TransportControls({
@@ -48,17 +51,21 @@ export function TransportControls({
         {source === "player" ? "■ Stop" : "▶ Play yours"}
       </button>
 
-      <div className="transport__spacer" />
+      {onCheck && (
+        <>
+          <div className="transport__spacer" />
 
-      <button
-        type="button"
-        className="btn btn--primary"
-        data-tour="check"
-        onClick={onCheck}
-        disabled={!canCheck}
-      >
-        Check it ✓
-      </button>
+          <button
+            type="button"
+            className="btn btn--primary"
+            data-tour="check"
+            onClick={onCheck}
+            disabled={!canCheck}
+          >
+            Check it ✓
+          </button>
+        </>
+      )}
     </div>
   );
 }

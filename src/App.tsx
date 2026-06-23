@@ -1,7 +1,7 @@
 import { Home } from "./components/Home";
 import { Puzzle } from "./components/Puzzle";
 import { Sandbox } from "./components/Sandbox";
-import { useRoute } from "./hooks/useRoute";
+import { useRoute, formatHash } from "./hooks/useRoute";
 
 // Top-level router. The current screen is derived from the URL hash (see
 // useRoute) so the browser back/forward arrows move between screens and each
@@ -16,7 +16,13 @@ export default function App() {
     <div className="app">
       {route.mode === "menu" && <Home onPick={navigate} />}
       {route.mode === "daily" && (
-        <Puzzle puzzle={{ kind: "daily" }} onHome={home} />
+        <Puzzle
+          puzzle={{ kind: "daily" }}
+          onHome={home}
+          onRemix={(code) => {
+            window.location.hash = formatHash({ mode: "sandbox", remix: code });
+          }}
+        />
       )}
       {route.mode === "practice" && (
         <Puzzle puzzle={{ kind: "level", level: 1 }} onHome={home} />

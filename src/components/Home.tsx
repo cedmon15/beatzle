@@ -5,7 +5,7 @@ import { Shape } from "./Shape";
 import { Header } from "./Header";
 
 // Landing / mode-select screen (mode === "menu", the app's default). Daily Puzzle
-// is the hero CTA (Wordle-style daily ritual); Practice and Sandbox are secondary.
+// is the hero CTA (Wordle-style daily ritual); Practice is the secondary mode.
 
 interface HomeProps {
   onPick: (mode: Mode) => void;
@@ -16,11 +16,6 @@ const SECONDARY: { mode: Mode; title: string; blurb: string }[] = [
     mode: "practice",
     title: "Practice",
     blurb: "Gentle level ramp",
-  },
-  {
-    mode: "sandbox",
-    title: "Sandbox",
-    blurb: "Build & remix beats",
   },
 ];
 
