@@ -26,4 +26,10 @@ writeFileSync(resolve(root, "public", "favicon.ico"), await pngToIco([png16, png
 writeFileSync(resolve(root, "public", "favicon-32.png"), png32);
 writeFileSync(resolve(root, "public", "apple-touch-icon.png"), png180);
 
-console.log("Generated public/favicon.ico, favicon-32.png, apple-touch-icon.png");
+// Reddit/Twitter/Facebook crawlers reject SVG og:image — rasterize the 1200×630 card.
+const ogSvg = readFileSync(resolve(root, "public", "og-image.svg"));
+writeFileSync(resolve(root, "public", "og-image.png"), await sharp(ogSvg).png().toBuffer());
+
+console.log(
+  "Generated public/favicon.ico, favicon-32.png, apple-touch-icon.png, og-image.png"
+);
