@@ -44,6 +44,7 @@ export function Puzzle({ puzzle, onHome, onRemix }: PuzzleProps) {
     completedLevels,
     player,
     target,
+    melody,
     selected,
     playhead,
     source,
@@ -293,6 +294,7 @@ export function Puzzle({ puzzle, onHome, onRemix }: PuzzleProps) {
           config={config}
           target={target}
           player={resultPlayer}
+          melody={melody}
           daily={isDaily}
           onRetry={isDaily ? actions.continueDaily : actions.retry}
           onNext={actions.nextLevel}

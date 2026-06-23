@@ -81,7 +81,7 @@ export type Mode = "menu" | "daily" | "practice" | "sandbox";
  * palette preview, which has no genre context). Implemented in audio/voices.ts.
  */
 export type Voice = (
-  ctx: AudioContext,
+  ctx: BaseAudioContext,
   time: number,
   out: AudioNode,
   freq?: number

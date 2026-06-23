@@ -226,6 +226,8 @@ export function useSandbox(remixCode?: string) {
     genre,
     bpm,
     steps: STEPS,
+    // Melodic voices use the daily melody (matches "Play yours") — share the same.
+    melody: dailyMelody,
     pattern,
     selected,
     playhead,

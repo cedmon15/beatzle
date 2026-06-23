@@ -164,7 +164,7 @@ test("daily result — keep playing returns to editable grid", async ({ page }) 
   await expect(result2.getByRole("button", { name: /^share$/i })).toBeVisible();
 });
 
-test("result share copies to clipboard on desktop", async ({
+test("result share copies a playable remix link on desktop", async ({
   page,
   context,
 }, testInfo) => {
@@ -182,10 +182,35 @@ test("result share copies to clipboard on desktop", async ({
   await expect(result).toBeVisible();
   await result.getByRole("button", { name: /^share$/i }).click();
 
-  await expect(result.getByRole("status")).toHaveText("Copied to clipboard");
+  await expect(result.getByRole("status")).toHaveText("Link copied");
+
+  // Desktop (no file-share) falls back to copying a self-contained #remix= link.
+  const text = await page.evaluate(() => navigator.clipboard.readText());
+  expect(text).toMatch(/#\/sandbox\?remix=/);
+  expect(text).toContain("http");
+});
+
+test("sandbox share copies a playable remix link on desktop", async ({
+  page,
+  context,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "desktop-only share copy");
+
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+
+  await page.goto("/#/sandbox");
+
+  // Share is disabled until the grid has at least one hit.
+  const shareBtn = page.getByRole("button", { name: /share beat/i });
+  await expect(shareBtn).toBeDisabled();
+
+  await page.getByRole("button", { name: /step/i }).first().click();
+  await expect(shareBtn).toBeEnabled();
+  await shareBtn.click();
+
+  await expect(page.getByRole("status")).toHaveText("Link copied");
 
   const text = await page.evaluate(() => navigator.clipboard.readText());
-  expect(text).toContain("Groovle");
-  expect(text).toMatch(/[🟥🟧🟨🟩🟦🟪🟫⬛]/);
-  expect(text).toContain("% match");
+  expect(text).toMatch(/#\/sandbox\?remix=/);
+  expect(text).toContain("http");
 });

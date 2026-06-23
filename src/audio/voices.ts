@@ -9,8 +9,8 @@ import type { SoundId, Voice } from "../types";
  * Builds a short buffer of white noise. Cached per-context so we don't allocate
  * a new buffer on every hi-hat/snare hit (these can fire many times per loop).
  */
-const noiseCache = new WeakMap<AudioContext, AudioBuffer>();
-function getNoise(ctx: AudioContext): AudioBuffer {
+const noiseCache = new WeakMap<BaseAudioContext, AudioBuffer>();
+function getNoise(ctx: BaseAudioContext): AudioBuffer {
   let buf = noiseCache.get(ctx);
   if (!buf) {
     buf = ctx.createBuffer(1, ctx.sampleRate * 1, ctx.sampleRate);
@@ -22,11 +22,11 @@ function getNoise(ctx: AudioContext): AudioBuffer {
 }
 
 /** Pre-allocate the shared noise buffer during menu warmup (avoids a stall on first hat/snare). */
-export function warmNoiseBuffer(ctx: AudioContext): void {
+export function warmNoiseBuffer(ctx: BaseAudioContext): void {
   getNoise(ctx);
 }
 
-function noiseSource(ctx: AudioContext): AudioBufferSourceNode {
+function noiseSource(ctx: BaseAudioContext): AudioBufferSourceNode {
   const src = ctx.createBufferSource();
   src.buffer = getNoise(ctx);
   return src;

@@ -511,6 +511,7 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
     phase,
     isDaily,
     target,
+    melody,
     player,
     selected,
     playhead,

@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { LevelConfig, Pattern, Score } from "../types";
+import type { MelodyResolver } from "../game/melody";
 import { MAX_PRACTICE_LEVEL } from "../game/dev";
 import { gradeLabel } from "../game/scoring";
-import { buildShareText } from "../game/share";
+import { buildAudioCaption, SHARE_URL } from "../game/share";
+import { useBeatShare } from "../hooks/useBeatShare";
 import { Grid } from "./Grid";
 import { ResultConfetti, confettiIntensity } from "./ResultConfetti";
 
@@ -16,6 +18,8 @@ interface ResultModalProps {
   config: LevelConfig;
   target: Pattern;
   player: Pattern;
+  /** Resolver for melodic-voice pitches, so the shared clip matches playback. */
+  melody?: MelodyResolver;
   /** Daily puzzles have no "Next" - they offer Share + Remix + Back to menu instead. */
   daily?: boolean;
   onRetry: () => void;
@@ -38,28 +42,28 @@ function prefersReducedMotion(): boolean {
   );
 }
 
-/** Native share sheet only on touch-primary devices; desktop copies to clipboard. */
-function prefersNativeShare(): boolean {
-  return (
-    typeof navigator !== "undefined" &&
-    typeof navigator.share === "function" &&
-    window.matchMedia("(pointer: coarse)").matches
-  );
-}
-
 export function ResultModal({
   level,
   score,
   config,
   target,
   player,
+  melody,
   daily,
   onRetry,
   onNext,
   onHome,
   onRemix,
 }: ResultModalProps) {
-  const [toast, setToast] = useState("");
+  const { toast, share } = useBeatShare({
+    pattern: player,
+    steps: config.steps,
+    bpm: config.bpm,
+    genre: config.genre,
+    melody,
+    caption: buildAudioCaption({ level, config, daily }),
+    url: SHARE_URL,
+  });
   const [narrowLayout, setNarrowLayout] = useState(
     () =>
       typeof window !== "undefined" &&
@@ -100,61 +104,6 @@ export function ResultModal({
     return () => mq.removeEventListener("change", sync);
   }, []);
 
-  const flashToast = useCallback((msg: string) => {
-    setToast(msg);
-    window.setTimeout(() => setToast(""), 2400);
-  }, []);
-
-  // Synchronous last-resort copy for browsers without the async Clipboard API
-  // (older mobile Safari/WebView). Must run inside the user gesture.
-  const legacyCopy = useCallback((text: string): boolean => {
-    const ta = document.createElement("textarea");
-    ta.value = text;
-    ta.setAttribute("readonly", "");
-    ta.style.position = "fixed";
-    ta.style.top = "-1000px";
-    ta.style.opacity = "0";
-    document.body.appendChild(ta);
-    ta.select();
-    ta.setSelectionRange(0, text.length);
-    let ok = false;
-    try {
-      ok = document.execCommand("copy");
-    } catch {
-      ok = false;
-    }
-    document.body.removeChild(ta);
-    return ok;
-  }, []);
-
-  const copy = useCallback(async () => {
-    const text = buildShareText({ level, score, config, player, daily });
-
-    // Prefer the native share sheet on touch devices — the most reliable way to
-    // get the grid out of the app on phones, where clipboard writes are flaky.
-    // Desktop skips this and copies straight to clipboard + tooltip.
-    if (prefersNativeShare()) {
-      try {
-        await navigator.share({ text });
-        return;
-      } catch (err) {
-        // User dismissed the sheet — not an error, don't fall through to a toast.
-        if (err instanceof DOMException && err.name === "AbortError") return;
-        // Anything else (share unsupported for this payload): fall back to copy.
-      }
-    }
-
-    try {
-      await navigator.clipboard.writeText(text);
-      flashToast("Copied to clipboard");
-      return;
-    } catch {
-      // fall through to legacy copy
-    }
-
-    flashToast(legacyCopy(text) ? "Copied to clipboard" : "Couldn't copy");
-  }, [level, score, config, player, daily, flashToast, legacyCopy]);
-
   // Share button wrapped with a tooltip bubble that pops up over it on copy
   // (used in both the daily and practice action rows).
   const shareButton = (className: string) => (
@@ -164,7 +113,7 @@ export function ResultModal({
           {toast}
         </span>
       )}
-      <button className={className} onClick={copy}>
+      <button className={className} onClick={share}>
         Share
       </button>
     </span>

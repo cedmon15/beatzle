@@ -1,5 +1,7 @@
 import { useSandbox } from "../hooks/useSandbox";
 import { useClearAnimation } from "../hooks/useClearAnimation";
+import { useBeatShare } from "../hooks/useBeatShare";
+import { buildRemixCaption, SHARE_URL } from "../game/share";
 import { ClearBurst } from "./ClearBurst";
 import { Grid } from "./Grid";
 import { Palette } from "./Palette";
@@ -19,9 +21,29 @@ interface SandboxProps {
 }
 
 export function Sandbox({ onHome, remix }: SandboxProps) {
-  const { bpm, steps, pattern, selected, playhead, source, sounds, hasHits, actions } =
-    useSandbox(remix);
+  const {
+    genre,
+    bpm,
+    steps,
+    melody,
+    pattern,
+    selected,
+    playhead,
+    source,
+    sounds,
+    hasHits,
+    actions,
+  } = useSandbox(remix);
   const { gridRef, handleClear, burst, dismissBurst } = useClearAnimation(actions.clear);
+  const { toast, share } = useBeatShare({
+    pattern,
+    steps,
+    bpm,
+    genre,
+    melody,
+    caption: buildRemixCaption(genre, bpm),
+    url: SHARE_URL,
+  });
 
   return (
     <>
@@ -52,6 +74,23 @@ export function Sandbox({ onHome, remix }: SandboxProps) {
               />
               <b>{bpm}</b>
             </label>
+          </div>
+          <div className="sandbox-share">
+            <span className="share-btn-wrap">
+              {toast && (
+                <span className="share-tip" role="status">
+                  {toast}
+                </span>
+              )}
+              <button
+                type="button"
+                className="btn btn--primary"
+                onClick={share}
+                disabled={!hasHits}
+              >
+                Share beat
+              </button>
+            </span>
           </div>
         </div>
 
