@@ -145,17 +145,19 @@ export function useBeatShare({
       }
     }
 
-    // Fallback (desktop / no file-share): copy a playable remix link.
+    // Fallback (desktop / no file-share): caption + playable remix link so the
+    // clipboard carries the score brag line, not just the URL.
     const remixUrl = buildRemixUrl();
+    const clipboardText = `${caption}\n${remixUrl}`;
     try {
-      await navigator.clipboard.writeText(remixUrl);
+      await navigator.clipboard.writeText(clipboardText);
       flashToast("Link copied");
       return;
     } catch {
       // fall through to legacy copy
     }
 
-    flashToast(legacyCopy(remixUrl) ? "Link copied" : "Couldn't copy");
+    flashToast(legacyCopy(clipboardText) ? "Link copied" : "Couldn't copy");
   }, [caption, url, buildRemixUrl, flashToast]);
 
   return { toast, share };

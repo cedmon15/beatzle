@@ -61,7 +61,7 @@ export function ResultModal({
     bpm: config.bpm,
     genre: config.genre,
     melody,
-    caption: buildAudioCaption({ level, config, daily }),
+    caption: buildAudioCaption({ level, config, daily, accuracy: score.accuracy }),
     url: SHARE_URL,
   });
   const [narrowLayout, setNarrowLayout] = useState(

@@ -24,16 +24,24 @@ export const SHARE_URL = "https://groovle-puzzle.vercel.app/";
 export interface CaptionParams {
   level: number;
   config: LevelConfig;
+  /** F1 match score (0–100) shown as the brag line in the share message. */
+  accuracy: number;
   /** Daily puzzles omit the "Level N" tag. */
   daily?: boolean;
 }
 
 /** Short caption shared next to the audio clip in the native share sheet. */
-export function buildAudioCaption({ level, config, daily }: CaptionParams): string {
+export function buildAudioCaption({
+  level,
+  config,
+  accuracy,
+  daily,
+}: CaptionParams): string {
   const genre = GENRE_LABEL[config.genre];
-  return daily
+  const header = daily
     ? `🥁 Check out my beat on Groovle · ${genre} · ${config.bpm} BPM`
     : `🥁 Check out my beat on Groovle · Level ${level} · ${genre} · ${config.bpm} BPM`;
+  return `${header}\n${accuracy}% match`;
 }
 
 /** Caption for a sandbox/remix beat shared from the free-build screen. */

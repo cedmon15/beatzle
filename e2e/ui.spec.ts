@@ -184,10 +184,11 @@ test("result share copies a playable remix link on desktop", async ({
 
   await expect(result.getByRole("status")).toHaveText("Link copied");
 
-  // Desktop (no file-share) falls back to copying a self-contained #remix= link.
+  // Desktop (no file-share) falls back to caption + self-contained #remix= link.
   const text = await page.evaluate(() => navigator.clipboard.readText());
   expect(text).toMatch(/#\/sandbox\?remix=/);
   expect(text).toContain("http");
+  expect(text).toMatch(/\d+% match/);
 });
 
 test("sandbox share copies a playable remix link on desktop", async ({
