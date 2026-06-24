@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { paletteBass } from "./helpers";
 
 // Visual QA loop for the guided how-to tour. Captures each step of the scripted
 // practice run (level 1 basics → level 2 isolation) so styling tweaks can be
@@ -100,8 +101,8 @@ test("how-to tour — guided steps captured for visual review", async ({ page },
   await page.locator('[data-tour="loop"]').click();
   await page.waitForTimeout(350);
 
-  // L2 step 3 — Beat 1 again (loop-marker column spotlight).
-  await expect(tour.getByRole("heading", { name: /beat 1 again/i })).toBeVisible();
+  // L2 step 3 — Looping the beat (loop-marker column spotlight).
+  await expect(tour.getByRole("heading", { name: /looping the beat/i })).toBeVisible();
   await page.getByRole("button", { name: /play the beat/i }).click();
   await page.waitForTimeout(350);
   await page.screenshot({ path: shot("l2-03-loop-marker.png") });
@@ -126,7 +127,7 @@ test("how-to tour — guided steps captured for visual review", async ({ page },
   // Isolation interactive step (overlap column lit → armed → playing).
   await expect(tour.getByRole("heading", { name: /isolate a layer/i })).toBeVisible();
   await page.screenshot({ path: shot("l2-04-isolate-idle.png") });
-  await page.locator('[data-sound="bass"]').click();
+  await paletteBass(page).click();
   await page.waitForTimeout(350);
   await page.screenshot({ path: shot("l2-04-isolate-armed.png") });
   await page.getByRole("button", { name: /play the beat/i }).click();

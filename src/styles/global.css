@@ -1437,10 +1437,29 @@ button[data-tour].tour-target--active {
   box-shadow: 0 0 0 2px var(--accent), 0 0 18px rgba(255, 176, 46, 0.35);
   animation: tour-pulse 1.25s ease-in-out infinite;
 }
-/* Tour-blocked cells use disabled for a11y but must not grey out the spotlight. */
+/* Tour-blocked cells use disabled for a11y but must not grey out the spotlight.
+   iOS Safari grays disabled buttons unless we restate the full lift treatment. */
 .cell.tour-target--active:disabled {
   opacity: 1;
   cursor: default;
+  -webkit-appearance: none;
+  appearance: none;
+  filter: brightness(1.18) saturate(1.08);
+  box-shadow: 0 0 0 2px var(--accent), 0 0 18px rgba(255, 176, 46, 0.35);
+  animation: tour-pulse 1.25s ease-in-out infinite;
+}
+/* Row-label audition step: phone icon buttons carry a Bauhaus offset shadow that
+   overrides the generic tour pulse; unwrap overflow so the glow isn't clipped. */
+.grid__label--btn.tour-target--active {
+  position: relative;
+  z-index: 11;
+  filter: brightness(1.18) saturate(1.08);
+  box-shadow: 0 0 0 2px var(--accent), 0 0 18px rgba(255, 176, 46, 0.35);
+  animation: tour-pulse 1.25s ease-in-out infinite;
+}
+.grid-wrap:has([data-tour="grid-label"].tour-target--active),
+.grid-wrap:has(.cell.tour-target--active) {
+  overflow: visible;
 }
 /* Chunky block-arrow pointing from the callout at the control to press. Sits above
    the callout (13) and bounces toward its tip to draw the eye. */

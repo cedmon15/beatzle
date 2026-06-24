@@ -194,7 +194,7 @@ const GUIDED_L1_STEPS: TourStep[] = [
     body: (
       <>
         Let&apos;s learn by playing. You&apos;re recreating a hidden beat — listen,
-        then match it on the step grid. On this level each play runs <strong>once</strong>.
+        then match it on the step grid.
       </>
     ),
   },
@@ -322,7 +322,7 @@ const GUIDED_L2_INTRO_STEPS: TourStep[] = [
   },
   {
     target: "loop-anchor-column",
-    title: "Beat 1 again",
+    title: "Looping the beat",
     waitForPlaySource: "target",
     // Level-2 loop-marker lesson: hear the beat once before advancing.
     advanceOnNextAfterPlay: "target",
@@ -338,7 +338,7 @@ const GUIDED_L2_INTRO_STEPS: TourStep[] = [
     ),
     bodyPlaying: (
       <>
-        The yellow flash marks where the bar restarts. Press <strong>Stop</strong> when
+        The yellow flash marks when and where the beat restarts. Press <strong>Stop</strong> when
         you&apos;re done listening.
       </>
     ),
@@ -835,6 +835,22 @@ function clearTargetHighlights() {
   });
 }
 
+/** Imperative spotlight — React-owned nodes (grid labels, cells) drop the class on re-render. */
+function syncTargetHighlights(
+  open: boolean,
+  centered: boolean,
+  targets: TourTarget[],
+  overlapStep: number,
+  requiredIsolateSound?: SoundId
+) {
+  clearTargetHighlights();
+  if (!open || centered) return;
+  const els = targets.flatMap((t) =>
+    resolveTourElements(t, overlapStep, requiredIsolateSound)
+  );
+  els.forEach((el) => el.classList.add(TOUR_TARGET_CLASS));
+}
+
 const ARROW_ROT: Record<ArrowDir, string> = {
   right: "rotate(0deg)",
   down: "rotate(90deg)",
@@ -906,6 +922,9 @@ interface HowToPlayTourProps {
   loopPlayback: boolean;
   /** True while the active step spotlights the grid but must not accept placements. */
   onGridPlacementBlocked?: (blocked: boolean) => void;
+  /** Echo of Puzzle's placement-block flag — grid cells re-render disabled and drop
+   *  imperative tour classes; re-sync spotlights once this flips. */
+  gridPlacementBlocked?: boolean;
 }
 
 type PlayPhase = "idle" | "playing";
@@ -930,6 +949,7 @@ export function HowToPlayTour({
   playhead,
   loopPlayback,
   onGridPlacementBlocked,
+  gridPlacementBlocked = false,
 }: HowToPlayTourProps) {
   const [step, setStep] = useState(0);
   const [playPhase, setPlayPhase] = useState<PlayPhase>("idle");
@@ -977,8 +997,10 @@ export function HowToPlayTour({
     ? isolatedSounds.has(current.requireIsolateSound)
     : isolatedSounds.size > 0;
 
-  // Stacked-view (and similar) steps: spotlight the grid without accepting taps.
-  useEffect(() => {
+  // Stacked-view / loop-marker steps: block grid taps. useLayoutEffect so Puzzle
+  // flips readOnly before paint — otherwise cells disable one frame later and strip
+  // imperative tour spotlights (Beat 1 again column on phone).
+  useLayoutEffect(() => {
     onGridPlacementBlocked?.(open && Boolean(current.blockGridPlacement));
   }, [open, step, current.blockGridPlacement, onGridPlacementBlocked]);
 
@@ -1127,31 +1149,34 @@ export function HowToPlayTour({
     setPlayPhase("idle");
   }, [open, step, current.waitForPlaySource, current.waitForLayerPeek]);
 
+  const spotlightTourTargets = useMemo(
+    () => [effectiveTarget, ...(effectiveAlsoHighlight ?? [])],
+    [effectiveTarget, effectiveAlsoHighlight]
+  );
+
+  const syncHighlights = useCallback(() => {
+    syncTargetHighlights(
+      open,
+      Boolean(current.centered),
+      spotlightTourTargets,
+      overlapStep,
+      requiredIsolateSound
+    );
+  }, [
+    open,
+    current.centered,
+    spotlightTourTargets,
+    overlapStep,
+    requiredIsolateSound,
+  ]);
+
   // Brighten the live target element(s) in-place (no cutout overlay box).
   // Grid cells and transport buttons own their React `className`, so each re-render
   // strips classes we add here — re-sync when playhead/source tick during playback.
   useLayoutEffect(() => {
-    clearTargetHighlights();
-    if (!open || current.centered) return;
-    const targets = [effectiveTarget, ...(effectiveAlsoHighlight ?? [])];
-    const els = targets.flatMap((t) =>
-      resolveTourElements(t, overlapStep, requiredIsolateSound)
-    );
-    els.forEach((el) => el.classList.add(TOUR_TARGET_CLASS));
-    return () => {
-      els.forEach((el) => el.classList.remove(TOUR_TARGET_CLASS));
-    };
-  }, [
-    open,
-    step,
-    effectiveTarget,
-    current.centered,
-    effectiveAlsoHighlight,
-    overlapStep,
-    source,
-    playhead,
-    requiredIsolateSound,
-  ]);
+    syncHighlights();
+    return clearTargetHighlights;
+  }, [syncHighlights, source, playhead, step, gridPlacementBlocked]);
 
   useEffect(() => {
     if (open) return;
@@ -1170,7 +1195,11 @@ export function HowToPlayTour({
   useLayoutEffect(() => {
     if (!open) return;
     reposition();
-    const onReposition = () => reposition();
+    const onReposition = () => {
+      reposition();
+      // Phone 8+8 wrap toggles after step start — Grid re-renders and drops our class.
+      requestAnimationFrame(() => syncHighlights());
+    };
     window.addEventListener("resize", onReposition);
     window.addEventListener("scroll", onReposition, true);
     const ro = new ResizeObserver(onReposition);
@@ -1179,6 +1208,9 @@ export function HowToPlayTour({
         ro.observe(el);
       }
     }
+    // Wrap toggle remounts row labels — watch the grid shell, not only stale label nodes.
+    const gridWrap = document.querySelector('[data-tour="grid-body"]');
+    if (gridWrap) ro.observe(gridWrap);
     return () => {
       window.removeEventListener("resize", onReposition);
       window.removeEventListener("scroll", onReposition, true);
@@ -1188,6 +1220,7 @@ export function HowToPlayTour({
     open,
     step,
     reposition,
+    syncHighlights,
     effectiveTarget,
     spotlightTargets,
     overlapStep,

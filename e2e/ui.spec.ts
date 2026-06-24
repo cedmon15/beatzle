@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { gotoPractice, startPracticeBuilding, expectSixteenStepGrid } from "./helpers";
 
 // Visual QA pass over the app. The app now opens on a Home/mode-select screen,
 // so each test routes into a mode first. Captures home -> intro -> building ->
@@ -14,22 +15,19 @@ const shot = (name: string) =>
 test("home / mode select renders and is captured", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("button", { name: /daily puzzle/i })).toBeVisible();
-  await expect(page.getByRole("button", { name: /practice/i })).toBeVisible();
+  await expect(page.getByRole("button", { name: /how to play/i })).toBeVisible();
   await page.screenshot({ path: shot("00-home.png"), fullPage: true });
 });
 
 test("practice intro screen renders and is captured", async ({ page }) => {
-  await page.goto("/");
-  await page.getByRole("button", { name: /practice/i }).click();
+  await gotoPractice(page);
   await expect(page.getByText("Hear it.")).toBeVisible();
   await expect(page.getByRole("button", { name: /^start/i })).toBeVisible();
   await page.screenshot({ path: shot("01-intro.png"), fullPage: true });
 });
 
 test("building screen renders grid, transport and palette", async ({ page }) => {
-  await page.goto("/");
-  await page.getByRole("button", { name: /practice/i }).click();
-  await page.getByRole("button", { name: /^start/i }).click();
+  await startPracticeBuilding(page);
 
   await expect(page.getByRole("button", { name: /play the beat/i })).toBeVisible();
   await expect(page.getByText(/your kit/i).first()).toBeVisible();
@@ -43,9 +41,7 @@ test("building screen renders grid, transport and palette", async ({ page }) => 
 });
 
 test("result overlay renders after checking", async ({ page }) => {
-  await page.goto("/");
-  await page.getByRole("button", { name: /practice/i }).click();
-  await page.getByRole("button", { name: /^start/i }).click();
+  await startPracticeBuilding(page);
 
   // Make at least one placement to enable the Check button, then submit.
   await page.getByRole("button", { name: /step/i }).first().click();
@@ -72,9 +68,7 @@ test("result overlay renders after checking", async ({ page }) => {
 });
 
 test("wide 16-step grid renders on a later level", async ({ page }) => {
-  await page.goto("/");
-  await page.getByRole("button", { name: /practice/i }).click();
-  await page.getByRole("button", { name: /^start/i }).click();
+  await startPracticeBuilding(page);
   // Advance to level 6, the first 16-step grid, by checking + moving on.
   for (let i = 0; i < 5; i++) {
     await page.getByRole("button", { name: /step/i }).first().click();
@@ -83,7 +77,7 @@ test("wide 16-step grid renders on a later level", async ({ page }) => {
     await next.scrollIntoViewIfNeeded();
     await next.click();
   }
-  await expect(page.getByText(/step grid/i).first()).toBeVisible();
+  await expectSixteenStepGrid(page);
   await page.waitForTimeout(300);
   await page.screenshot({ path: shot("04-wide-grid.png"), fullPage: true });
 });
@@ -97,7 +91,7 @@ test("remix screen renders daily-style controls and full kit", async ({ page }) 
   await expect(page.getByText(/your kit/i).first()).toBeVisible();
   // Place a shape so the grid shows activity in the screenshot.
   await page.getByRole("button", { name: /step/i }).first().click();
-  await expect(page.getByText(/step grid/i).first()).toBeVisible();
+  await expect(page.getByText(/remix/i).first()).toBeVisible();
   await page.waitForTimeout(200);
   await page.screenshot({ path: shot("05-sandbox.png"), fullPage: true });
 });
@@ -175,9 +169,7 @@ test("result share copies a playable remix link on desktop", async ({
 
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
 
-  await page.goto("/");
-  await page.getByRole("button", { name: /practice/i }).click();
-  await page.getByRole("button", { name: /^start/i }).click();
+  await startPracticeBuilding(page);
   await page.getByRole("button", { name: /step/i }).first().click();
   await page.getByRole("button", { name: /check it/i }).click();
 

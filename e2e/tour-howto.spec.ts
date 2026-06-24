@@ -59,7 +59,7 @@ async function advanceL2Intro(page: Page, tour: ReturnType<Page["getByRole"]>) {
   await tour.getByRole("button", { name: /continue/i }).click();
   await expect(tour.getByRole("heading", { name: /loop it/i })).toBeVisible();
   await page.locator('[data-tour="loop"]').click();
-  await expect(tour.getByRole("heading", { name: /beat 1 again/i })).toBeVisible();
+  await expect(tour.getByRole("heading", { name: /looping the beat/i })).toBeVisible();
   await page.getByRole("button", { name: /play the beat/i }).click();
   await tour.getByRole("button", { name: /^next$/i }).click();
   await expect(tour.getByRole("heading", { name: /your turn/i })).toBeVisible();
@@ -202,6 +202,21 @@ test("level 1 → level 2 bridge: free build then isolation after submit", async
   await expect(page.getByRole("dialog", { name: /results/i })).toBeVisible();
 });
 
+test("level 2 submit turns loop back on for the isolation lesson", async ({ page }) => {
+  test.setTimeout(60_000);
+  await enterPracticeLevel(page, 2);
+  await page.getByRole("button", { name: /how to play/i }).click();
+  const tour = page.getByRole("dialog", { name: /how to play/i });
+  await advanceL2Intro(page, tour);
+  const loopBtn = page.locator('[data-tour="loop"]');
+  await loopBtn.click();
+  await expect(loopBtn).toHaveAttribute("aria-pressed", "false");
+  await realCells(page).nth(0).click();
+  await page.getByRole("button", { name: /check it/i }).click();
+  await expect(tour.getByRole("heading", { name: /catch what you missed/i })).toBeVisible();
+  await expect(loopBtn).toHaveAttribute("aria-pressed", "true");
+});
+
 test("level 2 perfect submit without peek shows pro-tip isolation lesson", async ({
   page,
 }) => {
@@ -242,7 +257,9 @@ test("level 2 loop tutorial waits for the player to turn loop on", async ({ page
 
   await loopBtn.click();
   await expect(loopBtn).toHaveClass(/loop-btn--on/);
-  await expect(tour.getByRole("heading", { name: /beat 1 again/i })).toBeVisible();
+  await expect(tour.getByRole("heading", { name: /looping the beat/i })).toBeVisible();
+  // Loop-marker column cells must stay spotlit after blockGridPlacement disables them.
+  await expect(page.locator('[data-step="0"]').first()).toHaveClass(/tour-target--active/);
   await expect(tour.getByRole("button", { name: /^next$/i })).toBeDisabled();
   await page.getByRole("button", { name: /play the beat/i }).click();
   await expect(tour.getByRole("button", { name: /^next$/i })).toBeEnabled();

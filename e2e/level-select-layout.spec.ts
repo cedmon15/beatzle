@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { startPracticeBuilding, expectSixteenStepGrid } from "./helpers";
 
 // Layout probe: measure where practice level chips sit vs the header center.
 // Writes a screenshot + console metrics for responsive review of off-center bugs.
@@ -12,9 +13,7 @@ function centerX(box: Box) {
 }
 
 test("practice header — level select alignment metrics", async ({ page }) => {
-  await page.goto("/");
-  await page.getByRole("button", { name: /practice/i }).click();
-  await page.getByRole("button", { name: /^start/i }).click();
+  await startPracticeBuilding(page);
   await expect(page.getByRole("button", { name: /play the beat/i })).toBeVisible();
 
   const header = page.locator("header.header--with-levels");
@@ -183,13 +182,11 @@ test("practice header — level select alignment metrics", async ({ page }) => {
 test("practice header — level 6 stays centered on building screen", async ({
   page,
 }) => {
-  await page.goto("/");
-  await page.getByRole("button", { name: /practice/i }).click();
-  await page.getByRole("button", { name: /^start/i }).click();
+  await startPracticeBuilding(page);
 
   // Jump to level 6 (matches the wide 16-step grid in QA screenshots).
   await page.getByRole("button", { name: /^level 6$/i }).click();
-  await expect(page.getByText(/16-step grid/i).first()).toBeVisible();
+  await expectSixteenStepGrid(page);
   await page.waitForTimeout(400);
 
   const drift = await page.evaluate(() => {
@@ -208,7 +205,12 @@ test("practice header — level 6 stays centered on building screen", async ({
   });
 
   expect(drift).not.toBeNull();
-  if (drift != null) {
+  // Phone header is a two-row grid — chip-group centering is checked on desktop/tablet only.
+  if (
+    drift != null &&
+    (test.info().project.name === "desktop" ||
+      test.info().project.name === "tablet")
+  ) {
     expect(Math.abs(drift)).toBeLessThan(8);
   }
 });

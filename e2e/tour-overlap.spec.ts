@@ -1,4 +1,5 @@
 import { test, expect, type Page, type Locator } from "@playwright/test";
+import { paletteBass } from "./helpers";
 
 // Verifies the how-to callout never covers the control the player is meant to use
 // at each step — most at risk on the small phone viewport. We measure the callout
@@ -116,8 +117,8 @@ test("callout never blocks the control the step points at", async ({ page }, tes
   await checkClear(page, tour, page.locator('[data-tour="loop"]'), "l2-2-loop", 35);
   await page.locator('[data-tour="loop"]').click();
 
-  // L2 step 3 — Beat 1 again (loop-marker column spotlight).
-  await expect(tour.getByRole("heading", { name: /beat 1 again/i })).toBeVisible();
+  // L2 step 3 — Looping the beat (loop-marker column spotlight).
+  await expect(tour.getByRole("heading", { name: /looping the beat/i })).toBeVisible();
   await expect(tour.getByRole("button", { name: /^next$/i })).toBeDisabled();
   await page.getByRole("button", { name: /play the beat/i }).click();
   await expect(tour.getByRole("button", { name: /^next$/i })).toBeEnabled();
@@ -135,8 +136,9 @@ test("callout never blocks the control the step points at", async ({ page }, tes
   await tour.getByRole("button", { name: /continue|next/i }).click();
   await expect(tour.getByRole("heading", { name: /isolate a layer/i })).toBeVisible();
   await expect(page.locator(".tour-arrow")).toBeVisible();
-  await checkClear(page, tour, page.locator('[data-sound="bass"]'), "l2-4-isolate-arm", 40);
-  await page.locator('[data-sound="bass"]').click();
+  const boom = paletteBass(page);
+  await checkClear(page, tour, boom, "l2-4-isolate-arm", 40);
+  await boom.click();
   await expect(tour.getByText(/layer focused/i)).toBeVisible();
   await checkClear(page, tour, page.getByRole("button", { name: /play the beat/i }), "l2-4-isolate-play");
   await page.getByRole("button", { name: /play the beat/i }).click();

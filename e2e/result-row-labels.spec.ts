@@ -1,13 +1,12 @@
 import { test, expect } from "@playwright/test";
+import { startPracticeBuilding } from "./helpers";
 
 // Result modal: row labels must match step-cell size (not the old fixed 22px strip).
 const shot = (name: string) =>
   `e2e/screenshots/${test.info().project.name}-result-labels-${name}`;
 
 async function openResultModal(page: import("@playwright/test").Page) {
-  await page.goto("/");
-  await page.getByRole("button", { name: /practice/i }).click();
-  await page.getByRole("button", { name: /^start/i }).click();
+  await startPracticeBuilding(page);
   await page.getByRole("button", { name: /step/i }).first().click();
   await page.getByRole("button", { name: /check it/i }).click();
   await expect(page.getByRole("dialog", { name: /results/i })).toBeVisible();

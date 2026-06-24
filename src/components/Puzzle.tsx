@@ -240,6 +240,10 @@ export function Puzzle({
       setIsolationVariant(
         !perfect ? "missed" : usedPeek ? "perfectWithPeek" : "perfectNoPeek"
       );
+      // Isolation lesson plays the beat on loop; restore loop if they turned it off.
+      if (loopEnabled && !loopPlayback) {
+        actions.toggleLoop();
+      }
       setGuidedL2Phase("isolation");
       return;
     }
@@ -255,6 +259,8 @@ export function Puzzle({
     missingCount,
     extraCount,
     peekedSounds.size,
+    loopEnabled,
+    loopPlayback,
     actions,
   ]);
 
@@ -518,6 +524,7 @@ export function Puzzle({
         playhead={playhead}
         loopPlayback={loopPlayback}
         onGridPlacementBlocked={setTourBlocksGridPlacement}
+        gridPlacementBlocked={tourBlocksGridPlacement}
       />
     </>
   );
