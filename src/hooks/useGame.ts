@@ -58,6 +58,10 @@ function emptyPattern(sounds: SoundId[], steps: number): Pattern {
   for (const id of sounds) p[id] = new Array(steps).fill(false);
   return p;
 }
+/** L1 = one-shot. L2 unlocks loop but starts off (tutorial teaches toggling). L3+ loops by default. */
+function defaultLoopPlayback(level: number): boolean {
+  return level > 2;
+}
 /**
  * Central game state machine driving the "Hear It, Recreate It" loop.
  * Phases: intro -> building -> result. Owns one Sequencer for both previewing
@@ -121,6 +125,15 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
   const [source, setSource] = useState<PlaySource>(null);
   const sourceRef = useRef<PlaySource>(null);
   sourceRef.current = source;
+  // Whether playback loops continuously (default) or plays a single pass.
+  // Applies to both "Play the beat" and "Play yours".
+  const [loopPlayback, setLoopPlayback] = useState(() =>
+    puzzle.kind === "level"
+      ? defaultLoopPlayback(Math.min(savedPractice!.level, MAX_PRACTICE_LEVEL))
+      : true
+  );
+  const loopPlaybackRef = useRef(loopPlayback);
+  loopPlaybackRef.current = loopPlayback;
   const [score, setScore] = useState<Score | null>(null);
   // Grid shown on the result screen: the live grid for practice, the best attempt
   // for daily (which may differ from the current grid).
@@ -152,6 +165,8 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
     () => (isDaily ? daily : getLevel(level)),
     [isDaily, daily, level]
   );
+  // Level 1 practice: one-shot playback only — Loop unlocks from level 2 onward.
+  const loopEnabled = isDaily || config.level > 1;
   const seed = isDaily ? daily.seed : levelSeed(level);
   // Target is derived deterministically from the seed so it's stable and
   // shareable; regenerated only when the puzzle (config/seed) changes.
@@ -216,6 +231,11 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
     setAttemptFeedback(null);
     resetPeeks();
   }, [config, resetPeeks, isDaily]);
+  // Sync loop mode to the level: L1 one-shot; L2 off until the player toggles; L3+ on.
+  useEffect(() => {
+    if (isDaily) return;
+    setLoopPlayback(defaultLoopPlayback(config.level));
+  }, [config.level, isDaily]);
   // Persist daily progress so menu → daily resumes free play after official tries.
   useEffect(() => {
     if (!isDaily) return;
@@ -249,13 +269,19 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
     // Keep isolatedSounds armed across stop so idle arming survives replay.
   }, []);
   const playPattern = useCallback(
-    async (which: "target" | "player", pattern: Pattern) => {
+    async (which: "target" | "player", pattern: Pattern, loop: boolean) => {
       await audioEngine.resume();
       seqRef.current?.stop();
       setSource(which);
       seqRef.current?.start(pattern, config.steps, config.bpm, {
-        loop: true,
+        loop,
         onStep: setPlayhead,
+        // One-shot playback rings out and resets the transport to idle so the
+        // play button flips back from "Stop" on its own.
+        onDone: () => {
+          setPlayhead(-1);
+          setSource(null);
+        },
         melody,
       });
     },
@@ -264,18 +290,28 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
   const playTarget = useCallback(() => {
     const armed = isolatedSoundsRef.current;
     const t = targetRef.current;
+    const loop = loopEnabled && loopPlaybackRef.current;
     // Spend peek budget when playback starts with armed isolations.
     if (armed.size > 0) {
       setPeekedSounds((prev) => new Set([...prev, ...armed]));
-      void playPattern("target", filterPattern(t, armed));
+      void playPattern("target", filterPattern(t, armed), loop);
     } else {
-      void playPattern("target", t);
+      void playPattern("target", t, loop);
     }
-  }, [playPattern]);
+  }, [playPattern, loopEnabled]);
   const playPlayer = useCallback(() => {
     // Keep armed isolations for the next target preview — player playback is never filtered.
-    void playPattern("player", player);
-  }, [playPattern, player]);
+    void playPattern("player", playerRef.current, loopEnabled && loopPlaybackRef.current);
+  }, [playPattern, loopEnabled]);
+  // Flip loop/once mode. If either beat is playing, update the running loop live.
+  const toggleLoop = useCallback(() => {
+    if (!loopEnabled) return;
+    setLoopPlayback((prev) => {
+      const next = !prev;
+      if (sourceRef.current) seqRef.current?.setLoop(next);
+      return next;
+    });
+  }, [loopEnabled]);
   // Layer peek: toggle target instruments in/out of the armed isolation set.
   const isolateLayer = useCallback(
     (sound: SoundId) => {
@@ -439,6 +475,7 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
     const newFrontier = Math.max(frontierLevel, next);
     setCompletedLevels(cleared);
     setFrontierLevel(newFrontier);
+    setLoopPlayback(defaultLoopPlayback(next));
     setLevel(next);
     savePracticeProgress({
       level: newFrontier,
@@ -457,6 +494,20 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
       setPhase("building");
     },
     [isDaily, completedLevels, level, stop]
+  );
+  // Guided "How to play" tour: jump to the requested level and start building,
+  // regardless of saved progress. Unlike selectLevel this has no n===level guard.
+  const startTutorial = useCallback(
+    (tutorialLevel = 1) => {
+      if (isDaily) return;
+      stop();
+      setScore(null);
+      resetPeeks();
+      setLoopPlayback(defaultLoopPlayback(tutorialLevel));
+      setLevel(tutorialLevel);
+      setPhase("building");
+    },
+    [isDaily, stop, resetPeeks]
   );
   // Another tab may advance practice progress — refresh unlock highlights only.
   useEffect(() => {
@@ -516,6 +567,8 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
     selected,
     playhead,
     source,
+    loopPlayback,
+    loopEnabled,
     score,
     resultPlayer,
     attemptsUsed,
@@ -533,6 +586,7 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
       begin,
       playTarget,
       playPlayer,
+      toggleLoop,
       stop,
       toggleCell,
       selectSound: setSelected,
@@ -545,6 +599,7 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
       continueDaily,
       nextLevel,
       selectLevel,
+      startTutorial,
     },
   };
 }

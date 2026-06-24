@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Home } from "./components/Home";
 import { Puzzle } from "./components/Puzzle";
 import { Sandbox } from "./components/Sandbox";
@@ -12,20 +13,39 @@ export default function App() {
   const { route, navigate } = useRoute();
   const home = () => navigate("menu");
 
+  // Guided "How to play" tutorial launcher. A bumping nonce (not a URL flag) lets
+  // the practice Puzzle re-trigger the tour even when we're already on practice,
+  // and still fires when navigating in from Home/Daily (App stays mounted).
+  const [tutorialRequest, setTutorialRequest] = useState({ nonce: 0, level: 1 });
+  const startTutorial = (level = 1) => {
+    navigate("practice");
+    setTutorialRequest((r) => ({ nonce: r.nonce + 1, level }));
+  };
+
   return (
     <div className="app">
-      {route.mode === "menu" && <Home onPick={navigate} />}
+      {route.mode === "menu" && (
+        <Home onPick={navigate} onHowToPlay={startTutorial} />
+      )}
       {route.mode === "daily" && (
         <Puzzle
           puzzle={{ kind: "daily" }}
           onHome={home}
+          onStartTutorial={startTutorial}
           onRemix={(code) => {
             window.location.hash = formatHash({ mode: "sandbox", remix: code });
           }}
         />
       )}
       {route.mode === "practice" && (
-        <Puzzle puzzle={{ kind: "level", level: 1 }} onHome={home} />
+        <Puzzle
+          puzzle={{ kind: "level", level: 1 }}
+          onHome={home}
+          onStartTutorial={startTutorial}
+          tutorialNonce={tutorialRequest.nonce}
+          tutorialLevel={tutorialRequest.level}
+          onGoDaily={() => navigate("daily")}
+        />
       )}
       {route.mode === "sandbox" && (
         <Sandbox onHome={home} remix={route.remix} />

@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { SoundId } from "../types";
 import type { Puzzle as PuzzleDescriptor } from "../hooks/useGame";
 import { useGame, DAILY_MAX_TRIES } from "../hooks/useGame";
 import { useClearAnimation } from "../hooks/useClearAnimation";
+import { useMobileLayout } from "../hooks/useMobileLayout";
 import { encodeRemix } from "../game/share";
 import { SOUNDS } from "../game/sounds";
 import { ClearBurst } from "./ClearBurst";
@@ -11,7 +12,9 @@ import { LevelIntro } from "./LevelIntro";
 import { Grid, gridResolutionLabel } from "./Grid";
 import { Palette } from "./Palette";
 import { TransportControls } from "./TransportControls";
-import { HowToPlayTour } from "./HowToPlayTour";
+import { LoopIcon } from "./LoopIcon";
+import { ClearIcon } from "./ClearIcon";
+import { HowToPlayTour, type GuidedSegment, type IsolationVariant } from "./HowToPlayTour";
 import { ResultModal } from "./ResultModal";
 
 // One puzzle screen for both the Daily and Practice modes. Owns game state via
@@ -23,6 +26,14 @@ interface PuzzleProps {
   onHome: () => void;
   /** Daily post-exhaustion: navigate to sandbox with an encoded remix payload. */
   onRemix?: (code: string) => void;
+  /** Launch the guided "How to play" tutorial (navigates to practice). */
+  onStartTutorial?: (level?: number) => void;
+  /** Bumps each time the tutorial is requested — practice mount starts the guided tour. */
+  tutorialNonce?: number;
+  /** Practice level to arm when tutorialNonce bumps (Home/Daily default to 1). */
+  tutorialLevel?: number;
+  /** Practice: after the last level, the result screen offers this jump to Daily. */
+  onGoDaily?: () => void;
 }
 
 /** Transport stop label when one or more layers are isolated during target playback. */
@@ -34,9 +45,28 @@ function formatIsolatedLabel(sounds: ReadonlySet<SoundId>): string | undefined {
   return labels.join(", ");
 }
 
-export function Puzzle({ puzzle, onHome, onRemix }: PuzzleProps) {
+export function Puzzle({
+  puzzle,
+  onHome,
+  onRemix,
+  onStartTutorial,
+  tutorialNonce,
+  tutorialLevel = 1,
+  onGoDaily,
+}: PuzzleProps) {
   const [showHowToPlay, setShowHowToPlay] = useState(false);
   const [tourStartAtFocus, setTourStartAtFocus] = useState(false);
+  const [tourBlocksGridPlacement, setTourBlocksGridPlacement] = useState(false);
+  // Guided practice tutorial (How to play): the level whose scripted overlay is
+  // armed. Advances 1 → 2 → null so each level's tour shows exactly once — a
+  // Retry back into the same level must NOT replay the walkthrough.
+  const [guidedLevel, setGuidedLevel] = useState<number | null>(null);
+  // Level-2 guided flow: intro → free build → isolation lesson → free retry.
+  type GuidedL2Phase = "intro" | "freebuild" | "isolation" | "postIsolation" | null;
+  const [guidedL2Phase, setGuidedL2Phase] = useState<GuidedL2Phase>(null);
+  const [isolationVariant, setIsolationVariant] =
+    useState<IsolationVariant>("missed");
+  const lastNonceRef = useRef<number>();
   const {
     config,
     phase,
@@ -48,6 +78,8 @@ export function Puzzle({ puzzle, onHome, onRemix }: PuzzleProps) {
     selected,
     playhead,
     source,
+    loopPlayback,
+    loopEnabled,
     score,
     resultPlayer,
     triesRemaining,
@@ -60,6 +92,9 @@ export function Puzzle({ puzzle, onHome, onRemix }: PuzzleProps) {
     canArmMore,
     actions,
   } = useGame(puzzle);
+  const isMobile = useMobileLayout();
+  // Phone: How to play lives in the build row (above transport), same as Daily.
+  const helpInBuildRow = isDaily || isMobile;
 
   // Loop anchor: yellow column on step 0 only while hearing the reference beat.
   const gridPlayhead =
@@ -86,10 +121,86 @@ export function Puzzle({ puzzle, onHome, onRemix }: PuzzleProps) {
   );
   const { gridRef, handleClear, burst, dismissBurst } = useClearAnimation(actions.clear);
 
-  const openHowToPlay = useCallback(() => {
-    setTourStartAtFocus(false);
-    setShowHowToPlay(true);
-  }, []);
+  // Launch the guided tutorial when How to play is pressed (App bumps the nonce).
+  useEffect(() => {
+    if (tutorialNonce === undefined || tutorialNonce === lastNonceRef.current) return;
+    lastNonceRef.current = tutorialNonce;
+    if (tutorialNonce === 0) return; // initial render, nothing requested yet
+    actions.startTutorial(tutorialLevel);
+    setGuidedLevel(tutorialLevel);
+    setGuidedL2Phase(tutorialLevel === 2 ? "intro" : null);
+  }, [tutorialNonce, tutorialLevel, actions]);
+
+  // Level 1 hands off to level 2 when the player submits (Score it → result).
+  // Arming level 2 here also disarms level 1, so a Retry on level 1 won't replay.
+  useEffect(() => {
+    if (phase === "result" && guidedLevel === 1 && config.level === 1) {
+      setGuidedLevel(2);
+      setGuidedL2Phase("intro");
+    }
+  }, [phase, guidedLevel, config.level]);
+
+  // Step where two target sounds stack — spotlit on the level-2 isolation lesson.
+  const overlapStep = useMemo(() => {
+    for (let s = 0; s < config.steps; s++) {
+      let n = 0;
+      for (const id of config.sounds) if (target[id]?.[s]) n++;
+      if (n >= 2) return s;
+    }
+    return -1;
+  }, [target, config.sounds, config.steps]);
+
+  // Live diff vs the target — drives the level-1 "Match it" submit gate so the
+  // tour can coach the player to a perfect grid before letting them submit.
+  const { missingCount, extraCount } = useMemo(() => {
+    let missing = 0;
+    let extra = 0;
+    for (const id of config.sounds) {
+      const t = target[id] ?? [];
+      const p = player[id] ?? [];
+      for (let s = 0; s < config.steps; s++) {
+        if (t[s] && !p[s]) missing++;
+        else if (!t[s] && p[s]) extra++;
+      }
+    }
+    return { missingCount: missing, extraCount: extra };
+  }, [target, player, config.sounds, config.steps]);
+
+  // Guided overlay: active during L1 and the L2 intro/isolation lessons only.
+  const guidedL2TourActive =
+    guidedLevel === 2 &&
+    (guidedL2Phase === "intro" || guidedL2Phase === "isolation");
+  const guidedTourOpen =
+    guidedLevel !== null &&
+    phase === "building" &&
+    config.level === guidedLevel &&
+    (guidedLevel !== 2 || guidedL2TourActive);
+  const tourOpen = showHowToPlay || guidedTourOpen;
+  // L1 guided uses the scrim/match gate to block submit — keep Check enabled.
+  // L2 intro/isolation and non-guided overlays disable the button outright.
+  const blockCheck =
+    showHowToPlay ||
+    (guidedLevel === 2 &&
+      (guidedL2Phase === "intro" || guidedL2Phase === "isolation"));
+
+  const launchHowToPlay = useCallback(() => {
+    if (isDaily) {
+      onStartTutorial?.();
+      return;
+    }
+    if (config.level === 1) {
+      actions.startTutorial(1);
+      setGuidedLevel(1);
+      setGuidedL2Phase(null);
+    } else if (config.level === 2) {
+      actions.startTutorial(2);
+      setGuidedLevel(2);
+      setGuidedL2Phase("intro");
+    } else {
+      setTourStartAtFocus(false);
+      setShowHowToPlay(true);
+    }
+  }, [isDaily, onStartTutorial, config.level, actions]);
 
   // From the daily feedback tooltip: jump straight to the "Focus a layer" step.
   const openHowToPlayAtFocus = useCallback(() => {
@@ -98,10 +209,54 @@ export function Puzzle({ puzzle, onHome, onRemix }: PuzzleProps) {
     setShowHowToPlay(true);
   }, [actions]);
 
+  const handleGuidedSegmentComplete = useCallback(
+    (segment: GuidedSegment) => {
+      if (segment === "l2-intro") {
+        setGuidedL2Phase("freebuild");
+        return;
+      }
+      // Isolation lesson done — back to the grid; submit when they're ready.
+      setGuidedL2Phase("postIsolation");
+    },
+    []
+  );
+
+  const handleTourClose = useCallback(() => {
+    setShowHowToPlay(false);
+    setTourStartAtFocus(false);
+    if (guidedL2Phase === "isolation") {
+      setGuidedL2Phase("postIsolation");
+      return;
+    }
+    setGuidedLevel(null);
+    setGuidedL2Phase(null);
+  }, [guidedL2Phase]);
+
   const handleCheck = useCallback(() => {
+    // Level-2 guided free build: defer the result until the isolation lesson runs.
+    if (guidedLevel === 2 && guidedL2Phase === "freebuild") {
+      const perfect = missingCount === 0 && extraCount === 0;
+      const usedPeek = peekedSounds.size > 0;
+      setIsolationVariant(
+        !perfect ? "missed" : usedPeek ? "perfectWithPeek" : "perfectNoPeek"
+      );
+      setGuidedL2Phase("isolation");
+      return;
+    }
+    if (guidedLevel === 2 && guidedL2Phase === "postIsolation") {
+      setGuidedLevel(null);
+      setGuidedL2Phase(null);
+    }
     setShowHowToPlay(false);
     actions.check();
-  }, [actions]);
+  }, [
+    guidedLevel,
+    guidedL2Phase,
+    missingCount,
+    extraCount,
+    peekedSounds.size,
+    actions,
+  ]);
 
   // Daily post-exhaustion Remix: encode the grid shown as "Your beat" into sandbox.
   const handleRemix = useCallback(() => {
@@ -140,7 +295,9 @@ export function Puzzle({ puzzle, onHome, onRemix }: PuzzleProps) {
       <Header
         mode={isDaily ? "daily" : "practice"}
         onHome={onHome}
-        onHowToPlay={isDaily ? undefined : openHowToPlay}
+        onHowToPlay={
+          isDaily || helpInBuildRow ? undefined : launchHowToPlay
+        }
         levelSelect={
           !isDaily && phase !== "result"
             ? {
@@ -159,11 +316,11 @@ export function Puzzle({ puzzle, onHome, onRemix }: PuzzleProps) {
       ) : (
         <main className="stage" data-tour="stage">
           <div className="build-prompt">
-            {isDaily ? (
+            {helpInBuildRow ? (
               <button
                 type="button"
-                className="btn btn--sm btn--primary build-prompt__help"
-                onClick={openHowToPlay}
+                className="btn btn--primary build-prompt__help"
+                onClick={launchHowToPlay}
                 aria-label="How to play"
               >
                 How to play
@@ -179,12 +336,17 @@ export function Puzzle({ puzzle, onHome, onRemix }: PuzzleProps) {
           <div className="panel">
             <TransportControls
               source={source}
-              canCheck={hasHits && !showHowToPlay}
+              canCheck={hasHits && !blockCheck}
               isolatedLabel={formatIsolatedLabel(isolatedSounds)}
               onPlayTarget={actions.playTarget}
               onPlayPlayer={actions.playPlayer}
               onStop={actions.stop}
               onCheck={handleCheck}
+              dailyTries={
+                isDaily
+                  ? { remaining: triesRemaining, max: DAILY_MAX_TRIES }
+                  : undefined
+              }
             />
           </div>
 
@@ -192,6 +354,9 @@ export function Puzzle({ puzzle, onHome, onRemix }: PuzzleProps) {
             <div className={`attempt-tip attempt-tip--${tipState}`} role="status">
               <span className="attempt-tip__text">
                 {shownFeedback.accuracy}% match
+              </span>
+              <span className="attempt-tip__tries">
+                {triesRemaining} of {DAILY_MAX_TRIES} tries left
               </span>
               {canPeek && (
                 <span className="attempt-tip__help">
@@ -217,11 +382,29 @@ export function Puzzle({ puzzle, onHome, onRemix }: PuzzleProps) {
           )}
 
           <div className="panel" data-tour="grid">
-            <div className="panel__head">
-              <span className="label">
-                Step grid
+            {/* Grid header: loop + note caption + clear; mobile stacks note under loop. */}
+            <div className="panel__head panel__head--grid">
+              <div className="panel__head-grid-left">
+                <button
+                  type="button"
+                  className={`loop-btn${loopPlayback && loopEnabled ? " loop-btn--on" : ""}`}
+                  data-tour="loop"
+                  aria-pressed={loopEnabled && loopPlayback}
+                  disabled={!loopEnabled}
+                  aria-label={
+                    !loopEnabled
+                      ? "Loop unlocks on level 2"
+                      : loopPlayback
+                        ? "Loop on. Tap to play once."
+                        : "Loop off. Tap to loop playback."
+                  }
+                  onClick={actions.toggleLoop}
+                >
+                  <LoopIcon className="loop-btn__icon" />
+                  Loop
+                </button>
                 <span className="grid-note">{gridResolutionLabel(config.steps)}</span>
-              </span>
+              </div>
               <div className="panel__head-right">
                 {isDaily && (
                   <span className="build-prompt__tries">
@@ -230,12 +413,13 @@ export function Puzzle({ puzzle, onHome, onRemix }: PuzzleProps) {
                 )}
                 <button
                   type="button"
-                  className="btn btn--sm"
+                  className="btn btn--sm btn--clear"
                   onClick={handleClear}
                   disabled={!hasHits}
                   aria-label="Clear grid"
                 >
-                  ⌫ Clear
+                  <ClearIcon className="clear-btn__icon" />
+                  Clear
                 </button>
               </div>
             </div>
@@ -245,9 +429,13 @@ export function Puzzle({ puzzle, onHome, onRemix }: PuzzleProps) {
                 pattern={player}
                 steps={config.steps}
                 playhead={gridPlayhead}
-                onToggle={phase === "result" ? undefined : actions.toggleCell}
+                onToggle={
+                  phase === "result" || tourBlocksGridPlacement
+                    ? undefined
+                    : actions.toggleCell
+                }
                 onSoundPreview={phase === "result" ? undefined : actions.auditionSound}
-                readOnly={phase === "result"}
+                readOnly={phase === "result" || tourBlocksGridPlacement}
                 cellResults={phase === "result" && score ? score.perCell : undefined}
               />
             </div>
@@ -299,19 +487,37 @@ export function Puzzle({ puzzle, onHome, onRemix }: PuzzleProps) {
           onRetry={isDaily ? actions.continueDaily : actions.retry}
           onNext={actions.nextLevel}
           onHome={onHome}
+          onGoDaily={!isDaily ? onGoDaily : undefined}
           onRemix={isDaily && onRemix ? handleRemix : undefined}
         />
       )}
       {burst && <ClearBurst particles={burst} onDone={dismissBurst} />}
       <HowToPlayTour
-        open={showHowToPlay}
-        onClose={() => setShowHowToPlay(false)}
+        open={tourOpen}
+        onClose={handleTourClose}
         source={source}
         isolatedSounds={isolatedSounds}
         placedCount={placedCount}
+        missingCount={missingCount}
+        extraCount={extraCount}
         canPeek={canPeek}
+        guided={guidedTourOpen}
+        level={config.level}
+        overlapStep={overlapStep}
         startAtFocusStep={tourStartAtFocus}
+        guidedSegment={
+          guidedLevel === 2 && guidedL2Phase === "intro"
+            ? "l2-intro"
+            : guidedLevel === 2 && guidedL2Phase === "isolation"
+              ? "l2-isolation"
+              : undefined
+        }
+        isolationVariant={isolationVariant}
+        onGuidedSegmentComplete={handleGuidedSegmentComplete}
         onStopPlayback={actions.stop}
+        playhead={playhead}
+        loopPlayback={loopPlayback}
+        onGridPlacementBlocked={setTourBlocksGridPlacement}
       />
     </>
   );

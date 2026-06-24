@@ -3,6 +3,8 @@ import type { LevelConfig, Pattern, Score } from "../types";
 import type { MelodyResolver } from "../game/melody";
 import { MAX_PRACTICE_LEVEL } from "../game/dev";
 import { gradeLabel } from "../game/scoring";
+import { useMobileLayout } from "../hooks/useMobileLayout";
+import { barSlotsFor } from "../game/grid";
 import { buildAudioCaption, SHARE_URL } from "../game/share";
 import { useBeatShare } from "../hooks/useBeatShare";
 import { Grid } from "./Grid";
@@ -27,6 +29,8 @@ interface ResultModalProps {
   onHome?: () => void;
   /** Daily exhausted: open sandbox with the player's submitted grid. */
   onRemix?: () => void;
+  /** Practice: after the final level, route the player to the Daily Puzzle. */
+  onGoDaily?: () => void;
 }
 
 /** Result card stays 440px wide below 760px — match that for 16-step 8+8 stacking. */
@@ -54,6 +58,7 @@ export function ResultModal({
   onNext,
   onHome,
   onRemix,
+  onGoDaily,
 }: ResultModalProps) {
   const { toast, share } = useBeatShare({
     pattern: player,
@@ -103,6 +108,13 @@ export function ResultModal({
     mq.addEventListener("change", sync);
     return () => mq.removeEventListener("change", sync);
   }, []);
+
+  const mobileLayout = useMobileLayout();
+
+  // Any grid spread on the 16-slot bar (level 1–2 = 4-step, 3–5 = 8-step, 6+ =
+  // 16-step) stacks 8+8 in the result card on phone/narrow — same as daily.
+  const forceResultWrap8 =
+    (narrowLayout || mobileLayout) && barSlotsFor(config.steps) >= 16;
 
   // Share button wrapped with a tooltip bubble that pops up over it on copy
   // (used in both the daily and practice action rows).
@@ -178,7 +190,7 @@ export function ResultModal({
                 playhead={-1}
                 readOnly
                 cellResults={score.perCell}
-                forceWrap8={narrowLayout && config.steps >= 16}
+                forceWrap8={forceResultWrap8}
               />
             </div>
           </div>
@@ -192,7 +204,7 @@ export function ResultModal({
                 steps={config.steps}
                 playhead={-1}
                 readOnly
-                forceWrap8={narrowLayout && config.steps >= 16}
+                forceWrap8={forceResultWrap8}
               />
             </div>
           </div>
@@ -228,10 +240,17 @@ export function ResultModal({
               <button className="btn" onClick={onRetry}>
                 Retry
               </button>
-              {level < MAX_PRACTICE_LEVEL && (
+              {level < MAX_PRACTICE_LEVEL ? (
                 <button className="btn btn--primary" onClick={onNext}>
                   Next ▸
                 </button>
+              ) : (
+                onGoDaily && (
+                  // Cleared the last practice level — point players at the Daily.
+                  <button className="btn btn--primary" onClick={onGoDaily}>
+                    Play the Daily Puzzle ▸
+                  </button>
+                )
               )}
             </>
           )}

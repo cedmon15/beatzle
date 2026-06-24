@@ -1,113 +1,271 @@
 import { test, expect } from "@playwright/test";
 
-// Behavioral validation of the how-to tour, including the layer-isolation step.
-// Runs on all viewport projects so callout placement cannot block controls.
+// Behavioral validation of the guided "How to play" tutorial. "How to play" now
+// routes into a scripted run of Practice levels 1 (basics + slow-unlock) and 2
+// (layer isolation on the Boom/Crack overlap). Runs on all viewport projects so
+// callout placement cannot block controls.
 
-async function openDailyTour(page: import("@playwright/test").Page) {
+type Page = import("@playwright/test").Page;
+type TestInfo = import("@playwright/test").TestInfo;
+
+/** Phone project matches the 640px mobile-layout breakpoint in HowToPlayTour. */
+function isPhone(testInfo: TestInfo) {
+  return testInfo.project.name === "phone";
+}
+
+function l1StepCount(testInfo: TestInfo) {
+  return isPhone(testInfo) ? 8 : 7;
+}
+
+/** Launch the guided tutorial from the Home menu's prominent How-to-play button. */
+async function openGuidedTour(page: Page) {
   await page.goto("/");
-  await page.getByRole("button", { name: /daily puzzle/i }).click();
   await page.getByRole("button", { name: /how to play/i }).click();
   await expect(page.getByRole("dialog", { name: /how to play/i })).toBeVisible();
 }
 
-test("daily tour — full step progression with layer isolation last", async ({ page }) => {
-  test.setTimeout(60_000);
-  await openDailyTour(page);
-  const tour = page.getByRole("dialog", { name: /how to play/i });
+/** Real (interactive) grid cells — spacers are aria-hidden divs without data-step. */
+const realCells = (page: Page) => page.locator('[data-tour="grid"] button.cell');
 
-  // 7 steps on daily (multi-sound kit); focus layer is last.
-  await expect(tour.getByText("1 / 7")).toBeVisible();
-  await expect(tour.getByRole("heading", { name: /your goal/i })).toBeVisible();
+/** Advance past the optional phone-only stacked-view step (step 4 on mobile). */
+async function advancePastStackedViewIfPhone(
+  tour: ReturnType<Page["getByRole"]>,
+  testInfo: TestInfo
+) {
+  if (!isPhone(testInfo)) return;
+  await expect(tour.getByRole("heading", { name: /stacked view/i })).toBeVisible();
+  await tour.getByRole("button", { name: /^next$/i }).click();
+}
+
+/** Walk the guided level-1 steps up to (and including) clearing the placement gate. */
+async function advanceL1ToHearYours(
+  page: Page,
+  tour: ReturnType<Page["getByRole"]>,
+  testInfo: TestInfo
+) {
+  await tour.getByRole("button", { name: /continue/i }).click(); // 1 → 2
+  await page.getByRole("button", { name: /play the beat/i }).click();
+  await tour.getByRole("button", { name: /^next$/i }).click(); // 2 → 3
+  await tour.getByRole("button", { name: /^next$/i }).click(); // 3 → 4
+  await advancePastStackedViewIfPhone(tour, testInfo);
+  await tour.getByRole("button", { name: /^next$/i }).click(); // tap to place → slow
+  await tour.getByRole("button", { name: /^next$/i }).click(); // slow → hear yours
+  await expect(tour.getByRole("heading", { name: /hear yours/i })).toBeVisible();
+}
+
+/** Level-2 intro: two sounds → tap loop → beat marker → your turn (overlay closes on Got it). */
+async function advanceL2Intro(page: Page, tour: ReturnType<Page["getByRole"]>) {
+  await expect(tour.getByRole("heading", { name: /two sounds now/i })).toBeVisible();
+  await tour.getByRole("button", { name: /continue/i }).click();
+  await expect(tour.getByRole("heading", { name: /loop it/i })).toBeVisible();
+  await page.locator('[data-tour="loop"]').click();
+  await expect(tour.getByRole("heading", { name: /beat 1 again/i })).toBeVisible();
+  await page.getByRole("button", { name: /play the beat/i }).click();
+  await tour.getByRole("button", { name: /^next$/i }).click();
+  await expect(tour.getByRole("heading", { name: /your turn/i })).toBeVisible();
+  await tour.getByRole("button", { name: /got it/i }).click();
+}
+
+/** Complete the post-submit isolation lesson (preamble → arm → play → Got it). */
+async function completeL2Isolation(
+  page: Page,
+  tour: ReturnType<Page["getByRole"]>
+) {
+  // Preamble is step 1 — the footer shows Continue, not Next.
+  await tour.getByRole("button", { name: /continue|next/i }).click();
+  await expect(tour.getByRole("heading", { name: /isolate a layer/i })).toBeVisible();
+  await page.locator('[data-tour="palette"] [data-sound="bass"]').click();
+  await page.getByRole("button", { name: /play the beat/i }).click();
+  await expect(tour.getByText(/only the booms/i)).toBeVisible();
+  await tour.getByRole("button", { name: /got it/i }).click();
+}
+
+/** Deterministic level-2 target: bass @ 0,3 and snare @ 1,3 (row-major cells). */
+async function fillLevel2Target(page: Page) {
+  const cells = realCells(page);
+  await cells.nth(0).click();
+  await cells.nth(3).click();
+  await cells.nth(5).click();
+  await cells.nth(7).click();
+}
+
+/** Enter practice building on a given level (skips intro when resuming). */
+async function enterPracticeLevel(page: Page, level: number) {
+  await page.goto("/#/practice");
+  const start = page.getByRole("button", { name: /^start/i });
+  if (await start.isVisible()) await start.click();
+  if (level !== 1) {
+    await page.locator(`[data-level="${level}"]`).click();
+  }
+}
+
+test("how to play launches the guided level-1 tutorial", async ({ page }, testInfo) => {
+  test.setTimeout(60_000);
+  await openGuidedTour(page);
+  const tour = page.getByRole("dialog", { name: /how to play/i });
+  const total = l1StepCount(testInfo);
+
+  // Level 1 is single-sound: 7 steps on desktop/tablet, 8 on phone (+ stacked view).
+  await expect(tour.getByText(`1 / ${total}`)).toBeVisible();
+  await expect(tour.getByRole("heading", { name: /welcome/i })).toBeVisible();
   await tour.getByRole("button", { name: /continue/i }).click();
 
-  // Step 2 — play target, then stop.
-  await expect(tour.getByText("2 / 7")).toBeVisible();
+  // Step 2 — play target, then Next (can replay before advancing).
+  await expect(tour.getByText(`2 / ${total}`)).toBeVisible();
   await expect(tour.getByRole("heading", { name: /hear the beat/i })).toBeVisible();
+  await expect(tour.getByRole("button", { name: /^next$/i })).toBeDisabled();
   await page.getByRole("button", { name: /play the beat/i }).click();
-  await expect(tour.getByText(/press stop/i)).toBeVisible();
-  await page.getByRole("button", { name: /stop/i }).first().click();
+  await expect(tour.getByText(/wait for it to finish|press stop/i)).toBeVisible();
+  await expect(tour.getByRole("button", { name: /^next$/i })).toBeEnabled();
+  await tour.getByRole("button", { name: /^next$/i }).click();
 
-  // Step 3 — preview via row label (not kit isolation).
-  await expect(tour.getByText("3 / 7")).toBeVisible();
-  await expect(tour.getByRole("heading", { name: /hear each sound/i })).toBeVisible();
+  // Step 3 — preview via the row label.
+  await expect(tour.getByText(`3 / ${total}`)).toBeVisible();
+  await expect(tour.getByRole("heading", { name: /hear the sound/i })).toBeVisible();
   await page.locator('[data-tour="grid-label"]').first().click();
   await tour.getByRole("button", { name: /^next$/i }).click();
 
-  // Step 4 — grid.
+  // Step 4 — stacked view on phone, tap to place on desktop/tablet.
+  if (isPhone(testInfo)) {
+    await expect(tour.getByText(`4 / ${total}`)).toBeVisible();
+    await expect(tour.getByRole("heading", { name: /stacked view/i })).toBeVisible();
+    await expect(tour.getByText(/two rows/i)).toBeVisible();
+    await tour.getByRole("button", { name: /^next$/i }).click();
+  }
   await expect(tour.getByRole("heading", { name: /tap to place/i })).toBeVisible();
   await tour.getByRole("button", { name: /^next$/i }).click();
 
-  // Step 5 — gated: place 3 shapes first, then play yours and stop.
-  await expect(tour.getByRole("heading", { name: /hear yours/i })).toBeVisible();
-  const cells = page.locator('[data-tour="grid"] .cell');
-  await cells.nth(0).click();
-  await cells.nth(1).click();
-  await cells.nth(2).click();
+  // Slow-unlock explainer — step 5 on desktop, step 6 on phone.
+  const slowStep = isPhone(testInfo) ? 6 : 5;
+  await expect(tour.getByText(`${slowStep} / ${total}`)).toBeVisible();
+  await expect(tour.getByRole("heading", { name: /start you slow/i })).toBeVisible();
+  await expect(tour.getByText(/spaced-out notes/i)).toBeVisible();
+  await expect(tour.getByText(/unlock as you go/i)).toBeVisible();
+  await tour.getByRole("button", { name: /^next$/i }).click();
+
+  // Hear yours — gated: place 2 shapes, then play yours and stop.
+  const hearYoursStep = isPhone(testInfo) ? 7 : 6;
+  await expect(tour.getByText(`${hearYoursStep} / ${total}`)).toBeVisible();
+  await expect(tour.getByText(/place at least.*2 shapes/i)).toBeVisible();
+  await realCells(page).nth(0).click();
+  await realCells(page).nth(1).click();
+  await expect(tour.getByText(/press play yours to compare/i)).toBeVisible();
   await page.getByRole("button", { name: /play yours/i }).click();
   await page.getByRole("button", { name: /stop/i }).first().click();
 
-  // Step 6 — score (Next, not Got it).
-  await expect(tour.getByText("6 / 7")).toBeVisible();
-  await expect(tour.getByRole("heading", { name: /score it/i })).toBeVisible();
-  await tour.getByRole("button", { name: /^next$/i }).click();
-
-  // Step 7 — focus a layer: arm on kit, play target, Got it closes tour.
-  await expect(tour.getByText("7 / 7")).toBeVisible();
-  await expect(tour.getByRole("heading", { name: /focus a layer/i })).toBeVisible();
-  await page.locator('[data-tour="palette"] .chip').first().click();
-  await expect(tour.getByText(/layer focused/i)).toBeVisible();
-  await page.getByRole("button", { name: /play the beat/i }).click();
-  await expect(page.getByRole("button", { name: /stop · hearing/i })).toBeVisible();
-  await expect(tour.getByText(/you heard one layer/i)).toBeVisible();
-  await tour.getByRole("button", { name: /got it/i }).click();
-  await expect(tour).toBeHidden();
+  // Match it: with only 2 of 4 shapes down, submit stays locked behind the scrim.
+  await expect(tour.getByText(`${total} / ${total}`)).toBeVisible();
+  await expect(tour.getByRole("heading", { name: /match it/i })).toBeVisible();
+  await expect(tour.getByText(/missing.*2 shapes/i)).toBeVisible();
+  await expect(tour.getByRole("button", { name: /got it/i })).toBeHidden();
+  await expect(tour.getByRole("button", { name: /^next$/i })).toBeHidden();
+  // Submit is inert until the grid matches — clicking Check is blocked by the scrim.
+  await expect(
+    page.getByRole("button", { name: /check it/i }).click({ timeout: 1000 })
+  ).rejects.toThrow();
 });
 
-test("practice level 1 tour — skips focus step (single sound)", async ({ page }) => {
-  await page.goto("/");
-  await page.getByRole("button", { name: /practice/i }).click();
-  await page.getByRole("button", { name: /^start/i }).click();
-  await page.getByRole("button", { name: /how to play/i }).click();
-
+test("level 1 → level 2 bridge: free build then isolation after submit", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(60_000);
+  await openGuidedTour(page);
   const tour = page.getByRole("dialog", { name: /how to play/i });
-  await expect(tour.getByText("1 / 6")).toBeVisible();
-  await tour.getByRole("button", { name: /continue/i }).click();
 
-  // Step 2 — hear the beat.
-  await page.getByRole("button", { name: /play the beat/i }).click();
+  await advanceL1ToHearYours(page, tour, testInfo);
+  await realCells(page).nth(0).click();
+  await realCells(page).nth(1).click();
+  await page.getByRole("button", { name: /play yours/i }).click();
   await page.getByRole("button", { name: /stop/i }).first().click();
 
-  // Level 1 skips "Focus a layer"; next is row-label preview.
-  await expect(tour.getByText("3 / 6")).toBeVisible();
-  await expect(tour.getByRole("heading", { name: /hear each sound/i })).toBeVisible();
-  await expect(tour.getByRole("heading", { name: /focus a layer/i })).toBeHidden();
+  // Match it: fill the remaining gaps so the grid matches, which unlocks submit.
+  await expect(tour.getByRole("heading", { name: /match it/i })).toBeVisible();
+  await realCells(page).nth(2).click();
+  await realCells(page).nth(3).click();
+  await page.getByRole("button", { name: /check it/i }).click();
+  await expect(tour).toBeHidden();
+
+  // Result modal's Next ▸ advances to level 2 and the intro overlay resumes there.
+  await page.getByRole("button", { name: /^next ▸$/i }).click();
+  await expect(tour.getByText("1 / 4")).toBeVisible();
+  await advanceL2Intro(page, tour);
+  await expect(tour).toBeHidden();
+
+  // Free build — imperfect submit triggers the missed isolation lesson.
+  await realCells(page).nth(0).click();
+  await page.getByRole("button", { name: /check it/i }).click();
+  await expect(tour.getByRole("heading", { name: /catch what you missed/i })).toBeVisible();
+  await expect(tour.getByText(/same step/i)).toBeVisible();
+  await completeL2Isolation(page, tour);
+  await expect(tour).toBeHidden();
+  await page.getByRole("button", { name: /check it/i }).click();
+  await expect(page.getByRole("dialog", { name: /results/i })).toBeVisible();
 });
 
-test("focus-to-kit transition — isolation hint stays after hear the beat", async ({
+test("level 2 perfect submit without peek shows pro-tip isolation lesson", async ({
   page,
 }) => {
-  // Regression: focus step used to auto-advance into hear-the-sounds while
-  // target playback was still active, leaving palette stuck in peek mode.
-  await openDailyTour(page);
+  test.setTimeout(60_000);
+  await enterPracticeLevel(page, 2);
+  await page.getByRole("button", { name: /how to play/i }).click();
   const tour = page.getByRole("dialog", { name: /how to play/i });
+  await advanceL2Intro(page, tour);
+  await fillLevel2Target(page);
+  await page.getByRole("button", { name: /check it/i }).click();
+  await expect(tour.getByRole("heading", { name: /focus a layer/i })).toBeVisible();
+  await expect(tour.getByText(/perfect match/i)).toBeVisible();
+  await completeL2Isolation(page, tour);
+  await expect(tour).toBeHidden();
+  await page.getByRole("button", { name: /check it/i }).click();
+  await expect(page.getByRole("dialog", { name: /results/i })).toBeVisible();
+});
 
+test("practice level 2 how to play opens the level-2 tutorial", async ({ page }) => {
+  await enterPracticeLevel(page, 2);
+  await page.getByRole("button", { name: /how to play/i }).click();
+  const tour = page.getByRole("dialog", { name: /how to play/i });
+  await expect(tour.getByRole("heading", { name: /two sounds now/i })).toBeVisible();
+  await expect(page.locator('[data-level="2"]')).toBeVisible();
+});
+
+test("level 2 loop tutorial waits for the player to turn loop on", async ({ page }) => {
+  await enterPracticeLevel(page, 2);
+  const loopBtn = page.locator('[data-tour="loop"]');
+  await expect(loopBtn).toHaveAttribute("aria-pressed", "false");
+
+  await page.getByRole("button", { name: /how to play/i }).click();
+  const tour = page.getByRole("dialog", { name: /how to play/i });
   await tour.getByRole("button", { name: /continue/i }).click();
-  await page.getByRole("button", { name: /play the beat/i }).click();
-  await page.getByRole("button", { name: /stop/i }).first().click();
+  await expect(tour.getByRole("heading", { name: /loop it/i })).toBeVisible();
+  await expect(loopBtn).toHaveAttribute("aria-pressed", "false");
+  await expect(tour.getByRole("button", { name: /^next$/i })).toBeHidden();
 
-  await expect(tour.getByRole("heading", { name: /hear each sound/i })).toBeVisible();
-  // Multi-sound daily: isolation hint is always shown (not gated on playback).
-  await expect(page.getByText(/focus that layer/i)).toBeVisible();
+  await loopBtn.click();
+  await expect(loopBtn).toHaveClass(/loop-btn--on/);
+  await expect(tour.getByRole("heading", { name: /beat 1 again/i })).toBeVisible();
+  await expect(tour.getByRole("button", { name: /^next$/i })).toBeDisabled();
+  await page.getByRole("button", { name: /play the beat/i }).click();
+  await expect(tour.getByRole("button", { name: /^next$/i })).toBeEnabled();
+  await tour.getByRole("button", { name: /^next$/i }).click();
+  await expect(tour.getByRole("heading", { name: /your turn/i })).toBeVisible();
+});
+
+test("level 3+ how to play opens generic tour without resetting level", async ({
+  page,
+}) => {
+  await enterPracticeLevel(page, 3);
+  await page.getByRole("button", { name: /how to play/i }).click();
+  const tour = page.getByRole("dialog", { name: /how to play/i });
+  await expect(tour.getByRole("heading", { name: /your goal/i })).toBeVisible();
+  await expect(page.locator('[data-level="3"]')).toBeVisible();
 });
 
 test("non-highlighted controls are inert — scrim blocks all but the lit target", async ({
   page,
-}) => {
-  await openDailyTour(page);
+}, testInfo) => {
+  await openGuidedTour(page);
   const tour = page.getByRole("dialog", { name: /how to play/i });
   await tour.getByRole("button", { name: /continue/i }).click();
-
-  // Step 2 highlights "Play the beat"; "Play yours" / "Check it" must be inert.
   await expect(tour.getByRole("heading", { name: /hear the beat/i })).toBeVisible();
 
   // Hit-test the center of each control: the lit one reaches itself, the others
@@ -127,96 +285,53 @@ test("non-highlighted controls are inert — scrim blocks all but the lit target
       return "other";
     }, label.source);
 
-  // The lit control reaches itself; the others are covered (by the scrim, or by
-  // the callout) — either way they cannot be clicked.
   expect(await topAt(/play the beat/i)).toBe("reachable");
   expect(await topAt(/play yours/i)).not.toBe("reachable");
   expect(await topAt(/check it/i)).not.toBe("reachable");
 
-  // Sanity: actually clicking the blocked control is intercepted by the scrim,
-  // so playback never starts and the tour stays on step 2.
+  // Clicking the blocked control is intercepted by the scrim, so the tour stays put.
   await expect(
     page.getByRole("button", { name: /play yours/i }).click({ timeout: 1000 })
   ).rejects.toThrow();
-  await expect(tour.getByText("2 / 7")).toBeVisible();
+  await expect(tour.getByText(`2 / ${l1StepCount(testInfo)}`)).toBeVisible();
 });
 
-test("hear yours step is gated — needs 3 shapes before Play yours unlocks", async ({
+test("hear yours step is gated — needs 2 shapes before Play yours unlocks", async ({
   page,
-}) => {
-  await openDailyTour(page);
+}, testInfo) => {
+  await openGuidedTour(page);
   const tour = page.getByRole("dialog", { name: /how to play/i });
-
-  // Walk to the "Hear yours" step without placing (continue → play/stop → next → next).
-  await tour.getByRole("button", { name: /continue/i }).click();
-  await page.getByRole("button", { name: /play the beat/i }).click();
-  await page.getByRole("button", { name: /stop/i }).first().click();
-  await tour.getByRole("button", { name: /^next$/i }).click(); // past kit
-  await tour.getByRole("button", { name: /^next$/i }).click(); // past grid
-  await expect(tour.getByRole("heading", { name: /hear yours/i })).toBeVisible();
+  await advanceL1ToHearYours(page, tour, testInfo);
 
   // Locked: gate copy is shown and Play yours is inert (scrim blocks it).
-  await expect(tour.getByText(/place at least.*3 shapes/i)).toBeVisible();
+  await expect(tour.getByText(/place at least.*2 shapes/i)).toBeVisible();
   await expect(
     page.getByRole("button", { name: /play yours/i }).click({ timeout: 1000 })
   ).rejects.toThrow();
 
-  // Place three shapes; the gate releases and the unlock copy appears.
-  const cells = page.locator('[data-tour="grid"] .cell');
-  await cells.nth(0).click();
-  await cells.nth(1).click();
-  await cells.nth(2).click();
+  // Place two shapes; the gate releases and the unlock copy appears.
+  await realCells(page).nth(0).click();
+  await realCells(page).nth(1).click();
   await expect(tour.getByText(/press play yours to compare/i)).toBeVisible();
-
-  // Unlocked: Play yours now works and the play→stop flow advances to "Score it".
   await page.getByRole("button", { name: /play yours/i }).click();
   await page.getByRole("button", { name: /stop/i }).first().click();
-  await expect(tour.getByRole("heading", { name: /score it/i })).toBeVisible();
+  await expect(tour.getByRole("heading", { name: /match it/i })).toBeVisible();
 });
 
-test("step 4 always needs Next — placing shapes does not auto-advance", async ({
+test("tap-to-place step lets the player scroll freely — no snap-back", async ({
   page,
-}) => {
-  await openDailyTour(page);
+}, testInfo) => {
+  await openGuidedTour(page);
   const tour = page.getByRole("dialog", { name: /how to play/i });
 
   await tour.getByRole("button", { name: /continue/i }).click();
   await page.getByRole("button", { name: /play the beat/i }).click();
-  await page.getByRole("button", { name: /stop/i }).first().click();
-  await tour.getByRole("button", { name: /^next$/i }).click(); // past kit
+  await tour.getByRole("button", { name: /^next$/i }).click(); // 2 → 3
+  await tour.getByRole("button", { name: /^next$/i }).click(); // 3 → 4 (stacked view on phone)
+  await advancePastStackedViewIfPhone(tour, testInfo);
   await expect(tour.getByRole("heading", { name: /tap to place/i })).toBeVisible();
 
-  // Placing 3 shapes must NOT move the player off the build step.
-  const cells = page.locator('[data-tour="grid"] .cell');
-  await cells.nth(0).click();
-  await cells.nth(1).click();
-  await cells.nth(2).click();
-  await expect(tour.getByRole("heading", { name: /tap to place/i })).toBeVisible();
-  await expect(tour.getByRole("heading", { name: /hear yours/i })).toBeHidden();
-
-  // Next then lands on the already-unlocked play step; Back returns to the grid.
-  await tour.getByRole("button", { name: /^next$/i }).click();
-  await expect(tour.getByRole("heading", { name: /hear yours/i })).toBeVisible();
-  await expect(tour.getByText(/press play yours to compare/i)).toBeVisible();
-  await tour.getByRole("button", { name: /back/i }).click();
-  await expect(tour.getByRole("heading", { name: /tap to place/i })).toBeVisible();
-  await expect(tour.getByRole("heading", { name: /hear yours/i })).toBeHidden();
-});
-
-test("step 4 lets the player scroll freely — no snap-back to the target", async ({
-  page,
-}) => {
-  await openDailyTour(page);
-  const tour = page.getByRole("dialog", { name: /how to play/i });
-
-  await tour.getByRole("button", { name: /continue/i }).click();
-  await page.getByRole("button", { name: /play the beat/i }).click();
-  await page.getByRole("button", { name: /stop/i }).first().click();
-  await tour.getByRole("button", { name: /^next$/i }).click(); // past kit
-  await expect(tour.getByRole("heading", { name: /tap to place/i })).toBeVisible();
-
-  // Scroll to a chosen offset; the tour must leave it there (older code yanked the
-  // page back to the target on every scroll event).
+  // Scroll to a chosen offset; the tour must leave it there.
   const maxScroll = await page.evaluate(
     () => document.documentElement.scrollHeight - window.innerHeight
   );
@@ -225,4 +340,88 @@ test("step 4 lets the player scroll freely — no snap-back to the target", asyn
   await page.waitForTimeout(300);
   const got = await page.evaluate(() => window.scrollY);
   expect(Math.abs(got - want)).toBeLessThan(8);
+});
+
+test("clearing the last practice level points the player to the Daily", async ({
+  page,
+}) => {
+  await page.goto("/#/practice");
+  await page.getByRole("button", { name: /^start/i }).click();
+
+  // Jump to the last practice level via the header picker (all levels selectable).
+  await page.locator('[data-level="6"]').click();
+  await realCells(page).first().click();
+  await page.getByRole("button", { name: /check it/i }).click();
+
+  const daily = page.getByRole("button", { name: /play the daily puzzle/i });
+  await expect(daily).toBeVisible();
+  await daily.click();
+  await expect(page).toHaveURL(/#\/daily/);
+});
+
+test("daily 'isolate a layer' link still opens the in-place focus tour", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: /daily puzzle/i }).click();
+
+  // Submit a (non-perfect) first attempt to surface the inline feedback link.
+  await realCells(page).first().click();
+  await page.getByRole("button", { name: /check it/i }).click();
+  await page.getByRole("button", { name: /isolating a layer/i }).click();
+
+  // In-place tour opens directly on the "Focus a layer" step (daily context).
+  const tour = page.getByRole("dialog", { name: /how to play/i });
+  await expect(tour).toBeVisible();
+  await expect(tour.getByRole("heading", { name: /focus a layer/i })).toBeVisible();
+});
+
+test("level 1 unlocks submit only once the grid matches the target", async ({
+  page,
+}, testInfo) => {
+  await openGuidedTour(page);
+  const tour = page.getByRole("dialog", { name: /how to play/i });
+
+  await advanceL1ToHearYours(page, tour, testInfo);
+  // Two of four hits placed → the "Match it" gate coaches the diff and blocks submit.
+  await realCells(page).nth(0).click();
+  await realCells(page).nth(1).click();
+  await page.getByRole("button", { name: /play yours/i }).click();
+  await page.getByRole("button", { name: /stop/i }).first().click();
+  await expect(tour.getByRole("heading", { name: /match it/i })).toBeVisible();
+  await expect(tour.getByText(/doesn.t sound quite right/i)).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /check it/i }).click({ timeout: 1000 })
+  ).rejects.toThrow();
+
+  // Complete the beat (all four hits) → the gate copy clears and Check unlocks.
+  await realCells(page).nth(2).click();
+  await realCells(page).nth(3).click();
+  await expect(tour.getByText(/press.*check it/i)).toBeVisible();
+  await page.getByRole("button", { name: /check it/i }).click();
+  await expect(page.getByRole("dialog", { name: /results/i })).toBeVisible();
+});
+
+test("retry after a guided submit does not restart the tour", async ({ page }, testInfo) => {
+  await openGuidedTour(page);
+  const tour = page.getByRole("dialog", { name: /how to play/i });
+
+  // Match the level-1 beat fully (the only way to submit during the tour), check it.
+  await advanceL1ToHearYours(page, tour, testInfo);
+  await realCells(page).nth(0).click();
+  await realCells(page).nth(1).click();
+  await page.getByRole("button", { name: /play yours/i }).click();
+  await page.getByRole("button", { name: /stop/i }).first().click();
+  await expect(tour.getByRole("heading", { name: /match it/i })).toBeVisible();
+  await realCells(page).nth(2).click();
+  await realCells(page).nth(3).click();
+  await page.getByRole("button", { name: /check it/i }).click();
+  await expect(tour).toBeHidden();
+
+  // Retry returns to the editable grid WITHOUT replaying the walkthrough.
+  await page.getByRole("button", { name: /^retry$/i }).click();
+  await expect(page.getByRole("button", { name: /play the beat/i })).toBeVisible();
+  await expect(tour).toBeHidden();
+  // The previously placed shapes are still on the grid (retry keeps them).
+  await expect(realCells(page).nth(0)).toHaveClass(/cell--on/);
 });

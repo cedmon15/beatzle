@@ -42,64 +42,103 @@ async function checkClear(
   }
 }
 
-test("callout never blocks the control the step points at", async ({ page }) => {
-  test.setTimeout(60_000);
+test("callout never blocks the control the step points at", async ({ page }, testInfo) => {
+  test.setTimeout(90_000);
+  const phone = testInfo.project.name === "phone";
   await page.goto("/");
-  await page.getByRole("button", { name: /daily puzzle/i }).click();
   await page.getByRole("button", { name: /how to play/i }).click();
   const tour = page.getByRole("dialog", { name: /how to play/i });
   await expect(tour).toBeVisible();
 
-  // Step 1 — centered intro, nothing highlighted.
-  await page.screenshot({ path: "e2e/screenshots/overlap-1-goal.png" });
+  // L1 step 1 — centered intro, nothing highlighted.
+  await page.screenshot({ path: "e2e/screenshots/overlap-l1-welcome.png" });
   await tour.getByRole("button", { name: /continue/i }).click();
 
-  // Step 2 — Play the beat, then Stop. Both must stay fully visible, and an arrow
-  // must point at the button the player presses to proceed.
+  // L1 step 2 — Play the beat, then Next. Both must stay fully visible, and an
+  // arrow must point at the button the player presses to proceed.
   await expect(tour.getByRole("heading", { name: /hear the beat/i })).toBeVisible();
   await expect(page.locator(".tour-arrow")).toBeVisible();
-  await checkClear(page, tour, page.getByRole("button", { name: /play the beat/i }), "2-hear-beat");
+  await expect(tour.getByRole("button", { name: /^next$/i })).toBeDisabled();
+  await checkClear(page, tour, page.getByRole("button", { name: /play the beat/i }), "l1-2-hear-beat");
   await page.getByRole("button", { name: /play the beat/i }).click();
-  await expect(tour.getByText(/press stop/i)).toBeVisible();
-  await checkClear(page, tour, page.getByRole("button", { name: /stop/i }).first(), "2-stop");
-  await page.getByRole("button", { name: /stop/i }).first().click();
+  await expect(tour.getByText(/wait for it to finish|press stop/i)).toBeVisible();
+  await expect(tour.getByRole("button", { name: /^next$/i })).toBeEnabled();
+  await tour.getByRole("button", { name: /^next$/i }).click();
 
-  // Step 3 — row labels on the grid.
-  await expect(tour.getByRole("heading", { name: /hear each sound/i })).toBeVisible();
-  await checkClear(page, tour, page.locator('[data-tour="grid-label"]').first(), "3-grid-label", 35);
+  // L1 step 3 — row label on the grid.
+  await expect(tour.getByRole("heading", { name: /hear the sound/i })).toBeVisible();
+  await checkClear(page, tour, page.locator('[data-tour="grid-label"]').first(), "l1-3-grid-label", 35);
   await page.locator('[data-tour="grid-label"]').first().click();
   await tour.getByRole("button", { name: /^next$/i }).click();
 
-  // Step 4 — Step grid. It is taller than the phone screen, so allow a small
-  // covered sliver but require the majority to remain visible.
+  // L1 step 4 — stacked view on phone, tap to place on desktop/tablet.
+  if (phone) {
+    await expect(tour.getByRole("heading", { name: /stacked view/i })).toBeVisible();
+    await checkClear(page, tour, page.locator('[data-tour="grid-body"]'), "l1-4-stacked-view", 40);
+    await tour.getByRole("button", { name: /^next$/i }).click();
+  }
   await expect(tour.getByRole("heading", { name: /tap to place/i })).toBeVisible();
-  await checkClear(page, tour, page.locator('[data-tour="grid-body"]'), "4-grid-body", 35);
+  await checkClear(page, tour, page.locator('[data-tour="grid-body"]'), "l1-4-grid-body", 40);
   await tour.getByRole("button", { name: /^next$/i }).click();
 
-  // Step 5 — gated: the player places 3 shapes (grid highlighted), then Play yours
-  // unlocks. The arrow must appear even when the callout docks far from the button.
+  // L1 step 5 — slow-unlock explainer (informational; advance via Next).
+  await expect(tour.getByRole("heading", { name: /start you slow/i })).toBeVisible();
+  await page.screenshot({ path: "e2e/screenshots/overlap-l1-5-slow.png" });
+  await tour.getByRole("button", { name: /^next$/i }).click();
+
+  // L1 step 6 — gated: place 2 shapes (grid highlighted), then Play yours unlocks.
   await expect(tour.getByRole("heading", { name: /hear yours/i })).toBeVisible();
-  const cells = page.locator('[data-tour="grid"] .cell');
+  const cells = page.locator('[data-tour="grid"] button.cell');
   await cells.nth(0).click();
   await cells.nth(1).click();
-  await cells.nth(2).click();
   await expect(page.locator(".tour-arrow")).toBeVisible();
-  await checkClear(page, tour, page.getByRole("button", { name: /play yours/i }), "5-play-yours");
+  await checkClear(page, tour, page.getByRole("button", { name: /play yours/i }), "l1-6-play-yours");
   await page.getByRole("button", { name: /play yours/i }).click();
   await page.getByRole("button", { name: /stop/i }).first().click();
 
-  // Step 6 — Check it.
-  await expect(tour.getByRole("heading", { name: /score it/i })).toBeVisible();
-  await checkClear(page, tour, page.getByRole("button", { name: /check it/i }), "6-score");
+  // L1 step 7 — Match it. Complete the beat so the submit unlocks, then confirm
+  // the callout clears the (now spotlit) Check button before pressing it.
+  await expect(tour.getByRole("heading", { name: /match it/i })).toBeVisible();
+  await cells.nth(2).click();
+  await cells.nth(3).click();
+  await checkClear(page, tour, page.getByRole("button", { name: /check it/i }), "l1-7-match");
+
+  // Bridge to level 2.
+  await page.getByRole("button", { name: /check it/i }).click();
+  await page.getByRole("button", { name: /^next ▸$/i }).click();
+
+  // L2 step 1 — intro.
+  await expect(tour.getByRole("heading", { name: /two sounds now/i })).toBeVisible();
+  await tour.getByRole("button", { name: /continue/i }).click();
+
+  // L2 step 2 — Loop it (off until the player taps it).
+  await expect(tour.getByRole("heading", { name: /loop it/i })).toBeVisible();
+  await checkClear(page, tour, page.locator('[data-tour="loop"]'), "l2-2-loop", 35);
+  await page.locator('[data-tour="loop"]').click();
+
+  // L2 step 3 — Beat 1 again (loop-marker column spotlight).
+  await expect(tour.getByRole("heading", { name: /beat 1 again/i })).toBeVisible();
+  await expect(tour.getByRole("button", { name: /^next$/i })).toBeDisabled();
+  await page.getByRole("button", { name: /play the beat/i }).click();
+  await expect(tour.getByRole("button", { name: /^next$/i })).toBeEnabled();
   await tour.getByRole("button", { name: /^next$/i }).click();
 
-  // Step 7 — Focus a layer: arm on kit, then play the beat.
-  await expect(tour.getByRole("heading", { name: /focus a layer/i })).toBeVisible();
+  // L2 step 4 — Your turn (intro ends).
+  await expect(tour.getByRole("heading", { name: /your turn/i })).toBeVisible();
+  await page.screenshot({ path: "e2e/screenshots/overlap-l2-3-your-turn.png" });
+  await tour.getByRole("button", { name: /got it/i }).click();
+
+  // Free build → submit → post-submit isolation: kit then Play the beat must stay clear.
+  await cells.nth(0).click();
+  await page.getByRole("button", { name: /check it/i }).click();
+  await expect(tour.getByRole("heading", { name: /catch what you missed/i })).toBeVisible();
+  await tour.getByRole("button", { name: /continue|next/i }).click();
+  await expect(tour.getByRole("heading", { name: /isolate a layer/i })).toBeVisible();
   await expect(page.locator(".tour-arrow")).toBeVisible();
-  await checkClear(page, tour, page.locator('[data-tour="palette"]'), "7-focus-arm");
-  await page.locator('[data-tour="palette"] .chip').first().click();
+  await checkClear(page, tour, page.locator('[data-sound="bass"]'), "l2-4-isolate-arm", 40);
+  await page.locator('[data-sound="bass"]').click();
   await expect(tour.getByText(/layer focused/i)).toBeVisible();
-  await checkClear(page, tour, page.getByRole("button", { name: /play the beat/i }), "7-focus-play");
+  await checkClear(page, tour, page.getByRole("button", { name: /play the beat/i }), "l2-4-isolate-play");
   await page.getByRole("button", { name: /play the beat/i }).click();
 
   expect(failures, `popup blocks the control:\n${failures.join("\n")}`).toEqual([]);

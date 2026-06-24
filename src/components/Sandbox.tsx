@@ -7,6 +7,7 @@ import { Grid } from "./Grid";
 import { Palette } from "./Palette";
 import { Header } from "./Header";
 import { TransportControls } from "./TransportControls";
+import { ClearIcon } from "./ClearIcon";
 
 // Remix screen (mode === "sandbox"): reached from the daily's Remix button or a
 // shared #remix= link. It mirrors the daily puzzle's controls — "Play the beat"
@@ -99,12 +100,13 @@ export function Sandbox({ onHome, remix }: SandboxProps) {
             <span className="label">Step grid</span>
             <button
               type="button"
-              className="btn btn--sm"
+              className="btn btn--sm btn--clear"
               onClick={handleClear}
               disabled={!hasHits}
               aria-label="Clear grid"
             >
-              ⌫ Clear
+              <ClearIcon className="clear-btn__icon" />
+              Clear
             </button>
           </div>
           <div className="grid-wrap" ref={gridRef}>

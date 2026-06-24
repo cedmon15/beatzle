@@ -16,6 +16,8 @@ interface TransportProps {
   onCheck?: () => void;
   /** Whether the grid is submittable; only meaningful when onCheck is provided. */
   canCheck?: boolean;
+  /** Daily puzzle: compact tries chip on Check (shown on phone). */
+  dailyTries?: { remaining: number; max: number };
 }
 
 export function TransportControls({
@@ -26,6 +28,7 @@ export function TransportControls({
   onPlayPlayer,
   onStop,
   onCheck,
+  dailyTries,
 }: TransportProps) {
   const targetStopLabel =
     source === "target" && isolatedLabel
@@ -57,12 +60,22 @@ export function TransportControls({
 
           <button
             type="button"
-            className="btn btn--primary"
+            className="btn btn--primary transport__check"
             data-tour="check"
             onClick={onCheck}
             disabled={!canCheck}
+            aria-label={
+              dailyTries
+                ? `Check it. ${dailyTries.remaining} of ${dailyTries.max} tries left`
+                : "Check it"
+            }
           >
-            Check it ✓
+            <span className="transport__check-label">Check it ✓</span>
+            {dailyTries && (
+              <span className="transport__check-tries" aria-hidden="true">
+                {dailyTries.remaining}/{dailyTries.max}
+              </span>
+            )}
           </button>
         </>
       )}

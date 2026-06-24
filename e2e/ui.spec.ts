@@ -106,31 +106,34 @@ test("daily puzzle opens straight to the grid", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: /daily puzzle/i }).click();
   await expect(page.getByRole("button", { name: /play the beat/i })).toBeVisible();
-  await expect(page.getByText(/step grid/i).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: /how to play/i })).toBeVisible();
+  await expect(page.getByRole("button", { name: /check it/i })).toBeVisible();
   await page.screenshot({ path: shot("06-daily.png"), fullPage: true });
 });
 
-test("daily how-to tour opens with spotlight callout", async ({ page }) => {
+test("how-to tour opens with spotlight callout", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: /daily puzzle/i }).click();
+  // The prominent Home button launches the guided tutorial at practice level 1.
   await page.getByRole("button", { name: /how to play/i }).click();
 
   const tour = page.getByRole("dialog", { name: /how to play/i });
   await expect(tour).toBeVisible();
-  await expect(tour.getByRole("heading", { name: /your goal/i })).toBeVisible();
+  await expect(tour.getByRole("heading", { name: /welcome/i })).toBeVisible();
   await expect(tour.getByRole("button", { name: /continue/i })).toBeVisible();
   await expect(page.locator(".tour-scrim")).toBeVisible();
   await expect(page.locator(".tour-callout")).toBeVisible();
   await expect(tour.getByRole("button", { name: /close how to play/i })).toBeVisible();
 });
 
-test("check it is disabled while how-to tour is open", async ({ page }) => {
+test("daily how-to-play routes into the guided practice tutorial", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: /daily puzzle/i }).click();
-  // Place a hit first — tour scrim blocks grid taps once open.
-  await page.getByRole("button", { name: /step/i }).first().click();
   await page.getByRole("button", { name: /how to play/i }).click();
-  await expect(page.getByRole("button", { name: /check it/i })).toBeDisabled();
+
+  // No longer an in-place daily overlay — it takes the player to practice level 1.
+  await expect(page).toHaveURL(/#\/practice/);
+  const tour = page.getByRole("dialog", { name: /how to play/i });
+  await expect(tour.getByRole("heading", { name: /welcome/i })).toBeVisible();
 });
 
 test("daily result — keep playing returns to editable grid", async ({ page }) => {

@@ -95,6 +95,15 @@ export class Sequencer {
     this.bpm = bpm;
   }
 
+  /**
+   * Switch loop mode on a running playback (the loop toggle in the grid header).
+   * Takes effect at the next bar boundary: flipping to once lets the current
+   * pass finish then stops; flipping to loop keeps it going.
+   */
+  setLoop(loop: boolean): void {
+    this.loop = loop;
+  }
+
   /** Swap the melody resolver mid-loop (sandbox genre change). Next step uses it. */
   setMelody(melody: MelodyResolver | undefined): void {
     this.melody = melody;
@@ -158,12 +167,17 @@ export class Sequencer {
       if (this.loop) {
         this.currentStep = 0;
       } else {
-        // Stop after the final step has had time to ring out.
+        // Stop after the final step has had time to ring out. Tag the deferred
+        // stop with the current play token so a new run started during the
+        // ring-out window (e.g. tapping "Play yours" as a one-shot ends) isn't
+        // torn down by this stale completion.
+        const token = this.playToken;
         const stopDelay = Math.max(
           0,
           (this.nextStepTime - audioEngine.currentTime) * 1000
         );
         window.setTimeout(() => {
+          if (this.playToken !== token) return;
           this.stop();
           this.onDone?.();
         }, stopDelay);

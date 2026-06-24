@@ -5,19 +5,13 @@ import { Shape } from "./Shape";
 import { Header } from "./Header";
 
 // Landing / mode-select screen (mode === "menu", the app's default). Daily Puzzle
-// is the hero CTA (Wordle-style daily ritual); Practice is the secondary mode.
+// is the hero CTA (Wordle-style daily ritual); How to play is the secondary card.
 
 interface HomeProps {
   onPick: (mode: Mode) => void;
+  /** Launch the guided tutorial (routes into Practice level 1). */
+  onHowToPlay?: () => void;
 }
-
-const SECONDARY: { mode: Mode; title: string; blurb: string }[] = [
-  {
-    mode: "practice",
-    title: "Practice",
-    blurb: "Gentle level ramp",
-  },
-];
 
 /** Month + ordinal day only (e.g. "June 18th") for the daily card eyebrow. */
 function formatDailyDate(date = new Date()): string {
@@ -35,12 +29,18 @@ function formatDailyDate(date = new Date()): string {
   return `${month} ${day}${suffix}`;
 }
 
-export function Home({ onPick }: HomeProps) {
+export function Home({ onPick, onHowToPlay }: HomeProps) {
   const dailyDate = formatDailyDate();
 
   // Navigate first, then defer audio cold-start so the menu click feels instant.
   const enter = (mode: Mode) => {
     onPick(mode);
+    audioEngine.warmup();
+  };
+
+  // First-timer entry point: same deferred-audio pattern as enter().
+  const startTutorial = () => {
+    onHowToPlay?.();
     audioEngine.warmup();
   };
 
@@ -82,18 +82,16 @@ export function Home({ onPick }: HomeProps) {
           <span className="home-daily__cta">Play today&apos;s beat ▸</span>
         </button>
 
-        <div className="home-secondary">
-          {SECONDARY.map((c) => (
-            <button
-              key={c.mode}
-              className="home-secondary__card"
-              onClick={() => enter(c.mode)}
-            >
-              <span className="home-secondary__title">{c.title}</span>
-              <span className="home-secondary__blurb">{c.blurb}</span>
+        {onHowToPlay && (
+          <div className="home-secondary">
+            <button className="home-secondary__card" onClick={startTutorial}>
+              <span className="home-secondary__title">How to play</span>
+              <span className="home-secondary__blurb">
+                New here? Start the tutorial
+              </span>
             </button>
-          ))}
-        </div>
+          </div>
+        )}
       </main>
     </>
   );

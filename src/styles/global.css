@@ -516,6 +516,18 @@ button {
   box-shadow: var(--sh-sm);
   min-height: unset;
 }
+/* Clear grid: icon + label, sized to sit beside the loop toggle in the grid header. */
+.btn--clear {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.clear-btn__icon {
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  /* Wide viewBox + meet scaling renders a shorter glyph without clipping the left tip. */
+}
 
 /* ---------- Panels ---------- */
 .panel {
@@ -538,6 +550,20 @@ button {
   align-items: center;
   gap: var(--s-3);
 }
+/* Step grid panel: loop + note caption (desktop) + clear. */
+.panel__head--grid {
+  align-items: center;
+}
+.panel__head-grid-left {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  flex: 1;
+  min-width: 0;
+}
+.panel__head--grid .panel__head-right {
+  flex-shrink: 0;
+}
 .label {
   font-size: 0.72rem;
   font-weight: 500;
@@ -545,16 +571,50 @@ button {
   text-transform: uppercase;
   color: var(--ink-soft);
 }
-/* "1 cell = 1/16 note" caption beside the Step grid label: a soft, normal-case
-   hint that the musical weight of a cell changes between puzzles. */
+/* "1 cell = 1/16 note" caption in the step grid header — sits left of Clear. */
 .grid-note {
-  margin-left: 8px;
   font-size: 0.68rem;
   font-weight: 500;
   letter-spacing: 0;
   text-transform: none;
   color: var(--ink-soft);
   opacity: 0.75;
+  white-space: nowrap;
+}
+/* Loop toggle in the step grid header — flat when off, pressed + accent when on. */
+.loop-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 12px;
+  font-family: var(--font-display);
+  font-size: 0.86rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink);
+  background: var(--card);
+  border: var(--border);
+  border-radius: var(--r-btn);
+  box-shadow: var(--sh-sm);
+  transition: transform 0.05s linear, box-shadow 0.05s linear,
+    background 0.1s linear;
+}
+.loop-btn--on {
+  background: var(--accent);
+  transform: translateY(3px);
+  box-shadow: 0 0 0 var(--ink);
+}
+.loop-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: var(--sh-sm);
+}
+.loop-btn__icon {
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
 }
 
 /* ---------- Transport ---------- */
@@ -568,6 +628,26 @@ button {
 .transport__spacer {
   flex: 1;
   min-width: 6px;
+}
+/* Daily Check: tries chip overlays the right edge on phone — label stays centered. */
+.transport__check {
+  position: relative;
+}
+.transport__check-tries {
+  display: none;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
+  padding: 4px 9px;
+  background: var(--card);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 6px;
+  box-shadow: 2px 2px 0 var(--ink);
+  flex-shrink: 0;
+  line-height: 1;
 }
 
 /* ---------- Grid ---------- */
@@ -1283,9 +1363,31 @@ button {
 
 /* ---------- How to play tour ---------- */
 .header__help {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   text-transform: none;
   letter-spacing: 0;
-  font-size: 0.72rem;
+  font-size: 0.84rem;
+  /* Stand out from the plain panel buttons so new players spot it. */
+  background: var(--accent);
+  color: var(--ink);
+}
+/* Leading "?" badge so both help buttons read unmistakably as help. */
+.header__help::before,
+.build-prompt__help::before {
+  content: "?";
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+  font-weight: 800;
+  font-size: 0.75rem;
+  line-height: 1;
 }
 /* Full-screen tour: scrim (10) → bright target (11) → callout (12), sibling layers. */
 .tour-scrim {
@@ -1318,6 +1420,27 @@ button {
 button[data-tour].tour-target--active {
   /* Ghost transport buttons read brighter without washing out label contrast. */
   background-color: var(--card);
+}
+/* Grid cells spotlit by column targets (loop-marker, overlap isolation). */
+.cell.tour-target--active {
+  position: relative;
+  z-index: 11;
+  filter: brightness(1.18) saturate(1.08);
+  box-shadow: 0 0 0 2px var(--accent), 0 0 18px rgba(255, 176, 46, 0.35);
+  animation: tour-pulse 1.25s ease-in-out infinite;
+}
+/* Kit chip spotlit for a scripted layer-focus lesson (e.g. tap Boom on level 2). */
+.chip.tour-target--active {
+  position: relative;
+  z-index: 11;
+  filter: brightness(1.18) saturate(1.08);
+  box-shadow: 0 0 0 2px var(--accent), 0 0 18px rgba(255, 176, 46, 0.35);
+  animation: tour-pulse 1.25s ease-in-out infinite;
+}
+/* Tour-blocked cells use disabled for a11y but must not grey out the spotlight. */
+.cell.tour-target--active:disabled {
+  opacity: 1;
+  cursor: default;
 }
 /* Chunky block-arrow pointing from the callout at the control to press. Sits above
    the callout (13) and bounces toward its tip to draw the eye. */
@@ -1499,11 +1622,21 @@ button[data-tour].tour-target--active {
   font-size: 1rem;
 }
 /* Daily puzzle: How to play leads the build row. */
-.build-prompt__help {
-  padding: 7px 14px;
-  font-size: 0.82rem;
+.build-prompt:has(.build-prompt__help) {
+  /* Row is help-only — drop prompt label styling from the wrapper. */
   text-transform: none;
   letter-spacing: 0;
+}
+.build-prompt__help {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 18px;
+  font-size: 1rem;
+  font-weight: 700;
+  text-transform: none;
+  letter-spacing: 0;
+  box-shadow: var(--sh-sm);
 }
 .build-prompt__tries {
   font-size: 0.74rem;
@@ -1563,6 +1696,13 @@ button[data-tour].tour-target--active {
   font-weight: 800;
   line-height: 1;
   color: var(--accent);
+}
+/* Daily tries left — shown in the feedback pill on mobile (clears the grid header). */
+.attempt-tip__tries {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--ink-soft);
+  white-space: nowrap;
 }
 .attempt-tip__help {
   color: var(--ink-soft);
@@ -1867,6 +2007,27 @@ button[data-tour].tour-target--active {
   .home-secondary {
     grid-template-columns: 1fr;
   }
+  /* Daily help compacts on phones — full desktop size isn't needed in the build row. */
+  .build-prompt__help {
+    padding: 8px 14px;
+    font-size: 0.86rem;
+    gap: 8px;
+  }
+  .build-prompt__help::before {
+    width: 18px;
+    height: 18px;
+    font-size: 0.7rem;
+  }
+  .header__help {
+    padding: 6px 12px;
+    font-size: 0.78rem;
+    gap: 6px;
+  }
+  .header__help::before {
+    width: 16px;
+    height: 16px;
+    font-size: 0.65rem;
+  }
   .home-hero {
     grid-template-columns: 1fr;
   }
@@ -1993,6 +2154,18 @@ button[data-tour].tour-target--active {
   .transport__spacer {
     display: none;
   }
+  /* Daily tries live on the Check chip — drop from the feedback pill on phone. */
+  .transport__check-tries {
+    display: inline-flex;
+    align-items: center;
+    position: absolute;
+    right: 14px;
+    top: 50%;
+    transform: translateY(-50%);
+  }
+  .attempt-tip__tries {
+    display: none;
+  }
 
   /* Sandbox: tempo slider takes the full row on small screens. */
   .sandbox-header {
@@ -2033,15 +2206,74 @@ button[data-tour].tour-target--active {
   .howto__footer .btn {
     width: 100%;
   }
-  .tour-callout {
-    max-width: calc(100vw - 32px) !important;
+  /* How-to tour: compact floating card on phone — short card so the grid stays visible. */
+  .tour-callout--compact.howto {
+    width: min(320px, calc(100vw - 16px));
+    max-width: calc(100vw - 16px) !important;
+    max-height: min(36dvh, 210px);
+    padding-bottom: 0; /* base .howto adds 22px — wastes vertical space on phone */
+    box-shadow: var(--sh-sm);
   }
-  .tour-callout .howto__step-title {
-    font-size: 1.2rem;
+  .tour-callout--compact .howto__top {
+    padding: 6px 10px;
+    flex-shrink: 0;
   }
-  .tour-callout .howto__body {
-    padding: var(--s-3);
-    gap: var(--s-2);
+  .tour-callout--compact .howto__title {
+    font-size: 0.74rem;
+    letter-spacing: 0.03em;
+  }
+  .tour-callout--compact .howto__top-actions .label {
+    font-size: 0.68rem;
+  }
+  .tour-callout--compact .tour-close {
+    width: 24px;
+    height: 24px;
+    font-size: 0.95rem;
+    border-width: 1.5px;
+  }
+  .tour-callout--compact .howto__body {
+    padding: 8px 12px 4px;
+    gap: 4px;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+  }
+  .tour-callout--compact .howto__step-title {
+    font-size: 1.05rem;
+    line-height: 1.15;
+  }
+  .tour-callout--compact .howto__step-body {
+    font-size: 0.86rem;
+    line-height: 1.38;
+  }
+  /* Dock footer at the card bottom — extra bottom inset so buttons don't hug the edge. */
+  .tour-callout--compact .howto__footer {
+    margin-top: auto;
+    flex-shrink: 0;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    gap: 6px;
+    padding: 4px 8px 10px;
+  }
+  .tour-callout--compact .howto__footer .btn {
+    width: auto;
+    flex: 1;
+    min-height: 30px;
+    padding: 5px 8px;
+    font-size: 0.7rem;
+  }
+  .tour-arrow {
+    width: 28px;
+    height: 28px;
+  }
+  @keyframes tour-arrow-bounce {
+    0%,
+    100% {
+      transform: var(--arrow-rot) translateX(0);
+    }
+    50% {
+      transform: var(--arrow-rot) translateX(5px);
+    }
   }
   .result__stats {
     gap: var(--s-3);
@@ -2050,6 +2282,38 @@ button[data-tour].tour-target--active {
   /* Let the build prompt wrap rather than overflow. */
   .build-prompt {
     flex-wrap: wrap;
+  }
+
+  /* Grid header: hide note caption on phone; loop + clear share one row. */
+  .panel__head--grid {
+    align-items: center;
+    /* Extra inset so Clear isn't flush with the screen edge. */
+    padding-right: calc(var(--s-3) + var(--s-2));
+  }
+  .panel__head-grid-left {
+    flex: 0 1 auto;
+  }
+  .panel__head-grid-left .grid-note {
+    display: none;
+  }
+  .panel__head--grid .panel__head-right {
+    transform: translateX(4px);
+  }
+  /* Clear uses .btn so coarse-pointer min-height (44px) overshoots the loop toggle. */
+  .panel__head--grid .loop-btn,
+  .panel__head--grid .panel__head-right .btn--sm {
+    height: 40px;
+    min-height: 40px;
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .panel__head--grid .panel__head-right .btn--sm {
+    padding: 5px 12px;
+  }
+  .panel__head--grid .build-prompt__tries {
+    display: none;
   }
 }
 

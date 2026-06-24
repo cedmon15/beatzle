@@ -68,6 +68,7 @@ export function Palette({
             key={id}
             type="button"
             className={classNames}
+            data-sound={id}
             onClick={() => handleTap(id)}
             aria-pressed={peekMode ? isIsolated : undefined}
             aria-current={selected === id ? "true" : undefined}
