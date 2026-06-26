@@ -1,4 +1,5 @@
 import type { PlaySource } from "../hooks/useGame";
+import { noteTransport } from "../game/firstVisit";
 
 // Playback + submit controls. The two play buttons toggle to "Stop" while their
 // own loop is live so there's always one obvious way to silence audio. "Check
@@ -35,13 +36,20 @@ export function TransportControls({
       ? `■ Stop · hearing ${isolatedLabel} only`
       : "■ Stop";
 
+  // Every tap on a play/stop button is a transport interaction the sound hint
+  // watches (a confused flurry of these means they probably can't hear it).
+  const tap = (action: () => void) => () => {
+    noteTransport();
+    action();
+  };
+
   return (
     <div className="transport">
       <button
         type="button"
         className="btn btn--ghost"
         data-tour="play-target"
-        onClick={source === "target" ? onStop : onPlayTarget}
+        onClick={tap(source === "target" ? onStop : onPlayTarget)}
       >
         {source === "target" ? targetStopLabel : "▶ Play the beat"}
       </button>
@@ -49,7 +57,7 @@ export function TransportControls({
         type="button"
         className="btn btn--ghost"
         data-tour="play-player"
-        onClick={source === "player" ? onStop : onPlayPlayer}
+        onClick={tap(source === "player" ? onStop : onPlayPlayer)}
       >
         {source === "player" ? "■ Stop" : "▶ Play yours"}
       </button>

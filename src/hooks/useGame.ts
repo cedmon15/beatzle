@@ -18,6 +18,7 @@ import {
   savePracticeProgress,
 } from "../game/practiceProgress";
 import { scorePattern } from "../game/scoring";
+import { markSubmitted } from "../game/firstVisit";
 export type PlaySource = "target" | "player" | null;
 /** Daily puzzle: number of submits allowed before the final result locks in. */
 export const DAILY_MAX_TRIES = 3;
@@ -407,6 +408,7 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
   }, [isDaily, frontierLevel, completedLevels]);
   const check = useCallback(() => {
     stop();
+    markSubmitted();
     const s = scorePattern(target, player, config.sounds, config.steps);
     if (!isDaily) {
       setResultPlayer(player);

@@ -134,13 +134,14 @@ const clap: Voice = (ctx, t, out) => {
   for (const off of offsets) {
     const noise = noiseSource(ctx);
     const ng = ctx.createGain();
-    ng.gain.setValueAtTime(0.6, t + off);
+    // Slightly hotter than before — bandpass + triple layering read quiet next to snare.
+    ng.gain.setValueAtTime(0.75, t + off);
     ng.gain.exponentialRampToValueAtTime(0.0001, t + off + 0.09);
     noise.connect(ng).connect(f);
     noise.start(t + off);
     noise.stop(t + off + 0.1);
   }
-  g.gain.setValueAtTime(0.8, t);
+  g.gain.setValueAtTime(1.0, t);
   g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
 };
 

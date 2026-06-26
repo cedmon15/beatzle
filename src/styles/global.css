@@ -404,6 +404,123 @@ button {
   font-size: 0.98rem;
   line-height: 1.5;
 }
+/* First-run "turn your sound on" nudge (iOS only) — a floating toast that pops in
+   when a brand-new player hits play on any screen, matching the hardware-poster
+   card treatment. Auto-dismisses; see SoundHint.tsx. */
+.sound-hint {
+  position: fixed;
+  top: calc(env(safe-area-inset-top, 0px) + 104px);
+  left: 18px;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  width: min(30ch, calc(100vw - 44px));
+  padding: 11px 15px;
+  border: var(--border-thin);
+  border-radius: var(--r-card);
+  background: var(--card);
+  /* drop-shadow (not box-shadow) so the pulsing glow hugs the whole silhouette,
+     including the < tail. No hard offset shadow — it muddied the pulse. */
+  filter: drop-shadow(0 0 1.5px var(--accent))
+    drop-shadow(0 0 5px rgba(255, 176, 46, 0.45));
+  color: var(--ink);
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.4;
+  animation: sound-hint-pop 0.26s cubic-bezier(0.34, 1.56, 0.64, 1) both,
+    sound-hint-pulse 1.25s ease-in-out infinite;
+}
+/* Speech-bubble tail pointing left toward the physical ring/silent switch. The
+   outer triangle is the ink outline; the inner (card) sits 2px in to reveal it. */
+.sound-hint::before,
+.sound-hint::after {
+  content: "";
+  position: absolute;
+  right: 100%;
+  width: 0;
+  height: 0;
+  border-style: solid;
+}
+.sound-hint::before {
+  top: 14px;
+  border-width: 11px 11px 11px 0;
+  border-color: transparent var(--ink) transparent transparent;
+}
+.sound-hint::after {
+  top: 17px;
+  margin-right: -2px;
+  border-width: 8px 8px 8px 0;
+  border-color: transparent var(--card) transparent transparent;
+}
+@keyframes sound-hint-pop {
+  0% {
+    opacity: 0;
+    transform: translateX(-10px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+/* Pulsing accent glow (a thinner take on the how-to tour's tour-pulse). Uses
+   drop-shadow so it traces the whole silhouette, the < tail included. */
+@keyframes sound-hint-pulse {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 1.5px var(--accent))
+      drop-shadow(0 0 5px rgba(255, 176, 46, 0.45));
+  }
+  50% {
+    filter: drop-shadow(0 0 3px var(--accent))
+      drop-shadow(0 0 11px rgba(255, 176, 46, 0.7));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sound-hint {
+    animation-duration: 0.01ms;
+  }
+}
+.sound-hint__bell {
+  flex: none;
+  width: 1.2em;
+  height: 1.2em;
+  margin-top: 0.05em;
+  color: var(--accent);
+}
+/* Message + "Don't show again" stacked; min-width:0 lets the text wrap. */
+.sound-hint__body {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  align-items: flex-start;
+}
+.sound-hint__never {
+  border: none;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.sound-hint__close {
+  flex: none;
+  align-self: flex-start;
+  margin: -2px -4px 0 auto;
+  border: none;
+  background: none;
+  padding: 0 4px;
+  font-size: 1.25rem;
+  line-height: 1;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
 .intro__side {
   display: flex;
   flex-direction: column;

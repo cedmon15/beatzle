@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Home } from "./components/Home";
 import { Puzzle } from "./components/Puzzle";
 import { Sandbox } from "./components/Sandbox";
+import { SoundHint } from "./components/SoundHint";
 import { useRoute, formatHash } from "./hooks/useRoute";
 
 // Top-level router. The current screen is derived from the URL hash (see
@@ -50,6 +51,7 @@ export default function App() {
       {route.mode === "sandbox" && (
         <Sandbox onHome={home} remix={route.remix} />
       )}
+      <SoundHint />
     </div>
   );
 }
