@@ -72,6 +72,9 @@ export function markSubmitted(): void {
 /** Fired on every transport tap (play/stop) so the sound hint can react. */
 export const SOUND_HINT_EVENT = "groovle:sound-hint";
 
+/** Fired when the player taps outside the hint (e.g. tour scrim) to dismiss it. */
+export const SOUND_HINT_CLICK_OUT_EVENT = "groovle:sound-hint-click-out";
+
 /**
  * Signal a transport interaction — tapping play-the-beat, play-yours, or pause.
  * Always fires; SoundHint owns all gating (iOS, submitted, dismissed, timing). It
@@ -81,6 +84,15 @@ export const SOUND_HINT_EVENT = "groovle:sound-hint";
 export function noteTransport(): void {
   try {
     window.dispatchEvent(new CustomEvent(SOUND_HINT_EVENT));
+  } catch {
+    // No window (SSR / tests) — nothing to surface.
+  }
+}
+
+/** Dismiss the iOS ringer hint when the player taps the dimmed tour scrim. */
+export function noteSoundHintClickOut(): void {
+  try {
+    window.dispatchEvent(new CustomEvent(SOUND_HINT_CLICK_OUT_EVENT));
   } catch {
     // No window (SSR / tests) — nothing to surface.
   }

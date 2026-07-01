@@ -10,6 +10,7 @@ import {
 } from "react";
 import type { PlaySource } from "../hooks/useGame";
 import { useMobileLayout } from "../hooks/useMobileLayout";
+import { noteSoundHintClickOut } from "../game/firstVisit";
 import type { SoundId } from "../types";
 
 // Interactive tour for Daily/Practice puzzle screens. Dims the page, brightens
@@ -1242,15 +1243,26 @@ export function HowToPlayTour({
 
   // Belt-and-suspenders on top of the scrim: only the spotlit control(s) and the
   // callout accept pointer input — grid labels, palette, loop, etc. stay inert.
+  // The iOS ringer hint (SoundHint) stacks above the scrim but still needs an
+  // explicit allow-list entry — capture runs before its buttons receive clicks.
   useEffect(() => {
     if (!open) return;
     const allow = (el: Element | null) =>
       Boolean(
         el?.closest(".tour-callout") ||
-          el?.closest(".tour-target--active")
+          el?.closest(".tour-target--active") ||
+          el?.closest(".sound-hint")
       );
     const block = (e: Event) => {
-      if (allow(e.target as Element)) return;
+      const target = e.target as Element;
+      if (allow(target)) return;
+      // Tap the dimmed scrim to dismiss the iOS ringer hint without unlocking tour UI.
+      if (target?.classList.contains("tour-scrim") && document.querySelector(".sound-hint")) {
+        noteSoundHintClickOut();
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
       e.preventDefault();
       e.stopPropagation();
     };

@@ -5,6 +5,7 @@ import {
   silenceSoundHint,
   soundHintDismissed,
   soundHintSilenced,
+  SOUND_HINT_CLICK_OUT_EVENT,
   SOUND_HINT_EVENT,
 } from "../game/firstVisit";
 import { BellIcon } from "./BellIcon";
@@ -62,6 +63,19 @@ export function SoundHint() {
     window.addEventListener(SOUND_HINT_EVENT, onTransport);
     return () => window.removeEventListener(SOUND_HINT_EVENT, onTransport);
   }, []);
+
+  // Tour scrim taps dispatch SOUND_HINT_CLICK_OUT_EVENT so players can dismiss
+  // while a practice spotlight is active (see HowToPlayTour capture listener).
+  useEffect(() => {
+    if (!visible) return;
+    const onClickOut = () => {
+      dismissSoundHint();
+      tapTimes.current = [];
+      setVisible(false);
+    };
+    window.addEventListener(SOUND_HINT_CLICK_OUT_EVENT, onClickOut);
+    return () => window.removeEventListener(SOUND_HINT_CLICK_OUT_EVENT, onClickOut);
+  }, [visible]);
 
   if (!visible) return null;
   const dismiss = () => {
