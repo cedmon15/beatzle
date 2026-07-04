@@ -38,7 +38,7 @@ export function Header({
         </svg>
       </div>
       <div className="brand__name">
-        groo<b>vle</b>
+        beat<b>zle</b>
       </div>
     </div>
   );

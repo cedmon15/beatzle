@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Mode } from "../types";
 
-// Hash-based router for Groovle. Each screen gets its own slug so the browser
+// Hash-based router for Beatzle. Each screen gets its own slug so the browser
 // back/forward arrows move between screens and any screen is refresh-safe on a
 // static host. We use the hash (not real paths) deliberately: no server-side
 // SPA fallback is needed and a refresh never 404s.

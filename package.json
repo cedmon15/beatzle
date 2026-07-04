@@ -1,9 +1,9 @@
 {
-  "name": "groovle",
+  "name": "beatzle",
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "Groovle - a hyper-casual audio puzzle game. Hear a beat, recreate it on a shapes/colors grid.",
+  "description": "Beatzle - a hyper-casual audio puzzle game. Hear a beat, recreate it on a shapes/colors grid.",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
@@ -13,6 +13,8 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
+    "@vercel/analytics": "^2.0.1",
+    "@vercel/speed-insights": "^2.0.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },

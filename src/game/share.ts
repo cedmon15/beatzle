@@ -19,7 +19,7 @@ const GENRE_LABEL: Record<Genre, string> = {
 /** App URL passed in the native sheet's `url` field, separate from the caption
  * text — so Messages renders it as its own link-preview card after the audio
  * clip rather than inline text. */
-export const SHARE_URL = "https://groovle-puzzle.vercel.app/";
+export const SHARE_URL = "https://playbeatzle.com/";
 
 export interface CaptionParams {
   level: number;
@@ -39,14 +39,14 @@ export function buildAudioCaption({
 }: CaptionParams): string {
   const genre = GENRE_LABEL[config.genre];
   const header = daily
-    ? `🥁 Check out my beat on Groovle · ${genre} · ${config.bpm} BPM`
-    : `🥁 Check out my beat on Groovle · Level ${level} · ${genre} · ${config.bpm} BPM`;
+    ? `🥁 Check out my beat on Beatzle · ${genre} · ${config.bpm} BPM`
+    : `🥁 Check out my beat on Beatzle · Level ${level} · ${genre} · ${config.bpm} BPM`;
   return `${header}\n${accuracy}% match`;
 }
 
 /** Caption for a sandbox/remix beat shared from the free-build screen. */
 export function buildRemixCaption(genre: Genre, bpm: number): string {
-  return `🥁 Check out my beat on Groovle · ${GENRE_LABEL[genre]} · ${bpm} BPM`;
+  return `🥁 Check out my beat on Beatzle · ${GENRE_LABEL[genre]} · ${bpm} BPM`;
 }
 
 // ---------- Sandbox remix links (no server) ----------

@@ -1,6 +1,6 @@
 {
-  "name": "Groovle",
-  "short_name": "Groovle",
+  "name": "Beatzle",
+  "short_name": "Beatzle",
   "description": "An audio puzzle game.",
   "start_url": "/",
   "display": "standalone",

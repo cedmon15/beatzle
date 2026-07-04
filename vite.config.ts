@@ -23,7 +23,7 @@ function injectSiteUrl(siteUrl: string) {
   };
 }
 
-// Vite config for the Groovle web app. The dev server port is fixed so the
+// Vite config for the Beatzle web app. The dev server port is fixed so the
 // Playwright config (e2e/) can reliably target it during visual QA runs.
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
@@ -32,7 +32,7 @@ export default defineConfig(({ mode }) => {
 
   if (mode === "production" && !env.VITE_SITE_URL) {
     console.warn(
-      "[groovle] Set VITE_SITE_URL in .env before deploy (see .env.example) so search/social links use your live URL."
+      "[beatzle] Set VITE_SITE_URL in .env before deploy (see .env.example) so search/social links use your live URL."
     );
   }
 

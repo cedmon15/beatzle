@@ -1,4 +1,4 @@
-// Shared domain types for Groovle. These are referenced across the audio
+// Shared domain types for Beatzle. These are referenced across the audio
 // engine, game model, and UI components, so changes here ripple widely.
 
 /** Visual shape primitives a sound can be drawn as on the grid. */

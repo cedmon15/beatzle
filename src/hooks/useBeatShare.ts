@@ -92,7 +92,7 @@ export function useBeatShare({
     let cancelled = false;
     const p = renderBeatToWav({ pattern, steps, bpm, melody, loops })
       .then((blob) => {
-        const file = new File([blob], "groovle-beat.wav", { type: "audio/wav" });
+        const file = new File([blob], "beatzle-beat.wav", { type: "audio/wav" });
         if (!cancelled) fileRef.current = file;
         return file;
       })

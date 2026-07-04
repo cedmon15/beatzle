@@ -26,6 +26,8 @@ export function hashString(str: string): number {
 /** Seed derived from today's date so everyone gets the same daily puzzle. */
 export function dailySeed(date = new Date()): number {
   const key = `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`;
-  // Seed namespace uses the Groovle product name so daily/level hashes stay stable per key.
+  // Seed namespace intentionally keeps the original "groovle" product name: it is baked
+  // into every generated beat, so changing it would shift the daily puzzle and break
+  // parity with already-shared links. Do not rename despite the Beatzle rebrand.
   return hashString(`groovle-${key}`);
 }

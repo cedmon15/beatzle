@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-Groovle — a hyper-casual browser audio puzzle game. Hear a synthesized drum loop, recreate it by placing shape+color cells on a step grid, submit for an accuracy score and a Wordle-style shareable result. React 18 + Vite + TypeScript, no backend, no audio assets, no UI framework (plain CSS design tokens).
+Beatzle — a hyper-casual browser audio puzzle game. Hear a synthesized drum loop, recreate it by placing shape+color cells on a step grid, submit for an accuracy score and a Wordle-style shareable result. React 18 + Vite + TypeScript, no backend, no audio assets, no UI framework (plain CSS design tokens).
 
 ## Commands
 
@@ -31,6 +31,8 @@ Three layers, each a directory under `src/`. The shared vocabulary lives in [src
 ### Determinism is the core contract
 
 Everything that must be "the same beat for everyone" flows from a seed through `mulberry32` in [src/game/rng.ts](src/game/rng.ts). The daily puzzle seed comes from the date (`dailySeed`); each numbered level has a stable seed (`levelSeed`). Given a seed, the generator always returns the same `Pattern`. **Do not introduce `Math.random()` into generation, level config, or daily-kit selection** — it breaks share parity. Note that kit *selection* is seeded independently from pattern generation (XOR'd constants in `pickDailyKit`) so kit-logic tweaks don't shift the generated beat.
+
+The seed namespace strings (`groovle-*` in `dailySeed`/`levelSeed`) and the `localStorage` keys (`groovle-daily-progress`, `groovle-practice-progress`, `groovle:has-submitted`, etc.) deliberately keep the app's original "groovle" name even after the **Beatzle** rebrand. They are never shown to users; renaming the seed strings would shift every generated beat (breaking parity with shared links and changing the daily puzzle), and renaming the storage keys would wipe existing players' saved progress. Leave them as-is.
 
 ### Role-based procedural generation
 

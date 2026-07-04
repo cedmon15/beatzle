@@ -1,5 +1,5 @@
 /**
- * One-shot raster favicons from public/favicon.svg (Groovle brand mark).
+ * One-shot raster favicons from public/favicon.svg (Beatzle brand mark).
  * Browsers still auto-request /favicon.ico; SVG alone is unreliable in Chrome tabs.
  */
 import { readFileSync, writeFileSync } from "node:fs";

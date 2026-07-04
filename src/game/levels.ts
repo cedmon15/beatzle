@@ -302,6 +302,8 @@ function pickDailyKit(date: Date, genre: Genre): SoundId[] {
 
 /** Deterministic seed for a numbered level. */
 export function levelSeed(level: number): number {
+  // Keeps the original "groovle" namespace on purpose — see dailySeed(): renaming
+  // would change every level's beat and break parity with shared links.
   return hashString(`groovle-level-${level}`);
 }
 
