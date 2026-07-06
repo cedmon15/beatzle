@@ -2461,3 +2461,360 @@ button[data-tour].tour-target--active {
     transition: none !important;
   }
 }
+
+/* ---------- Versus (Beat Battle) ---------- */
+/* Same vocabulary as the rest of the app: card surfaces, hard ink borders,
+   offset shadows, flat fills. No gradients, no glow. */
+
+.home-secondary {
+  grid-template-columns: 1fr;
+}
+@media (min-width: 700px) {
+  .home-secondary {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.versus-input {
+  display: block;
+  width: calc(100% - 2 * var(--s-3));
+  margin: var(--s-3);
+  padding: 10px 12px;
+  font-family: var(--font-mono);
+  font-size: 0.95rem;
+  color: var(--ink);
+  background: var(--card-2);
+  border: var(--border-thin);
+  border-radius: var(--r-btn);
+}
+.versus-input:focus-visible {
+  outline: var(--bw-thin) solid var(--accent);
+  outline-offset: 1px;
+}
+.versus-join .versus-input,
+.versus-form .versus-input {
+  width: auto;
+  flex: 1;
+  margin: 0;
+}
+
+.versus-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  padding: var(--s-3);
+}
+.versus-form__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-3);
+}
+.versus-form__row > .label {
+  min-width: 72px;
+}
+.versus-form__hint {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--ink-soft);
+}
+.panel > .versus-form__hint {
+  margin: var(--s-3) var(--s-3) 0;
+}
+.versus-form__cta {
+  align-self: flex-start;
+}
+.panel > .versus-form__cta {
+  margin: var(--s-3);
+}
+.versus-seg {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.versus-select {
+  padding: 8px 10px;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 0.85rem;
+  text-transform: uppercase;
+  color: var(--ink);
+  background: var(--card);
+  border: var(--border-thin);
+  border-radius: var(--r-btn);
+  box-shadow: var(--sh-sm);
+}
+.versus-kit-size {
+  margin-left: 0;
+}
+
+/* Lobby */
+.versus-code {
+  padding: var(--s-3);
+  text-align: center;
+  font-family: var(--font-display);
+  font-size: 2.3rem;
+  font-weight: 800;
+  letter-spacing: 0.28em;
+  text-indent: 0.28em; /* recenter: letter-spacing trails the last glyph */
+}
+.versus-seats {
+  border-top: var(--border);
+}
+.versus-seat {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding: 10px var(--s-3);
+}
+.versus-seat + .versus-seat {
+  border-top: var(--border-thin);
+}
+.versus-seat__name {
+  font-family: var(--font-display);
+  font-weight: 700;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.versus-seat__empty {
+  font-size: 0.85rem;
+  color: var(--ink-faint);
+}
+.versus-dot {
+  width: 10px;
+  height: 10px;
+  flex-shrink: 0;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  background: var(--paper-2);
+}
+.versus-dot--on {
+  background: var(--good);
+}
+.versus-join {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  padding: var(--s-3);
+  border-top: var(--border);
+}
+.versus-lobby__actions {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s-3);
+  padding: var(--s-3);
+  border-top: var(--border);
+}
+
+/* Build phase */
+.versus-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  padding: 10px var(--s-3);
+  border-bottom: var(--border);
+  background: var(--card-2);
+}
+.versus-countdown {
+  font-family: var(--font-mono);
+  font-size: 1.15rem;
+  font-weight: 700;
+  padding: 2px 10px;
+  border: var(--border-thin);
+  border-radius: var(--r-btn);
+  background: var(--card);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.versus-countdown--urgent {
+  background: var(--bad);
+  color: var(--card);
+  border-color: var(--ink);
+}
+.versus-rival {
+  font-size: 0.8rem;
+  color: var(--ink-soft);
+  text-align: right;
+}
+
+/* Status cards (queue / connecting / errors) */
+.versus-status-card {
+  max-width: 480px;
+  width: 100%;
+  margin: var(--s-5) auto 0;
+  padding: var(--s-4);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s-3);
+  text-align: center;
+}
+.versus-status-card__title {
+  font-family: var(--font-display);
+  font-size: 1.3rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: -0.01em;
+}
+.versus-spinner {
+  width: 20px;
+  height: 20px;
+  border: var(--border-thin);
+  background: var(--accent);
+  animation: versus-spin 1.2s steps(4) infinite;
+}
+@keyframes versus-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .versus-spinner {
+    animation: none;
+  }
+}
+.versus-offline {
+  padding: 8px var(--s-3);
+  border: var(--border-thin);
+  border-radius: var(--r-btn);
+  background: var(--warn);
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  text-align: center;
+}
+
+/* Draft */
+.versus-draft-order {
+  display: flex;
+  gap: 5px;
+  padding: 10px var(--s-3);
+}
+.versus-draft-order__dot {
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--ink);
+  border-radius: 2px;
+  background: var(--paper-2);
+}
+.versus-draft-order__dot--a {
+  background: var(--c-bass);
+}
+.versus-draft-order__dot--b {
+  background: var(--c-openhat);
+}
+.versus-draft-order__dot--done {
+  opacity: 0.35;
+}
+.versus-draft-order__dot--now {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.chip--armed {
+  background: var(--accent);
+}
+.versus-draft-pool .chip[aria-disabled="true"] {
+  cursor: not-allowed;
+}
+
+/* Duel layouts (result / vote page / draft picks) */
+.versus-duel {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--s-4);
+  align-items: start;
+}
+@media (max-width: 759px) {
+  .versus-duel {
+    grid-template-columns: 1fr;
+  }
+}
+.versus-duel__side--winner {
+  box-shadow: var(--sh-lg);
+  border-width: var(--bw);
+  outline: var(--bw-thin) solid var(--accent);
+  outline-offset: -7px;
+}
+.versus-duel__score {
+  padding: var(--s-2) var(--s-3) 0;
+  font-family: var(--font-display);
+}
+.versus-duel__score b {
+  font-size: 2rem;
+  font-weight: 800;
+}
+.versus-duel__score span {
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+}
+
+/* Robo-judge component bars */
+.versus-breakdown {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: var(--s-3);
+  border-top: var(--border-thin);
+}
+.versus-breakdown__row {
+  display: grid;
+  grid-template-columns: 92px 1fr 44px;
+  align-items: center;
+  gap: var(--s-2);
+}
+.versus-breakdown__label {
+  font-size: 0.68rem;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+.versus-breakdown__bar {
+  height: 12px;
+  border: var(--border-thin);
+  border-radius: 2px;
+  background: var(--paper-2);
+  overflow: hidden;
+  display: block;
+}
+.versus-breakdown__bar i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+.versus-breakdown__value {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.versus-result__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--s-3);
+}
+
+/* Vote tallies */
+.versus-tally {
+  padding: var(--s-2) var(--s-3);
+  font-family: var(--font-display);
+}
+.versus-tally b {
+  font-size: 1.6rem;
+  font-weight: 800;
+}
+.versus-tally span {
+  color: var(--ink-soft);
+}
+.versus-tally--page {
+  text-align: center;
+  padding: var(--s-3);
+  background: var(--card);
+  border: var(--border);
+  border-radius: var(--r-card);
+  box-shadow: var(--sh);
+}

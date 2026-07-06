@@ -82,16 +82,25 @@ export function Home({ onPick, onHowToPlay }: HomeProps) {
           <span className="home-daily__cta">Play today&apos;s beat ▸</span>
         </button>
 
-        {onHowToPlay && (
-          <div className="home-secondary">
+        <div className="home-secondary">
+          <button
+            className="home-secondary__card"
+            onClick={() => enter("versus")}
+          >
+            <span className="home-secondary__title">Beat Battle</span>
+            <span className="home-secondary__blurb">
+              1v1 a friend — or queue up against a stranger
+            </span>
+          </button>
+          {onHowToPlay && (
             <button className="home-secondary__card" onClick={startTutorial}>
               <span className="home-secondary__title">How to play</span>
               <span className="home-secondary__blurb">
                 New here? Start the tutorial
               </span>
             </button>
-          </div>
-        )}
+          )}
+        </div>
       </main>
     </>
   );

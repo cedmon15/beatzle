@@ -1,5 +1,6 @@
 import type { Sound, SoundId } from "../types";
 import { VOICES } from "../audio/voices";
+import { ALL_SOUND_IDS } from "./soundIds";
 
 // The sound catalog: the single source of truth mapping each drum voice to its
 // non-technical visual identity (shape + color). The UI reads `shape`/`colorVar`
@@ -121,4 +122,5 @@ export const SOUNDS: Record<SoundId, Sound> = {
   },
 };
 
-export const ALL_SOUND_IDS = Object.keys(SOUNDS) as SoundId[];
+// Canonical id order lives in soundIds.ts (pure, importable server-side).
+export { ALL_SOUND_IDS };

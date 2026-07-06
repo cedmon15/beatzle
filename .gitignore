@@ -11,3 +11,5 @@ tsconfig.tsbuildinfo
 /blob-report/
 /playwright/.cache/
 /e2e/screenshots/
+.vercel
+.env*

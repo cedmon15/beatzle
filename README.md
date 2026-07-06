@@ -20,6 +20,15 @@ level (and the daily puzzle) always produces the same beat for everyone.
   whole groove, fill a single layer, nudge a variation, or build by hand, then
   copy a self-contained **remix link** (the beat is encoded in the URL hash, so
   links are shareable with no server).
+- **Beat Battle (versus)** - live 1v1, no accounts. Challenge a friend with a
+  room link or queue for a random rival; both players build simultaneously
+  under a shared timer (submit early to end it). **Standard** matches share one
+  musically-viable kit (4-8 sounds); **Draft** matches take turns picking six
+  sounds each from the full catalog. The winner comes from either a
+  music-theory **robo-judge** (derived from the same genre rules as the
+  generator) or a **public crowd vote** — a shareable page where listeners hear
+  both beats anonymously and vote, until both players close the poll. The only
+  backend feature: a small serverless API (`api/`) with ephemeral Redis rooms.
 
 ## Sound kit
 

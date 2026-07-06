@@ -1,0 +1,135 @@
+import { useState } from "react";
+import { GENRE_LABEL } from "../game/share";
+import { loadPlayerName, MAX_PLAYER_NAME } from "../game/deviceToken";
+import type { RedactedRoom } from "../game/versusTypes";
+import { CopyButton } from "./CopyButton";
+
+// Pre-match lobby: room code + share link, both seats with ready state, and
+// the join form for an arriving guest. The match starts when both players
+// are ready.
+
+interface VersusLobbyProps {
+  room: RedactedRoom;
+  you: 0 | 1 | null;
+  roomFull: boolean;
+  busy: boolean;
+  joinLink: string;
+  onJoin: (name: string) => void;
+  onReady: () => void;
+  onLeave: () => void;
+}
+
+export function VersusLobby({
+  room,
+  you,
+  roomFull,
+  busy,
+  joinLink,
+  onJoin,
+  onReady,
+  onLeave,
+}: VersusLobbyProps) {
+  const [name, setName] = useState(loadPlayerName);
+  const canJoin = you === null && !roomFull && room.players.length < 2;
+  const summary = [
+    room.matchMode === "standard" ? "Standard" : "Draft",
+    room.judge === "algo" ? "Robo-judge" : "Crowd vote",
+    GENRE_LABEL[room.genre],
+    `${Math.round(room.buildSeconds / 60)} min build`,
+    room.matchMode === "standard" && room.kit ? `${room.kit.length} sounds` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+  return (
+    <>
+      <div className="build-prompt">
+        <b>Beat Battle.</b>
+        <span>{summary}</span>
+      </div>
+
+      <div className="panel versus-lobby">
+        <div className="panel__head">
+          <span className="label">Room code</span>
+          <CopyButton text={joinLink} label="Copy invite link" />
+        </div>
+        <div className="versus-code" aria-label={`Room code ${room.id}`}>
+          {room.id}
+        </div>
+
+        <div className="versus-seats">
+          {([0, 1] as const).map((i) => {
+            const p = room.players[i];
+            return (
+              <div className="versus-seat" key={i}>
+                {p ? (
+                  <>
+                    <span
+                      className={`versus-dot${p.connected ? " versus-dot--on" : ""}`}
+                      aria-hidden="true"
+                    />
+                    <span className="versus-seat__name">
+                      {p.name}
+                      {p.you ? " (you)" : ""}
+                    </span>
+                    <span className={`tag${p.ready ? " tag--accent" : ""}`}>
+                      {p.ready ? "Ready" : "Not ready"}
+                    </span>
+                  </>
+                ) : (
+                  <span className="versus-seat__empty">
+                    Waiting for a challenger…
+                  </span>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        {canJoin && (
+          <div className="versus-join">
+            <input
+              className="versus-input"
+              type="text"
+              value={name}
+              maxLength={MAX_PLAYER_NAME}
+              placeholder="Your name"
+              onChange={(e) => setName(e.target.value)}
+              aria-label="Your display name"
+            />
+            <button
+              type="button"
+              className="btn btn--primary"
+              disabled={busy}
+              onClick={() => onJoin(name.trim() || "Player 2")}
+            >
+              Join the battle ▸
+            </button>
+          </div>
+        )}
+
+        {roomFull && (
+          <p className="versus-form__hint">
+            This room is full — you&apos;re watching from the sidelines.
+          </p>
+        )}
+
+        {you !== null && (
+          <div className="versus-lobby__actions">
+            <button type="button" className="btn btn--ghost" onClick={onLeave}>
+              Leave
+            </button>
+            <button
+              type="button"
+              className="btn btn--primary"
+              disabled={busy || room.players[you]?.ready}
+              onClick={onReady}
+            >
+              {room.players[you]?.ready ? "Waiting for opponent…" : "I'm ready ✓"}
+            </button>
+          </div>
+        )}
+      </div>
+    </>
+  );
+}

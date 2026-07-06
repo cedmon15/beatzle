@@ -76,6 +76,8 @@ export function Header({
         )}
         {mode === "daily" && <span className="tag">Daily</span>}
         {mode === "sandbox" && <span className="tag">Sandbox</span>}
+        {mode === "versus" && <span className="tag tag--accent">Battle</span>}
+        {mode === "vote" && <span className="tag tag--accent">Vote</span>}
       </div>
     </header>
   );

@@ -1,5 +1,5 @@
 import type { Genre, LevelConfig, SoundId } from "../types";
-import { ALL_SOUND_IDS } from "./sounds";
+import { ALL_SOUND_IDS } from "./soundIds";
 import { dailySeed, hashString, mulberry32 } from "./rng";
 
 // Level progression. Encodes the "incredibly gentle learning curve" from the
@@ -191,7 +191,7 @@ const GENRE_CYCLE: Genre[] = [
  * they belong to, so e.g. Leads land in house/techno/drill and the melody
  * carries each genre's key (see game/melody.ts).
  */
-const GENRE_PROFILE: Record<
+export const GENRE_PROFILE: Record<
   Genre,
   { core: SoundId[]; extras: SoundId[]; bpm: number; hint: string }
 > = {

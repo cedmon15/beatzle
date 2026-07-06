@@ -1,0 +1,200 @@
+import { useVersus } from "../hooks/useVersus";
+import { formatHash } from "../hooks/useRoute";
+import { Header } from "./Header";
+import { DraftScreen } from "./DraftScreen";
+import { VersusBuild } from "./VersusBuild";
+import { VersusHome } from "./VersusHome";
+import { VersusLobby } from "./VersusLobby";
+import { VersusResult } from "./VersusResult";
+import { VersusVoting } from "./VersusVoting";
+
+// Top-level versus screen (mode === "versus"): one hook drives the whole
+// match; this component just switches on the current screen. App keys this
+// component by room id, so entering/leaving a room remounts with clean state.
+
+interface VersusProps {
+  roomId?: string;
+  onHome: () => void;
+}
+
+/** Simple centered status card used by the transitional/terminal states. */
+function StatusCard({
+  title,
+  blurb,
+  children,
+}: {
+  title: string;
+  blurb: string;
+  children?: React.ReactNode;
+}) {
+  return (
+    <div className="panel versus-status-card">
+      <div className="versus-status-card__title">{title}</div>
+      <p className="versus-form__hint">{blurb}</p>
+      {children}
+    </div>
+  );
+}
+
+export function Versus({ roomId, onHome }: VersusProps) {
+  const versus = useVersus(roomId);
+  const { screen, room, error, unreachable, you, opponent, actions } = versus;
+
+  const newMatch = () => {
+    window.location.hash = formatHash({ mode: "versus" });
+  };
+
+  return (
+    <>
+      <Header mode="versus" onHome={onHome} />
+      <main className="stage">
+        {unreachable && (
+          <div className="versus-offline" role="alert">
+            Reconnecting to the battle server…
+          </div>
+        )}
+
+        {screen === "home" && (
+          <VersusHome
+            busy={versus.busy}
+            onCreate={(opts) => void actions.create(opts)}
+            onQuickMatch={(name) => void actions.joinQueue(name)}
+          />
+        )}
+
+        {screen === "queue" && (
+          <StatusCard
+            title="Finding a rival…"
+            blurb="You're in line. The match starts as soon as someone else queues up — keep this tab open."
+          >
+            <span className="versus-spinner" aria-hidden="true" />
+            <button
+              type="button"
+              className="btn btn--ghost"
+              onClick={() => void actions.cancelQueue()}
+            >
+              Cancel
+            </button>
+          </StatusCard>
+        )}
+
+        {screen === "connecting" && (
+          <StatusCard title="Joining the room…" blurb="Fetching the match state.">
+            <span className="versus-spinner" aria-hidden="true" />
+          </StatusCard>
+        )}
+
+        {screen === "error" && (
+          <StatusCard
+            title="Room unavailable"
+            blurb={error ?? "Something went wrong."}
+          >
+            <button type="button" className="btn btn--primary" onClick={newMatch}>
+              Start a new battle
+            </button>
+          </StatusCard>
+        )}
+
+        {screen === "lobby" && room && (
+          <VersusLobby
+            room={room}
+            you={you}
+            roomFull={versus.roomFull}
+            busy={versus.busy}
+            joinLink={versus.joinLink}
+            onJoin={(name) => void actions.join(name)}
+            onReady={actions.ready}
+            onLeave={() => {
+              void actions.leave().then(onHome);
+            }}
+          />
+        )}
+
+        {screen === "draft" && room && (
+          <DraftScreen
+            room={room}
+            you={you}
+            countdown={versus.countdown}
+            busy={versus.busy}
+            onPick={actions.pick}
+            onAudition={actions.auditionSound}
+          />
+        )}
+
+        {screen === "build" && room && (
+          <VersusBuild
+            room={room}
+            opponent={opponent}
+            kit={versus.kit}
+            pattern={versus.pattern}
+            selected={versus.selected}
+            playhead={versus.playhead}
+            playing={versus.playing}
+            countdown={versus.countdown}
+            busy={versus.busy}
+            onToggle={actions.toggleCell}
+            onSelect={actions.selectSound}
+            onAudition={actions.auditionSound}
+            onPlayMine={() => void actions.playMine()}
+            onStop={actions.stopPlayback}
+            onClear={actions.clearGrid}
+            onSubmit={() => void actions.submit()}
+          />
+        )}
+
+        {screen === "waiting" && room && (
+          <StatusCard
+            title={you === null ? "Match in progress" : "Beat locked in ✓"}
+            blurb={
+              you === null
+                ? "Two players are building right now. Results will appear here."
+                : opponent
+                  ? `Waiting for ${opponent.name} to finish…`
+                  : "Waiting for the result…"
+            }
+          >
+            <span className="versus-spinner" aria-hidden="true" />
+          </StatusCard>
+        )}
+
+        {screen === "voting" && room && (
+          <VersusVoting
+            room={room}
+            you={you}
+            voteLink={versus.voteLink}
+            busy={versus.busy}
+            playing={versus.playing}
+            onPlayBeat={(idx) => void actions.playBeat(idx)}
+            onStop={actions.stopPlayback}
+            onCloseVoting={actions.closeVoting}
+          />
+        )}
+
+        {screen === "result" && room && (
+          <VersusResult
+            room={room}
+            you={you}
+            playing={versus.playing}
+            playhead={versus.playhead}
+            revealedBeat={versus.revealedBeat}
+            onPlayBeat={(idx) => void actions.playBeat(idx)}
+            onStop={actions.stopPlayback}
+            onHome={onHome}
+            onNewMatch={newMatch}
+          />
+        )}
+
+        {screen === "abandoned" && (
+          <StatusCard
+            title="Battle abandoned"
+            blurb="Nobody finished this match. The room will fade away on its own."
+          >
+            <button type="button" className="btn btn--primary" onClick={newMatch}>
+              Start a new battle
+            </button>
+          </StatusCard>
+        )}
+      </main>
+    </>
+  );
+}

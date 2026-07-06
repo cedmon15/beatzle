@@ -1,0 +1,144 @@
+import type { Pattern, SoundId } from "../types";
+import { GENRE_LABEL } from "../game/share";
+import type { RedactedPlayer, RedactedRoom } from "../game/versusTypes";
+import type { VersusPlaying } from "../hooks/useVersus";
+import { Grid } from "./Grid";
+import { Palette } from "./Palette";
+import { ClearIcon } from "./ClearIcon";
+
+// The competitive build screen: locked kit, shared countdown, no procedural
+// assists (Generate/Fill/Variation would trivialize the robo-judge, which is
+// derived from the same generator rules). Submit early or ride the timer out —
+// the grid auto-submits at zero.
+
+interface VersusBuildProps {
+  room: RedactedRoom;
+  opponent?: RedactedPlayer;
+  kit: SoundId[];
+  pattern: Pattern;
+  selected: SoundId;
+  playhead: number;
+  playing: VersusPlaying;
+  countdown: number | null;
+  busy: boolean;
+  onToggle: (sound: SoundId, step: number) => void;
+  onSelect: (id: SoundId) => void;
+  onAudition: (id: SoundId) => void;
+  onPlayMine: () => void;
+  onStop: () => void;
+  onClear: () => void;
+  onSubmit: () => void;
+}
+
+export function formatCountdown(seconds: number): string {
+  const m = Math.floor(seconds / 60);
+  const s = seconds % 60;
+  return `${m}:${String(s).padStart(2, "0")}`;
+}
+
+export function VersusBuild({
+  room,
+  opponent,
+  kit,
+  pattern,
+  selected,
+  playhead,
+  playing,
+  countdown,
+  busy,
+  onToggle,
+  onSelect,
+  onAudition,
+  onPlayMine,
+  onStop,
+  onClear,
+  onSubmit,
+}: VersusBuildProps) {
+  const hasHits = kit.some((id) => pattern[id]?.some(Boolean));
+  const urgent = countdown !== null && countdown <= 15;
+
+  return (
+    <>
+      <div className="build-prompt">
+        <b>Build your beat.</b>
+        <span>
+          Best {GENRE_LABEL[room.genre]} groove at {room.bpm} BPM wins.
+        </span>
+      </div>
+
+      <div className="panel">
+        <div className="versus-status">
+          {countdown !== null && (
+            <span
+              className={`versus-countdown${urgent ? " versus-countdown--urgent" : ""}`}
+              role="timer"
+              aria-label={`${countdown} seconds left`}
+            >
+              ⏱ {formatCountdown(countdown)}
+            </span>
+          )}
+          <span className="versus-rival" role="status">
+            {opponent
+              ? opponent.submitted
+                ? `${opponent.name} has submitted!`
+                : `${opponent.name} is cooking…`
+              : "Opponent left the room"}
+          </span>
+        </div>
+
+        <div className="transport">
+          <button
+            type="button"
+            className="btn btn--ghost"
+            onClick={playing === "mine" ? onStop : onPlayMine}
+          >
+            {playing === "mine" ? "■ Stop" : "▶ Play yours"}
+          </button>
+          <div className="transport__spacer" />
+          <button
+            type="button"
+            className="btn btn--primary transport__check"
+            disabled={busy || !hasHits}
+            onClick={onSubmit}
+          >
+            <span className="transport__check-label">Submit beat ✓</span>
+          </button>
+        </div>
+      </div>
+
+      <div className="panel">
+        <div className="panel__head">
+          <span className="label">Step grid</span>
+          <button
+            type="button"
+            className="btn btn--sm btn--clear"
+            onClick={onClear}
+            disabled={!hasHits}
+            aria-label="Clear grid"
+          >
+            <ClearIcon className="clear-btn__icon" />
+            Clear
+          </button>
+        </div>
+        <div className="grid-wrap">
+          <Grid
+            sounds={kit}
+            pattern={pattern}
+            steps={room.steps}
+            playhead={playing === "mine" ? playhead : -1}
+            onToggle={onToggle}
+            onSoundPreview={onAudition}
+          />
+        </div>
+      </div>
+
+      <div className="panel">
+        <div className="panel__head">
+          <span className="label">Your kit</span>
+          <span className="label">Tap a shape to hear it</span>
+        </div>
+        <Palette sounds={kit} selected={selected} onSelect={onSelect} />
+      </div>
+    </>
+  );
+}

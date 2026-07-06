@@ -6,7 +6,7 @@ import { ALL_SOUND_IDS } from "./sounds";
 // sheet as a file. This caption rides alongside that file so recipients know
 // what it is and can open the app.
 
-const GENRE_LABEL: Record<Genre, string> = {
+export const GENRE_LABEL: Record<Genre, string> = {
   boombap: "Boom Bap",
   trap: "Trap",
   disco: "Disco",

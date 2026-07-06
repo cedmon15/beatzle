@@ -1,0 +1,523 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { track } from "@vercel/analytics";
+import type { Pattern, SoundId } from "../types";
+import { audioEngine, AUDIO_WAKE_EVENT } from "../audio/AudioEngine";
+import { Sequencer } from "../audio/Sequencer";
+import { getDeviceToken, loadPlayerName, savePlayerName } from "../game/deviceToken";
+import { makeMelody } from "../game/melody";
+import { decodeVersusPattern, encodeVersusPattern } from "../game/versusCodec";
+import type { RedactedRoom } from "../game/versusTypes";
+import {
+  ApiError,
+  createRoom as apiCreateRoom,
+  getClockOffset,
+  getRoom as apiGetRoom,
+  queueAction,
+  roomAction,
+  type CreateRoomOpts,
+} from "../lib/versusApi";
+import { usePoll } from "./usePoll";
+import { formatHash } from "./useRoute";
+
+// State machine for a versus match. Server state arrives via polling (the
+// backend applies expired timers lazily on every poll); local state is the
+// in-progress grid, playback, and countdown rendering. Modeled on useSandbox:
+// one shared Sequencer, ref-guarded toggleCell, AUDIO_WAKE_EVENT resync.
+
+export type VersusScreen =
+  | "home"
+  | "queue"
+  | "connecting"
+  | "lobby"
+  | "draft"
+  | "build"
+  | "waiting"
+  | "voting"
+  | "result"
+  | "abandoned"
+  | "error";
+
+/** Which loop is audible: my working grid, or a revealed beat by seat index. */
+export type VersusPlaying = "mine" | 0 | 1 | null;
+
+const gridKey = (roomId: string) => `groovle-versus-grid-${roomId}`;
+
+function emptyPattern(kit: SoundId[], steps: number): Pattern {
+  const p: Pattern = {};
+  for (const id of kit) p[id] = new Array(steps).fill(false);
+  return p;
+}
+
+function loadLocalGrid(
+  roomId: string,
+  kit: SoundId[],
+  steps: number
+): Pattern | null {
+  try {
+    const raw = localStorage.getItem(gridKey(roomId));
+    return raw ? decodeVersusPattern(raw, kit, steps) : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveLocalGrid(
+  roomId: string,
+  pattern: Pattern,
+  kit: SoundId[],
+  steps: number
+): void {
+  try {
+    localStorage.setItem(gridKey(roomId), encodeVersusPattern(pattern, kit, steps));
+  } catch {
+    /* private mode: rejoin just loses the grid */
+  }
+}
+
+function clearLocalGrid(roomId: string): void {
+  try {
+    localStorage.removeItem(gridKey(roomId));
+  } catch {
+    /* ignore */
+  }
+}
+
+export function useVersus(roomId: string | undefined) {
+  const token = useMemo(getDeviceToken, []);
+  const seqRef = useRef<Sequencer>();
+  if (!seqRef.current) seqRef.current = new Sequencer();
+
+  const [room, setRoom] = useState<RedactedRoom | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  /** Join was refused because both seats are taken (spectator fallback). */
+  const [roomFull, setRoomFull] = useState(false);
+  const [queueing, setQueueing] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const [pattern, setPattern] = useState<Pattern>({});
+  const patternRef = useRef(pattern);
+  patternRef.current = pattern;
+  const gridReadyRef = useRef(false);
+  const [selected, setSelected] = useState<SoundId>("bass");
+  const [playhead, setPlayhead] = useState(-1);
+  const [playing, setPlaying] = useState<VersusPlaying>(null);
+  const playingRef = useRef<VersusPlaying>(playing);
+  playingRef.current = playing;
+
+  // 250ms tick drives countdowns and the deadline auto-submit.
+  const [now, setNow] = useState(() => Date.now());
+  const autoSubmitRef = useRef(false);
+
+  const you = room?.you ?? null;
+  const me = you !== null ? room?.players[you] : undefined;
+  const opponent =
+    room && you !== null ? room.players[(1 - you) as 0 | 1] : undefined;
+
+  const kit: SoundId[] = useMemo(() => {
+    if (!room) return [];
+    if (room.matchMode === "standard") return room.kit ?? [];
+    if (you === null) return [];
+    return room.draft?.picks[you] ?? [];
+  }, [room, you]);
+
+  const melody = useMemo(
+    () => (room ? makeMelody(room.genre, room.steps, room.seed) : undefined),
+    [room?.genre, room?.steps, room?.seed] // eslint-disable-line react-hooks/exhaustive-deps
+  );
+
+  // ---------- polling ----------
+
+  const pollRoom = useCallback(async () => {
+    if (!roomId) return;
+    try {
+      const res = await apiGetRoom(roomId, token);
+      setRoom(res.room);
+      setError(null);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 404) {
+        setError("This room has expired or never existed.");
+        return; // don't keep hammering a dead room
+      }
+      throw err; // network-ish: let usePoll back off + flag unreachable
+    }
+  }, [roomId, token]);
+
+  const pollMs = !roomId
+    ? 0
+    : !room
+      ? 1_500
+      : room.phase === "done" || room.phase === "abandoned"
+        ? 0
+        : room.phase === "voting"
+          ? 3_000
+          : 1_500;
+  const { unreachable } = usePoll(
+    roomId && !error ? pollRoom : null,
+    pollMs
+  );
+
+  // Random-queue poll: watch for a match, then jump into the room.
+  const pollQueue = useCallback(async () => {
+    const res = await queueAction("poll", token, loadPlayerName() || "Challenger");
+    if (res.matched && res.roomId) {
+      setQueueing(false);
+      window.location.hash = formatHash({ mode: "versus", room: res.roomId });
+    }
+  }, [token]);
+  usePoll(queueing ? pollQueue : null, 2_000);
+
+  // ---------- local grid lifecycle ----------
+
+  // When the build phase opens (kit known), initialize the working grid from
+  // the server copy (already submitted), the localStorage mirror (refresh
+  // mid-build), or empty.
+  useEffect(() => {
+    if (!room || !roomId || room.phase !== "build" || you === null) return;
+    if (gridReadyRef.current) return;
+    if (kit.length === 0) return;
+    gridReadyRef.current = true;
+    const fromServer = room.myPattern
+      ? decodeVersusPattern(room.myPattern, kit, room.steps)
+      : null;
+    const fromLocal = loadLocalGrid(roomId, kit, room.steps);
+    setPattern(fromServer ?? fromLocal ?? emptyPattern(kit, room.steps));
+  }, [room, roomId, you, kit]);
+
+  // Keep the brush on a sound that exists in this kit.
+  useEffect(() => {
+    if (kit.length > 0 && !kit.includes(selected)) setSelected(kit[0]);
+  }, [kit, selected]);
+
+  // ---------- countdowns + auto-submit ----------
+
+  const deadline =
+    room?.phase === "build"
+      ? room.buildDeadline
+      : room?.phase === "draft"
+        ? room.draft?.deadline
+        : undefined;
+
+  useEffect(() => {
+    if (deadline === undefined) return;
+    const id = window.setInterval(() => setNow(Date.now()), 250);
+    return () => window.clearInterval(id);
+  }, [deadline]);
+
+  const msLeft =
+    deadline !== undefined ? deadline - (now + getClockOffset()) : null;
+  const countdown =
+    msLeft !== null ? Math.max(0, Math.ceil(msLeft / 1000)) : null;
+
+  const submit = useCallback(async () => {
+    if (!roomId || !room || you === null) return;
+    const code = encodeVersusPattern(patternRef.current, kit, room.steps);
+    setBusy(true);
+    try {
+      const res = await roomAction(roomId, token, { action: "submit", pattern: code });
+      track("versus_submit", { matchMode: room.matchMode, judge: room.judge });
+      setRoom(res.room);
+      clearLocalGrid(roomId);
+      seqRef.current?.stop();
+      setPlaying(null);
+      setPlayhead(-1);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 409) {
+        // Race with the deadline/opponent: the next poll shows the truth.
+        return;
+      }
+      throw err;
+    } finally {
+      setBusy(false);
+    }
+  }, [roomId, room, you, kit, token]);
+
+  // Deadline hit with no submit: send whatever is on the grid, exactly once.
+  useEffect(() => {
+    if (!room || room.phase !== "build" || you === null) return;
+    if (me?.submitted || autoSubmitRef.current) return;
+    if (msLeft !== null && msLeft <= 0) {
+      autoSubmitRef.current = true;
+      void submit().catch(() => {
+        /* server grace window / forfeit will resolve it */
+      });
+    }
+  }, [msLeft, room, you, me?.submitted, submit]);
+
+  // ---------- playback ----------
+
+  const stopPlayback = useCallback(() => {
+    seqRef.current?.stop();
+    setPlaying(null);
+    setPlayhead(-1);
+  }, []);
+
+  const playMine = useCallback(async () => {
+    if (!room) return;
+    await audioEngine.resume();
+    seqRef.current?.stop();
+    setPlaying("mine");
+    seqRef.current?.start(patternRef.current, room.steps, room.bpm, {
+      loop: true,
+      onStep: setPlayhead,
+      melody,
+    });
+  }, [room, melody]);
+
+  /** Decode a revealed beat (post-match) by seat index. */
+  const revealedBeat = useCallback(
+    (idx: 0 | 1): { pattern: Pattern; kit: SoundId[] } | null => {
+      if (!room?.patterns) return null;
+      const code = room.patterns[idx];
+      if (!code) return null;
+      const beatKit =
+        room.matchMode === "standard"
+          ? (room.kit ?? [])
+          : (room.draft?.picks[idx] ?? []);
+      const decoded = decodeVersusPattern(code, beatKit, room.steps);
+      return decoded ? { pattern: decoded, kit: beatKit } : null;
+    },
+    [room]
+  );
+
+  const playBeat = useCallback(
+    async (idx: 0 | 1) => {
+      if (!room) return;
+      const beat = revealedBeat(idx);
+      if (!beat) return;
+      await audioEngine.resume();
+      seqRef.current?.stop();
+      setPlaying(idx);
+      seqRef.current?.start(beat.pattern, room.steps, room.bpm, {
+        loop: true,
+        onStep: setPlayhead,
+        melody,
+      });
+    },
+    [room, revealedBeat, melody]
+  );
+
+  // ---------- grid editing ----------
+
+  const toggleCell = useCallback(
+    (sound: SoundId, step: number) => {
+      if (!room || !roomId || room.phase !== "build" || me?.submitted) return;
+      const steps = room.steps;
+      const row = (patternRef.current[sound] ?? new Array(steps).fill(false)).slice();
+      const turningOn = !row[step];
+      row[step] = turningOn;
+      patternRef.current = { ...patternRef.current, [sound]: row };
+      // Sync the running loop immediately (edits are heard, not lost between
+      // renders) — same strict-mode-safe pattern as useSandbox.
+      if (seqRef.current?.isPlaying && playingRef.current === "mine") {
+        seqRef.current.updatePattern(patternRef.current);
+      }
+      setPattern((prev) => {
+        const r = (prev[sound] ?? new Array(steps).fill(false)).slice();
+        r[step] = turningOn;
+        return { ...prev, [sound]: r };
+      });
+      saveLocalGrid(roomId, patternRef.current, kit, steps);
+      if (turningOn && !seqRef.current?.isPlaying) {
+        void audioEngine.preview(sound);
+      }
+    },
+    [room, roomId, me?.submitted, kit]
+  );
+
+  const clearGrid = useCallback(() => {
+    if (!room || !roomId) return;
+    const empty = emptyPattern(kit, room.steps);
+    patternRef.current = empty;
+    setPattern(empty);
+    saveLocalGrid(roomId, empty, kit, room.steps);
+    if (seqRef.current?.isPlaying && playingRef.current === "mine") {
+      seqRef.current.updatePattern(empty);
+    }
+  }, [room, roomId, kit]);
+
+  const selectSound = useCallback((id: SoundId) => setSelected(id), []);
+  const auditionSound = useCallback((id: SoundId) => {
+    void audioEngine.preview(id);
+  }, []);
+
+  // ---------- lobby / room actions ----------
+
+  const doAction = useCallback(
+    async (
+      action: Parameters<typeof roomAction>[2],
+      onError?: (err: ApiError) => boolean
+    ) => {
+      if (!roomId) return;
+      setBusy(true);
+      try {
+        const res = await roomAction(roomId, token, action);
+        setRoom(res.room);
+      } catch (err) {
+        if (err instanceof ApiError && onError?.(err)) return;
+        if (err instanceof ApiError && err.status !== 0) {
+          // Room state moved on under us; the next poll reconciles.
+          return;
+        }
+        throw err;
+      } finally {
+        setBusy(false);
+      }
+    },
+    [roomId, token]
+  );
+
+  const create = useCallback(
+    async (opts: Omit<CreateRoomOpts, "token">) => {
+      savePlayerName(opts.name);
+      setBusy(true);
+      try {
+        const res = await apiCreateRoom({ ...opts, token });
+        track("versus_create", { matchMode: opts.matchMode, judge: opts.judge });
+        window.location.hash = formatHash({ mode: "versus", room: res.roomId });
+      } finally {
+        setBusy(false);
+      }
+    },
+    [token]
+  );
+
+  const join = useCallback(
+    async (name: string) => {
+      savePlayerName(name);
+      track("versus_join");
+      await doAction({ action: "join", name }, (err) => {
+        if (err.extra.full === true) {
+          setRoomFull(true);
+          return true;
+        }
+        return false;
+      });
+    },
+    [doAction]
+  );
+
+  const ready = useCallback(() => void doAction({ action: "ready" }), [doAction]);
+  const pick = useCallback(
+    (sound: SoundId) => void doAction({ action: "pick", sound }),
+    [doAction]
+  );
+  const closeVoting = useCallback(
+    () => void doAction({ action: "closeVoting" }),
+    [doAction]
+  );
+  const leave = useCallback(async () => {
+    stopPlayback();
+    await doAction({ action: "leave" });
+  }, [doAction, stopPlayback]);
+
+  // ---------- random queue ----------
+
+  const joinQueue = useCallback(
+    async (name: string) => {
+      savePlayerName(name);
+      track("versus_queue");
+      setBusy(true);
+      try {
+        const res = await queueAction("join", token, name);
+        if (res.matched && res.roomId) {
+          window.location.hash = formatHash({ mode: "versus", room: res.roomId });
+        } else {
+          setQueueing(true);
+        }
+      } finally {
+        setBusy(false);
+      }
+    },
+    [token]
+  );
+
+  const cancelQueue = useCallback(async () => {
+    setQueueing(false);
+    try {
+      await queueAction("cancel", token, loadPlayerName() || "Challenger");
+    } catch {
+      /* heartbeat expiry cleans up regardless */
+    }
+  }, [token]);
+
+  // ---------- links ----------
+
+  const joinLink = roomId
+    ? `${window.location.origin}${window.location.pathname}${formatHash({ mode: "versus", room: roomId })}`
+    : "";
+  const voteLink = roomId
+    ? `${window.location.origin}${window.location.pathname}${formatHash({ mode: "vote", room: roomId })}`
+    : "";
+
+  // ---------- audio lifecycle (same as useSandbox) ----------
+
+  useEffect(() => () => seqRef.current?.stop(), []);
+  useEffect(() => {
+    const onWake = () => seqRef.current?.resyncClock();
+    window.addEventListener(AUDIO_WAKE_EVENT, onWake);
+    return () => window.removeEventListener(AUDIO_WAKE_EVENT, onWake);
+  }, []);
+
+  // ---------- screen ----------
+
+  const screen: VersusScreen = !roomId
+    ? queueing
+      ? "queue"
+      : "home"
+    : error
+      ? "error"
+      : !room
+        ? "connecting"
+        : room.phase === "lobby"
+          ? "lobby"
+          : room.phase === "draft"
+            ? "draft"
+            : room.phase === "build"
+              ? you !== null && !me?.submitted
+                ? "build"
+                : "waiting"
+              : room.phase === "voting"
+                ? "voting"
+                : room.phase === "abandoned"
+                  ? "abandoned"
+                  : "result";
+
+  return {
+    screen,
+    room,
+    error,
+    unreachable,
+    roomFull,
+    busy,
+    you,
+    me,
+    opponent,
+    kit,
+    pattern,
+    selected,
+    playhead,
+    playing,
+    countdown,
+    joinLink,
+    voteLink,
+    revealedBeat,
+    actions: {
+      create,
+      join,
+      ready,
+      pick,
+      toggleCell,
+      clearGrid,
+      selectSound,
+      auditionSound,
+      playMine,
+      playBeat,
+      stopPlayback,
+      submit,
+      closeVoting,
+      leave,
+      joinQueue,
+      cancelQueue,
+    },
+  };
+}

@@ -4,16 +4,18 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-Beatzle — a hyper-casual browser audio puzzle game. Hear a synthesized drum loop, recreate it by placing shape+color cells on a step grid, submit for an accuracy score and a Wordle-style shareable result. React 18 + Vite + TypeScript, no backend, no audio assets, no UI framework (plain CSS design tokens).
+Beatzle — a hyper-casual browser audio puzzle game. Hear a synthesized drum loop, recreate it by placing shape+color cells on a step grid, submit for an accuracy score and a Wordle-style shareable result. React 18 + Vite + TypeScript, no audio assets, no UI framework (plain CSS design tokens). The single-player game is fully serverless; the **versus (Beat Battle) mode** adds the app's only backend: Vercel serverless functions in `api/` + Upstash Redis (see "Versus multiplayer" below).
 
 ## Commands
 
 ```bash
-npm run dev          # Vite dev server at http://localhost:5173
+npm run dev          # Vite dev server at http://localhost:5173 (frontend only — versus screens show "reconnecting")
+npm run dev:full     # vercel dev: Vite + api/ functions on one origin (needs `vercel link` + `vercel env pull`)
 npm run build        # tsc -b then vite build -> dist/
-npm run typecheck    # tsc --noEmit (run this to verify changes; there are no unit tests)
+npm run typecheck    # tsc --noEmit for src/ AND api/ (run this to verify changes; there are no unit tests)
 npm run test:e2e     # Playwright visual QA / smoke tests (boots dev server itself)
 npm run preview      # preview the production build
+node scripts/versus-smoke.mjs [baseUrl]   # versus API end-to-end smoke (needs a running backend, default localhost:3000)
 ```
 
 There is **no unit-test runner and no linter**. Correctness is verified with `npm run typecheck`. The Playwright suite (`e2e/`) is *visual QA / smoke tests* — it drives the game through its phases on three viewports (`desktop`, `tablet`, `phone`, all Chromium) and writes screenshots to `e2e/screenshots/`, prefixed by project name. Run one project with `npx playwright test --project=desktop`, a single file with `npx playwright test e2e/ui.spec.ts`. The config reuses an already-running dev server.
@@ -26,7 +28,7 @@ Three layers, each a directory under `src/`. The shared vocabulary lives in [src
 - **`src/audio/`** — Web Audio synthesis and scheduling. The only stateful singleton.
 - **`src/components/` + `src/hooks/`** — React UI and the game state machines.
 
-`App.tsx` is the whole router: a `Mode` (`menu`/`daily`/`practice`/`sandbox`) selects one screen; switching modes remounts the screen, which resets its state. A `#remix=...` URL hash deep-links straight into the sandbox.
+`App.tsx` is the whole router: a `Mode` (`menu`/`daily`/`practice`/`sandbox`/`versus`/`vote`) selects one screen; switching modes remounts the screen, which resets its state. A `#remix=...` URL hash deep-links straight into the sandbox; `#/versus?room=ID` and `#/vote?room=ID` deep-link into a battle room / its public vote page.
 
 ### Determinism is the core contract
 
@@ -55,3 +57,15 @@ The seed namespace strings (`groovle-*` in `dailySeed`/`levelSeed`) and the `loc
 ### Dev/QA gating
 
 [src/game/dev.ts](src/game/dev.ts): practice levels are ungated — every user can pick any level from 1 up to `MAX_PRACTICE_LEVEL` (the picker needs a finite ceiling since procedural levels are endless). `completedLevels` still drives the "completed ✓" marks, not unlocking.
+
+### Versus multiplayer (Beat Battle)
+
+Live 1v1: two players build beats simultaneously under a shared timer; a winner comes from either the **quality grader** or **public voting**. No accounts — identity is an anonymous localStorage device token ([src/game/deviceToken.ts](src/game/deviceToken.ts)).
+
+- **Backend** — the app's only server state. Vercel functions in `api/` (`room.ts` create/poll, `room-action.ts` join/ready/pick/submit/closeVoting/leave, `queue.ts` random matchmaking, `vote.ts` public ballots) + Upstash Redis (`Redis.fromEnv()`; env via the Vercel Marketplace integration, pulled locally with `vercel env pull .env.development.local`). One JSON room per match under `vs:room:{id}` with a TTL, mutated through a CAS Lua script in [api/_lib/roomStore.ts](api/_lib/roomStore.ts) — every race (double join, draft turn, double submit) resolves there. **Timers are lazy**: `advanceRoom(room, now)` applies expired deadlines (draft auto-picks, build forfeits) on every read/mutation; there is no cron. Clients poll ~1.5s ([src/hooks/usePoll.ts](src/hooks/usePoll.ts)); `serverNow` in every response drives a clock offset for countdowns. `api/` functions import shared pure modules from `src/game/` directly (they must stay DOM-free — that's why `ALL_SOUND_IDS` lives in [src/game/soundIds.ts](src/game/soundIds.ts), not sounds.ts which pulls in Web Audio voices). Typecheck covers `api/` via `api/tsconfig.json`.
+- **Shared pure modules** — [src/game/versusTypes.ts](src/game/versusTypes.ts) (wire types: full `Room` never leaves the server; clients get `RedactedRoom` — tokens stripped, opponent pattern hidden until voting/done). [src/game/versusCodec.ts](src/game/versusCodec.ts) is the strict pattern codec (all kit lanes, exact lane length, ≤1KB) used across the trust boundary — `decodeRemix` stays lenient, this one doesn't. [src/game/versusKit.ts](src/game/versusKit.ts) builds 4–8-sound kits from `GENRE_PROFILE` cores (kick+backbeat+timekeeper always guaranteed).
+- **Quality grader** — [src/game/quality.ts](src/game/quality.ts) scores a beat on its own merits (no target): foundation/genre-fit/timekeeping/density/coverage/variety, rescaled to what the kit can achieve (draft kits may lack roles). Its genre knowledge comes from `roleExpectation()` in generator.ts — a per-step hit-probability grid *sampled from placeRole* over fixed `groovle-quality-*` seeds — so grading rules can never drift from generation rules. The server computes the authoritative score at submit time and stores it in the room. Calibration expectations: generated beats score ~90+ in-genre and clearly lower cross-genre; empty grid = 0; a slammed full grid ~35 (global >60%-fill dampener).
+- **Draft mode** — pick order `DRAFT_ORDER` = A B B A B A B A B A B A (6 sounds each) over the full 16-sound catalog; 25s per pick, timeouts auto-pick deterministically (seeded from `room.seed ^ pickIndex`).
+- **Voting** — vote-judged rooms go to a public `#/vote?room=` page: beats anonymized A/B (side = `hashString("groovle-vote-"+roomId) % 2`), one vote per device token + soft per-room IP cap, tallies in separate `INCR` keys, names revealed only after BOTH players press "close voting" (or a 24h deadline).
+- **Client** — [src/hooks/useVersus.ts](src/hooks/useVersus.ts) is the match state machine (modeled on useSandbox: one Sequencer, ref-guarded `toggleCell`); grid mirrors to `groovle-versus-grid-{roomId}` for refresh-rejoin; the build screen auto-submits at countdown 0. Melody parity across clients/voters via `makeMelody(genre, steps, room.seed)`. **No Generate/Fill/Variation in versus** — assists would trivialize the grader. BPM is fixed per genre. `e2e/versus.spec.ts` covers every screen state with a mocked `/api` (hermetic, all three viewports).
+- New seed namespaces keep the `groovle-` prefix convention: `groovle-quality-*`, `groovle-vote-*`, and localStorage `groovle-device-token` / `groovle-player-name` / `groovle-versus-grid-*`.

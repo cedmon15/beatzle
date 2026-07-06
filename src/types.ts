@@ -71,7 +71,7 @@ export type Genre =
   | "drill";
 
 /** Top-level screen the app is showing. Drives routing in App.tsx. */
-export type Mode = "menu" | "daily" | "practice" | "sandbox";
+export type Mode = "menu" | "daily" | "practice" | "sandbox" | "versus" | "vote";
 
 /**
  * A synthesis voice: schedules a single hit on the Web Audio graph at `time`,

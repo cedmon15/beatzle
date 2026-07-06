@@ -1,5 +1,5 @@
 import type { Genre, Pattern, Role, SoundId } from "../types";
-import { mulberry32 } from "./rng";
+import { hashString, mulberry32 } from "./rng";
 
 // Procedural beat generator. Produces musically-plausible drum patterns from
 // per-genre rules so we never need hand-authored levels or audio assets. Given
@@ -460,6 +460,35 @@ export function mutatePattern(
   }
   for (const id of sounds) if (SOUND_ROLE[id] === "kick") set(next[id]!, 0);
   return next;
+}
+
+/**
+ * Per-step probability that this sound lands on each step in the given genre,
+ * estimated by sampling placeRole over a fixed set of seeds. This is how the
+ * versus quality grader (game/quality.ts) reads placeRole's genre rules without
+ * duplicating them: the expectation grid stays correct if placeRole is tuned.
+ * Deterministic (fixed "groovle-quality-*" seed namespace) and memoized.
+ */
+const EXPECTATION_SAMPLES = 32;
+const expectationCache = new Map<string, number[]>();
+
+export function roleExpectation(
+  id: SoundId,
+  genre: Genre,
+  steps: number
+): number[] {
+  const key = `${genre}|${id}|${steps}`;
+  const cached = expectationCache.get(key);
+  if (cached) return cached;
+  const sum = new Array<number>(steps).fill(0);
+  for (let k = 0; k < EXPECTATION_SAMPLES; k++) {
+    const rng = mulberry32(hashString(`groovle-quality-${genre}-${id}-${k}`));
+    const arr = placeRole(SOUND_ROLE[id], genre, steps, rng, SOUND_DENSITY[id]);
+    for (let i = 0; i < steps; i++) if (arr[i]) sum[i] += 1;
+  }
+  const mean = sum.map((n) => n / EXPECTATION_SAMPLES);
+  expectationCache.set(key, mean);
+  return mean;
 }
 
 export { SOUND_ROLE, SOUND_DENSITY };

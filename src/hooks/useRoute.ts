@@ -11,13 +11,16 @@ import type { Mode } from "../types";
 // replaceState do not. So we navigate by setting location.hash (history entry +
 // event for free) and sync React state from the `hashchange` listener.
 
-/** Current screen plus any sandbox remix payload carried in the URL. */
-export type Route = { mode: Mode; remix?: string };
+/** Current screen plus any payload carried in the URL (sandbox remix code,
+ * or a versus/vote room id). */
+export type Route = { mode: Mode; remix?: string; room?: string };
 
 const SLUGS: Record<Exclude<Mode, "menu">, string> = {
   daily: "daily",
   practice: "practice",
   sandbox: "sandbox",
+  versus: "versus",
+  vote: "vote",
 };
 
 /** Parse a `window.location.hash` string into a Route. */
@@ -30,11 +33,15 @@ export function parseHash(hash: string): Route {
   const body = hash.replace(/^#\/?/, "");
   const [slug, query = ""] = body.split("?");
 
-  for (const mode of ["daily", "practice", "sandbox"] as const) {
+  for (const mode of ["daily", "practice", "sandbox", "versus", "vote"] as const) {
     if (slug === SLUGS[mode]) {
       if (mode === "sandbox") {
         const remix = new URLSearchParams(query).get("remix");
         return remix ? { mode, remix } : { mode };
+      }
+      if (mode === "versus" || mode === "vote") {
+        const room = new URLSearchParams(query).get("room");
+        return room ? { mode, room } : { mode };
       }
       return { mode };
     }
@@ -48,6 +55,9 @@ export function formatHash(route: Route): string {
   const slug = SLUGS[route.mode];
   if (route.mode === "sandbox" && route.remix) {
     return `#/${slug}?remix=${route.remix}`;
+  }
+  if ((route.mode === "versus" || route.mode === "vote") && route.room) {
+    return `#/${slug}?room=${route.room}`;
   }
   return `#/${slug}`;
 }
