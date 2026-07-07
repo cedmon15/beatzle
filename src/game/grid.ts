@@ -4,7 +4,7 @@
 // to its moment in the bar. Other counts render at their own width.
 //
 // Shared by the Grid (layout) and the Sequencer (cosmetic playhead resolution) so
-// the yellow playhead sweeps one slot at a time across the spread cells, even
+// the orange playhead sweeps one slot at a time across the spread cells, even
 // though audio only fires on the real steps.
 
 export const SLOTS_PER_BAR = 16;

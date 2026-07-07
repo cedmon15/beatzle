@@ -96,7 +96,7 @@ export function Puzzle({
   // Phone: How to play lives in the build row (above transport), same as Daily.
   const helpInBuildRow = isDaily || isMobile;
 
-  // Loop anchor: yellow column on step 0 only while hearing the reference beat.
+  // Loop anchor: orange column on step 0 only while hearing the reference beat.
   const gridPlayhead =
     source === "player"
       ? playhead

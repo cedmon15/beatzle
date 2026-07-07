@@ -89,7 +89,12 @@ export function Cell({
           <Shape className="cell__shape" kind={shape} color={color} />
           {/* Mounted with the shape so they animate once per placement, then
               sit inert at opacity 0. */}
-          <span className="cell__sparks" aria-hidden="true">
+          <span
+            className="cell__sparks"
+            /* Remount on each playhead hit so spark-fly restarts reliably. */
+            key={isPlayhead && on ? "hit" : "rest"}
+            aria-hidden="true"
+          >
             <i className="cell__spark" />
             <i className="cell__spark" />
             <i className="cell__spark" />

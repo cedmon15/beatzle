@@ -9,7 +9,7 @@ import { buildAudioCaption, SHARE_URL } from "../game/share";
 import { useBeatShare } from "../hooks/useBeatShare";
 import { useCountUp } from "../hooks/useCountUp";
 import { Grid } from "./Grid";
-import { ResultConfetti, confettiIntensity } from "./ResultConfetti";
+import { ResultConfetti } from "./ResultConfetti";
 
 // Result overlay (phase === "result"). Flat, blocky readout: a big percentage,
 // a segmented progress bar (no conic-gradient ring), hit/miss/extra stats, your
@@ -144,7 +144,7 @@ export function ResultModal({
     <div className="overlay" role="dialog" aria-modal="true" aria-label="Results">
       {!confettiDone && (
         <ResultConfetti
-          intensity={confettiIntensity(score.accuracy)}
+          accuracy={score.accuracy}
           onDone={dismissConfetti}
         />
       )}

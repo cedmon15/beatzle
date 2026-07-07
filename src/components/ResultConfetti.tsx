@@ -1,26 +1,20 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
 import type { ShapeKind } from "../types";
+import { ALL_SOUND_IDS, SOUNDS } from "../game/sounds";
 import { Shape } from "./Shape";
 
-// Celebration burst for the daily result reveal. Game shapes rain from the top
+// Celebration burst for the result reveal. Every kit shape+color rains from the top
 // of the viewport, flutter down with a sine sway, spin, and fade off the bottom.
 // Modeled on ClearBurst's rAF simulator but tuned as falling streamers (no edge
-// bounce). Piece count is supplied by the caller (scaled to the score), so a
-// weak result gets few/none and a perfect run gets a full shower.
+// bounce). Piece count and spawn strategy scale with the score — weak results get
+// few/none; good runs guarantee one of each sound before random fill.
 
-// Bright shape+color pairs drawn from the kit's visual identity (tokens.css).
-const CONFETTI_KINDS: ReadonlyArray<{ kind: ShapeKind; colorVar: string }> = [
-  { kind: "circle", colorVar: "--c-bass" },
-  { kind: "square", colorVar: "--c-snare" },
-  { kind: "triangle", colorVar: "--c-hat" },
-  { kind: "diamond", colorVar: "--c-clap" },
-  { kind: "hexagon", colorVar: "--c-tom" },
-  { kind: "star", colorVar: "--c-openhat" },
-  { kind: "cross", colorVar: "--c-rim" },
-  { kind: "burst", colorVar: "--c-crash" },
-  { kind: "heart", colorVar: "--c-pluck" },
-  { kind: "bolt", colorVar: "--c-lead" },
-];
+/** Full kit palette — new sounds in sounds.ts appear in confetti automatically. */
+const CONFETTI_POOL: ReadonlyArray<{ kind: ShapeKind; color: string }> =
+  ALL_SOUND_IDS.map((id) => ({
+    kind: SOUNDS[id].shape,
+    color: `var(${SOUNDS[id].colorVar})`,
+  }));
 
 interface ConfettiPiece {
   id: number;
@@ -40,8 +34,8 @@ interface ConfettiPiece {
 }
 
 interface ResultConfettiProps {
-  /** Number of pieces to spawn; 0 renders nothing. */
-  intensity: number;
+  /** Match accuracy (0–100); drives piece count and balanced full-kit spawn. */
+  accuracy: number;
   onDone: () => void;
 }
 
@@ -55,26 +49,47 @@ function prefersReducedMotion(): boolean {
   );
 }
 
-function makePieces(count: number): ConfettiPiece[] {
+function randomPick(): { kind: ShapeKind; color: string } {
+  return CONFETTI_POOL[(Math.random() * CONFETTI_POOL.length) | 0];
+}
+
+function pieceFromPick(
+  id: number,
+  pick: { kind: ShapeKind; color: string },
+  w: number,
+): ConfettiPiece {
+  return {
+    id,
+    x: Math.random() * w,
+    size: 16 + Math.random() * 18,
+    kind: pick.kind,
+    color: pick.color,
+    vx: (Math.random() - 0.5) * 90,
+    vy: 60 + Math.random() * 140,
+    rot: Math.random() * 360,
+    rotVel: (Math.random() - 0.5) * 420,
+    delay: Math.random() * 650,
+    swayAmp: 14 + Math.random() * 26,
+    swayFreq: 1.5 + Math.random() * 2.2,
+  };
+}
+
+function makePieces(count: number, balanced: boolean): ConfettiPiece[] {
+  if (count <= 0) return [];
   const w = typeof window !== "undefined" ? window.innerWidth : 1280;
   const pieces: ConfettiPiece[] = [];
-  for (let i = 0; i < count; i++) {
-    const pick = CONFETTI_KINDS[(Math.random() * CONFETTI_KINDS.length) | 0];
-    pieces.push({
-      id: i,
-      x: Math.random() * w,
-      size: 16 + Math.random() * 18,
-      kind: pick.kind,
-      color: `var(${pick.colorVar})`,
-      vx: (Math.random() - 0.5) * 90,
-      vy: 60 + Math.random() * 140,
-      rot: Math.random() * 360,
-      rotVel: (Math.random() - 0.5) * 420,
-      delay: Math.random() * 650,
-      swayAmp: 14 + Math.random() * 26,
-      swayFreq: 1.5 + Math.random() * 2.2,
-    });
+
+  // Good scores: seed one of every sound so the full kit is visible in the rain.
+  if (balanced) {
+    for (const pick of CONFETTI_POOL) {
+      pieces.push(pieceFromPick(pieces.length, pick, w));
+    }
   }
+
+  while (pieces.length < count) {
+    pieces.push(pieceFromPick(pieces.length, randomPick(), w));
+  }
+
   return pieces;
 }
 
@@ -85,11 +100,22 @@ interface SimBody extends ConfettiPiece {
   opacity: number;
 }
 
-export function ResultConfetti({ intensity, onDone }: ResultConfettiProps) {
+/** Confetti piece count for a result, scaled to the score. */
+export function confettiIntensity(accuracy: number): number {
+  if (accuracy >= 100) return 96;
+  if (accuracy >= 90) return 48;
+  if (accuracy >= 75) return 28;
+  if (accuracy >= 50) return 14;
+  return 0;
+}
+
+export function ResultConfetti({ accuracy, onDone }: ResultConfettiProps) {
   const reduced = prefersReducedMotion();
+  const count = confettiIntensity(accuracy);
+  const balanced = accuracy >= 75;
   const pieces = useMemo(
-    () => (reduced || intensity <= 0 ? [] : makePieces(intensity)),
-    [intensity, reduced],
+    () => (reduced || count <= 0 ? [] : makePieces(count, balanced)),
+    [count, balanced, reduced],
   );
   const refs = useRef(new Map<number, HTMLDivElement>());
 
@@ -170,13 +196,4 @@ export function ResultConfetti({ intensity, onDone }: ResultConfettiProps) {
       ))}
     </div>
   );
-}
-
-/** Confetti piece count for a result, scaled to the score. */
-export function confettiIntensity(accuracy: number): number {
-  if (accuracy >= 100) return 80;
-  if (accuracy >= 90) return 48;
-  if (accuracy >= 75) return 28;
-  if (accuracy >= 50) return 14;
-  return 0;
 }
