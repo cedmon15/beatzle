@@ -49,8 +49,7 @@ export function Home({ onPick, onHowToPlay }: HomeProps) {
       <Header mode="menu" />
       <main className="stage">
         <div className="home-hero">
-          <div>
-            <span className="intro__eyebrow">Audio puzzle</span>
+          <div className="intro__copy">
             <h1 className="intro__title">
               Hear it.
               <br />

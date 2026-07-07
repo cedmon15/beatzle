@@ -172,9 +172,9 @@ export function ResultConfetti({ intensity, onDone }: ResultConfettiProps) {
   );
 }
 
-/** Confetti piece count for a daily result, scaled to the score. */
+/** Confetti piece count for a result, scaled to the score. */
 export function confettiIntensity(accuracy: number): number {
-  if (accuracy >= 100) return 64;
+  if (accuracy >= 100) return 80;
   if (accuracy >= 90) return 48;
   if (accuracy >= 75) return 28;
   if (accuracy >= 50) return 14;

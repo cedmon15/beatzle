@@ -1,3 +1,5 @@
+import { useCallback } from "react";
+import type { SoundId } from "../types";
 import { useSandbox } from "../hooks/useSandbox";
 import { useClearAnimation } from "../hooks/useClearAnimation";
 import { useBeatShare } from "../hooks/useBeatShare";
@@ -35,7 +37,18 @@ export function Sandbox({ onHome, remix }: SandboxProps) {
     hasHits,
     actions,
   } = useSandbox(remix);
-  const { gridRef, handleClear, burst, dismissBurst } = useClearAnimation(actions.clear);
+  const { gridRef, handleClear, spawnCellFall, bursts, dismissBurst } =
+    useClearAnimation(actions.clear);
+
+  // Toggling an occupied cell off makes its shape detach, fall, and bounce —
+  // the rect is snapshotted before toggleCell's state update removes it.
+  const handleToggle = useCallback(
+    (sound: SoundId, step: number) => {
+      if (pattern[sound]?.[step]) spawnCellFall(sound, step);
+      actions.toggleCell(sound, step);
+    },
+    [pattern, spawnCellFall, actions.toggleCell]
+  );
   const { toast, share } = useBeatShare({
     pattern,
     steps,
@@ -58,6 +71,7 @@ export function Sandbox({ onHome, remix }: SandboxProps) {
         <div className="panel">
           <TransportControls
             source={source}
+            bpm={bpm}
             onPlayTarget={actions.playTarget}
             onPlayPlayer={actions.playPlayer}
             onStop={actions.stop}
@@ -115,7 +129,7 @@ export function Sandbox({ onHome, remix }: SandboxProps) {
               pattern={pattern}
               steps={steps}
               playhead={source === "player" ? playhead : -1}
-              onToggle={actions.toggleCell}
+              onToggle={handleToggle}
               onSoundPreview={actions.auditionSound}
             />
           </div>
@@ -129,7 +143,13 @@ export function Sandbox({ onHome, remix }: SandboxProps) {
           <Palette sounds={sounds} selected={selected} onSelect={actions.selectSound} />
         </div>
       </main>
-      {burst && <ClearBurst particles={burst} onDone={dismissBurst} />}
+      {bursts.map((b) => (
+        <ClearBurst
+          key={b.id}
+          particles={b.particles}
+          onDone={() => dismissBurst(b.id)}
+        />
+      ))}
     </>
   );
 }

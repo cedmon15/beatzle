@@ -1,4 +1,4 @@
-import type { MouseEvent, PointerEvent } from "react";
+import type { CSSProperties, MouseEvent, PointerEvent } from "react";
 import type { ShapeKind } from "../types";
 import { Shape } from "./Shape";
 
@@ -73,6 +73,8 @@ export function Cell({
     <button
       type="button"
       className={cls}
+      /* Feeds the placement-flash animation (cell-pop) the row's shape color. */
+      style={{ "--cell-color": color } as CSSProperties}
       onPointerUp={readOnly ? undefined : handlePointerUp}
       onClick={readOnly ? undefined : handleClick}
       disabled={readOnly}
@@ -82,7 +84,19 @@ export function Cell({
       data-sound={soundId}
       data-step={step}
     >
-      {on && <Shape className="cell__shape" kind={shape} color={color} />}
+      {on && (
+        <>
+          <Shape className="cell__shape" kind={shape} color={color} />
+          {/* Mounted with the shape so they animate once per placement, then
+              sit inert at opacity 0. */}
+          <span className="cell__sparks" aria-hidden="true">
+            <i className="cell__spark" />
+            <i className="cell__spark" />
+            <i className="cell__spark" />
+            <i className="cell__spark" />
+          </span>
+        </>
+      )}
     </button>
   );
 }

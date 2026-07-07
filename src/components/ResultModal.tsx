@@ -7,6 +7,7 @@ import { useMobileLayout } from "../hooks/useMobileLayout";
 import { barSlotsFor } from "../game/grid";
 import { buildAudioCaption, SHARE_URL } from "../game/share";
 import { useBeatShare } from "../hooks/useBeatShare";
+import { useCountUp } from "../hooks/useCountUp";
 import { Grid } from "./Grid";
 import { ResultConfetti, confettiIntensity } from "./ResultConfetti";
 
@@ -36,7 +37,7 @@ interface ResultModalProps {
 /** Result card stays 440px wide below 760px — match that for 16-step 8+8 stacking. */
 const NARROW_RESULT_MQ = "(max-width: 759px)";
 const BAR_SEGMENTS = 20;
-/** Keep the card mounted this long while its pop-out animation plays (daily). */
+/** Keep the card mounted this long while its pop-out animation plays. */
 const EXIT_MS = 200;
 
 function prefersReducedMotion(): boolean {
@@ -74,31 +75,39 @@ export function ResultModal({
       typeof window !== "undefined" &&
       window.matchMedia(NARROW_RESULT_MQ).matches,
   );
-  // Entrance/exit animation state. Only the daily reveal celebrates; practice
-  // results render flat as before.
+  // Entrance/exit animation state — daily and practice celebrate the same way.
   const [anim, setAnim] = useState<"in" | "out">("in");
   const [confettiDone, setConfettiDone] = useState(false);
   const dismissConfetti = useCallback(() => setConfettiDone(true), []);
+  // Perfect score: once the count-up lands on 100, flash the screen and shake
+  // the card for a beat.
+  const [perfectHit, setPerfectHit] = useState(false);
   const exitTimer = useRef<number | null>(null);
   useEffect(() => () => {
     if (exitTimer.current !== null) window.clearTimeout(exitTimer.current);
   }, []);
 
-  // Daily close actions play a pop-out first, then run the real handler. Practice
-  // (or reduced-motion) closes immediately.
+  // Close actions play a pop-out first, then run the real handler.
+  // Reduced-motion closes immediately.
   const closeWith = useCallback(
     (fn: () => void) => {
-      if (!daily || prefersReducedMotion()) {
+      if (prefersReducedMotion()) {
         fn();
         return;
       }
       setAnim("out");
       exitTimer.current = window.setTimeout(fn, EXIT_MS);
     },
-    [daily],
+    [],
   );
 
-  const filled = Math.round((score.accuracy / 100) * BAR_SEGMENTS);
+  // The big percentage counts up from 0; the segmented bar fills in lockstep.
+  const shownAccuracy = useCountUp(score.accuracy, {
+    onDone: () => {
+      if (score.accuracy === 100) setPerfectHit(true);
+    },
+  });
+  const filled = Math.round((shownAccuracy / 100) * BAR_SEGMENTS);
 
   // Stack 16-step feedback as 8+8 whenever the result card is in its narrow mode.
   useEffect(() => {
@@ -132,22 +141,18 @@ export function ResultModal({
   );
 
   return (
-    <div
-      className={`overlay${daily ? " overlay--daily" : ""}`}
-      role="dialog"
-      aria-modal="true"
-      aria-label="Results"
-    >
-      {daily && !confettiDone && (
+    <div className="overlay" role="dialog" aria-modal="true" aria-label="Results">
+      {!confettiDone && (
         <ResultConfetti
           intensity={confettiIntensity(score.accuracy)}
           onDone={dismissConfetti}
         />
       )}
+      {perfectHit && <div className="result-flash" aria-hidden="true" />}
       <div
-        className={
-          daily ? `result result--pop result--${anim}` : "result"
-        }
+        className={`result result--pop result--${anim}${
+          anim === "in" && perfectHit ? " result--shake" : ""
+        }`}
       >
         <div className="result__top">
           <span className="result__grade">{gradeLabel(score.accuracy)}</span>
@@ -158,7 +163,7 @@ export function ResultModal({
 
         <div className="result__body">
           <div className="score-readout">
-            <b>{score.accuracy}</b>
+            <b>{shownAccuracy}</b>
             <span>% MATCH</span>
           </div>
 
@@ -237,17 +242,23 @@ export function ResultModal({
           ) : (
             <>
               {shareButton("btn")}
-              <button className="btn" onClick={onRetry}>
+              <button className="btn" onClick={() => closeWith(onRetry)}>
                 Retry
               </button>
               {level < MAX_PRACTICE_LEVEL ? (
-                <button className="btn btn--primary" onClick={onNext}>
+                <button
+                  className="btn btn--primary"
+                  onClick={() => closeWith(onNext)}
+                >
                   Next ▸
                 </button>
               ) : (
                 onGoDaily && (
                   // Cleared the last practice level — point players at the Daily.
-                  <button className="btn btn--primary" onClick={onGoDaily}>
+                  <button
+                    className="btn btn--primary"
+                    onClick={() => closeWith(onGoDaily)}
+                  >
                     Play the Daily Puzzle ▸
                   </button>
                 )

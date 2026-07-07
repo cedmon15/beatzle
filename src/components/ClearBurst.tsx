@@ -42,6 +42,11 @@ interface SimBody extends ClearParticle {
 
 export function ClearBurst({ particles, onDone }: ClearBurstProps) {
   const refs = useRef(new Map<string, HTMLDivElement>());
+  // Ref-stable completion callback: parents render bursts from a list with
+  // inline closures, and re-render constantly while a loop plays. The sim must
+  // key off its (stable) particles only — never restart mid-flight.
+  const onDoneRef = useRef(onDone);
+  onDoneRef.current = onDone;
 
   useLayoutEffect(() => {
     const bodies: SimBody[] = particles.map((p) => ({
@@ -102,8 +107,14 @@ export function ClearBurst({ particles, onDone }: ClearBurstProps) {
         el.style.top = `${b.simY}px`;
         el.style.transform = `rotate(${b.simRot}deg)`;
 
-        // Fade shapes that have fallen off-screen.
-        if (b.simY > h + 30 || b.simX < -b.size - 20 || b.simX > w + 20) {
+        // Fade shapes that have fallen off-screen, and everything as the sim
+        // winds down so settled shapes dissolve instead of blinking away.
+        if (
+          b.simY > h + 30 ||
+          b.simX < -b.size - 20 ||
+          b.simX > w + 20 ||
+          elapsed > MAX_MS - 300
+        ) {
           b.opacity = Math.max(0, b.opacity - dt * 3.5);
           el.style.opacity = String(b.opacity);
         }
@@ -112,13 +123,13 @@ export function ClearBurst({ particles, onDone }: ClearBurstProps) {
       if (elapsed < MAX_MS) {
         raf = requestAnimationFrame(tick);
       } else {
-        onDone();
+        onDoneRef.current();
       }
     };
 
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [particles, onDone]);
+  }, [particles]);
 
   return (
     <div className="clear-burst" aria-hidden="true">

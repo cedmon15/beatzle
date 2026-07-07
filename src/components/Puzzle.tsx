@@ -119,7 +119,25 @@ export function Puzzle({
     (n, id) => n + (player[id]?.filter(Boolean).length ?? 0),
     0
   );
-  const { gridRef, handleClear, burst, dismissBurst } = useClearAnimation(actions.clear);
+  const {
+    gridRef,
+    handleClear,
+    spawnCellFall,
+    collectLaunch,
+    spawnLaunch,
+    bursts,
+    dismissBurst,
+  } = useClearAnimation(actions.clear);
+
+  // Toggling an occupied cell off makes its shape detach, fall, and bounce —
+  // the rect is snapshotted before toggleCell's state update removes it.
+  const handleToggle = useCallback(
+    (sound: SoundId, step: number) => {
+      if (player[sound]?.[step]) spawnCellFall(sound, step);
+      actions.toggleCell(sound, step);
+    },
+    [player, spawnCellFall, actions.toggleCell]
+  );
 
   // Launch the guided tutorial when How to play is pressed (App bumps the nonce).
   useEffect(() => {
@@ -252,7 +270,21 @@ export function Puzzle({
       setGuidedL2Phase(null);
     }
     setShowHowToPlay(false);
-    actions.check();
+    // Submit celebration: snapshot the placed shapes BEFORE check() flips the
+    // phase, then launch them skyward over the result reveal — scaled back for
+    // middling scores, skipped entirely for a rough one (or a non-final daily
+    // attempt, where the grid stays up for further editing).
+    const particles = collectLaunch();
+    const outcome = actions.check();
+    if (outcome.opensResult && particles.length > 0) {
+      const scaled =
+        outcome.accuracy >= 75
+          ? particles
+          : outcome.accuracy >= 50
+            ? particles.filter((_, i) => i % 2 === 0)
+            : [];
+      spawnLaunch(scaled);
+    }
   }, [
     guidedLevel,
     guidedL2Phase,
@@ -262,6 +294,8 @@ export function Puzzle({
     loopEnabled,
     loopPlayback,
     actions,
+    collectLaunch,
+    spawnLaunch,
   ]);
 
   // Daily post-exhaustion Remix: encode the grid shown as "Your beat" into sandbox.
@@ -342,6 +376,7 @@ export function Puzzle({
           <div className="panel">
             <TransportControls
               source={source}
+              bpm={config.bpm}
               canCheck={hasHits && !blockCheck}
               isolatedLabel={formatIsolatedLabel(isolatedSounds)}
               onPlayTarget={actions.playTarget}
@@ -438,7 +473,7 @@ export function Puzzle({
                 onToggle={
                   phase === "result" || tourBlocksGridPlacement
                     ? undefined
-                    : actions.toggleCell
+                    : handleToggle
                 }
                 onSoundPreview={phase === "result" ? undefined : actions.auditionSound}
                 readOnly={phase === "result" || tourBlocksGridPlacement}
@@ -497,7 +532,13 @@ export function Puzzle({
           onRemix={isDaily && onRemix ? handleRemix : undefined}
         />
       )}
-      {burst && <ClearBurst particles={burst} onDone={dismissBurst} />}
+      {bursts.map((b) => (
+        <ClearBurst
+          key={b.id}
+          particles={b.particles}
+          onDone={() => dismissBurst(b.id)}
+        />
+      ))}
       <HowToPlayTour
         open={tourOpen}
         onClose={handleTourClose}
