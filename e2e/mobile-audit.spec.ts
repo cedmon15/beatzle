@@ -68,15 +68,14 @@ test.describe("mobile step grid audit", () => {
 
     expect(
       metrics.overflow,
-      "4-step lane should not horizontally overflow on phone",
-    ).toBeLessThanOrEqual(28);
+      "scroll mode uses larger cells so the 16-slot bar may extend past the viewport",
+    ).toBeGreaterThan(0);
     expect(metrics.scrollLeft, "grid should start at the first step").toBe(0);
     expect(
       metrics.hasScrollClass,
-      "sticky class should stay off when the grid fits",
-    ).toBe(false);
-    // Level-1 spreads 4 hits across the 16-slot bar — on phone that lane may
-    // stack 8+8 instead of scrolling; alignment and overflow matter more than wrap.
+      "phone scroll mode keeps sticky labels even when the lane fits",
+    ).toBe(true);
+    expect(metrics.hasWrapClass, "4-step grid should stay in one row").toBe(false);
     expect(
       metrics.labelOverlapsCell,
       "instrument label should not cover the first step cell",
@@ -93,7 +92,7 @@ test.describe("mobile step grid audit", () => {
     });
   });
 
-  test("16-step grid wraps 8+8 with aligned labels and no overlap at rest", async ({
+  test("16-step grid scrolls horizontally by default with aligned labels", async ({
     page,
   }) => {
     await openPracticeGrid(page);
@@ -112,20 +111,49 @@ test.describe("mobile step grid audit", () => {
 
     expect(
       metrics.overflow,
-      "16-step grid should not horizontally overflow on phone",
-    ).toBeLessThanOrEqual(28);
+      "16-step grid should extend past the viewport in scroll mode",
+    ).toBeGreaterThan(28);
     expect(metrics.scrollLeft).toBe(0);
     expect(metrics.labelOverlapsCell).toBe(false);
     expect(metrics.rowAlignDelta).toBeLessThan(2);
     expect(metrics.cellGap).toBeGreaterThan(0);
     expect(
       metrics.hasWrapClass,
-      "16-step grid should stack as 8+8 when the lane would overflow",
-    ).toBe(true);
+      "16-step grid should stay in one row by default",
+    ).toBe(false);
     expect(
       metrics.hasScrollClass,
-      "horizontal scroll should stay off when wrapped",
-    ).toBe(false);
+      "horizontal scroll mode should enable sticky labels",
+    ).toBe(true);
+
+    await page.screenshot({
+      path: "e2e/screenshots/phone-audit-16-step.png",
+      fullPage: true,
+    });
+  });
+
+  test("layout toggle switches 16-step grid to stacked 8+8", async ({ page }) => {
+    await openPracticeGrid(page);
+
+    for (let i = 0; i < 5; i++) {
+      await page.getByRole("button", { name: /step/i }).first().click();
+      await page.getByRole("button", { name: /check it/i }).click();
+      const next = page.getByRole("button", { name: /^next/i });
+      await next.scrollIntoViewIfNeeded();
+      await next.click();
+    }
+
+    await page.getByRole("button", { name: /horizontal grid/i }).click();
+
+    const wrap = page.locator(".grid-wrap").first();
+    const metrics = await readGridMetrics(wrap);
+
+    expect(
+      metrics.overflow,
+      "stacked grid should not horizontally overflow on phone",
+    ).toBeLessThanOrEqual(28);
+    expect(metrics.hasWrapClass, "toggle should stack as 8+8").toBe(true);
+    expect(metrics.hasScrollClass, "scroll class should clear when stacked").toBe(false);
 
     const halfAlign = await wrap.evaluate((el) => {
       const halves = el.querySelectorAll(".grid__half");
@@ -136,18 +164,10 @@ test.describe("mobile step grid audit", () => {
       return { delta: Math.abs(topCell.left - bottomCell.left), ok: true };
     });
     expect(halfAlign.ok, "wrapped grid should render two halves").toBe(true);
-    expect(
-      halfAlign.delta,
-      "step columns should align between the two halves",
-    ).toBeLessThan(2);
-
-    await page.screenshot({
-      path: "e2e/screenshots/phone-audit-16-step.png",
-      fullPage: true,
-    });
+    expect(halfAlign.delta).toBeLessThan(2);
   });
 
-  test("daily 16-step grid wraps 8+8 and is aligned at rest", async ({ page }) => {
+  test("daily 16-step grid scrolls horizontally by default", async ({ page }) => {
     await page.goto("/");
     await page.getByRole("button", { name: /daily puzzle/i }).click();
     await expectBuildingGrid(page);
@@ -157,14 +177,14 @@ test.describe("mobile step grid audit", () => {
 
     expect(
       metrics.overflow,
-      "daily grid should not horizontally overflow on phone",
-    ).toBeLessThanOrEqual(28);
+      "daily grid should extend past the viewport in scroll mode",
+    ).toBeGreaterThan(28);
     expect(metrics.scrollLeft).toBe(0);
     expect(metrics.labelOverlapsCell).toBe(false);
     expect(metrics.rowAlignDelta).toBeLessThan(2);
     expect(metrics.cellGap).toBeGreaterThan(0);
-    expect(metrics.hasWrapClass).toBe(true);
-    expect(metrics.hasScrollClass).toBe(false);
+    expect(metrics.hasWrapClass).toBe(false);
+    expect(metrics.hasScrollClass).toBe(true);
 
     await page.screenshot({
       path: "e2e/screenshots/phone-audit-daily.png",

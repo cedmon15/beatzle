@@ -46,13 +46,7 @@ test("how-to tour — guided steps captured for visual review", async ({ page },
   await tour.getByRole("button", { name: /^next$/i }).click();
   await page.waitForTimeout(350);
 
-  // L1 step 4 — Stacked view (phone only), then tap to place
-  if (isPhone(testInfo)) {
-    await expect(tour.getByRole("heading", { name: /stacked view/i })).toBeVisible();
-    await page.screenshot({ path: shot("l1-04-stacked-view.png") });
-    await tour.getByRole("button", { name: /^next$/i }).click();
-    await page.waitForTimeout(350);
-  }
+  // L1 step 4 — tap to place (no scroll-view step on level 1).
   await expect(tour.getByRole("heading", { name: /tap to place/i })).toBeVisible();
   await page.screenshot({ path: shot("l1-04-grid.png") });
   await tour.getByRole("button", { name: /^next$/i }).click();
@@ -76,6 +70,8 @@ test("how-to tour — guided steps captured for visual review", async ({ page },
   await page.screenshot({ path: shot("l1-06-hear-yours-playing.png") });
   await page.getByRole("button", { name: /stop/i }).first().click();
   await page.waitForTimeout(350);
+  await tour.getByRole("button", { name: /^next$/i }).click();
+  await page.waitForTimeout(350);
 
   // L1 step 7 — Match it: locked (missing shapes) → then completed.
   await expect(tour.getByRole("heading", { name: /match it/i })).toBeVisible();
@@ -95,10 +91,23 @@ test("how-to tour — guided steps captured for visual review", async ({ page },
   await tour.getByRole("button", { name: /continue/i }).click();
   await page.waitForTimeout(350);
 
-  // L2 step 2 — Loop it (screenshot while off, then player turns it on).
+  // L2 step 2 — See the whole grid (phone only): tap wrap, then grid spotlight.
+  if (isPhone(testInfo)) {
+    await expect(tour.getByRole("heading", { name: /see the whole grid/i })).toBeVisible();
+    await page.screenshot({ path: shot("l2-02-scroll-view.png") });
+    await page.locator('[data-tour="grid-layout-toggle"]').click();
+    await page.waitForTimeout(350);
+    await page.screenshot({ path: shot("l2-02-stacked-view.png") });
+    await tour.getByRole("button", { name: /^next$/i }).click();
+    await page.waitForTimeout(350);
+  }
+
+  // L2 step 2/3 — Loop it (screenshot while off, then player turns it on).
   await expect(tour.getByRole("heading", { name: /loop it/i })).toBeVisible();
   await page.screenshot({ path: shot("l2-02-loop.png") });
   await page.locator('[data-tour="loop"]').click();
+  await page.waitForTimeout(350);
+  await tour.getByRole("button", { name: /^next$/i }).click();
   await page.waitForTimeout(350);
 
   // L2 step 3 — Looping the beat (loop-marker column spotlight).

@@ -6,6 +6,12 @@ const shot = (name: string) =>
   `e2e/screenshots/${test.info().project.name}-result-labels-${name}`;
 
 async function openResultModal(page: import("@playwright/test").Page) {
+  // This test covers the fit-to-card (stacked) result layout, where labels are
+  // transparent, cell-sized squares. The scroll layout deliberately uses opaque
+  // sticky labels instead (see .grid-wrap--scroll .grid__label), so pin stacked.
+  await page.addInitScript(() => {
+    localStorage.setItem("groovle-phone-grid-layout", "stacked");
+  });
   await startPracticeBuilding(page);
   await page.getByRole("button", { name: /step/i }).first().click();
   await page.getByRole("button", { name: /check it/i }).click();

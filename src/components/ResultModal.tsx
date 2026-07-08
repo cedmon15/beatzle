@@ -8,6 +8,7 @@ import { barSlotsFor } from "../game/grid";
 import { buildAudioCaption, SHARE_URL } from "../game/share";
 import { useBeatShare } from "../hooks/useBeatShare";
 import { useCountUp } from "../hooks/useCountUp";
+import type { PhoneGridLayout } from "../hooks/usePhoneGridLayout";
 import { Grid } from "./Grid";
 import { ResultConfetti } from "./ResultConfetti";
 
@@ -32,6 +33,8 @@ interface ResultModalProps {
   onRemix?: () => void;
   /** Practice: after the final level, route the player to the Daily Puzzle. */
   onGoDaily?: () => void;
+  /** Snapshot taken when Check was pressed, so phone results mirror submitted layout. */
+  submittedPhoneLayout?: PhoneGridLayout;
 }
 
 /** Result card stays 440px wide below 760px — match that for 16-step 8+8 stacking. */
@@ -60,6 +63,7 @@ export function ResultModal({
   onHome,
   onRemix,
   onGoDaily,
+  submittedPhoneLayout,
 }: ResultModalProps) {
   const { toast, share } = useBeatShare({
     pattern: player,
@@ -120,10 +124,45 @@ export function ResultModal({
 
   const mobileLayout = useMobileLayout();
 
+  // Result view must honor the layout used at submit time on phone.
+  const resultPhoneLayout = mobileLayout ? submittedPhoneLayout : undefined;
   // Any grid spread on the 16-slot bar (level 1–2 = 4-step, 3–5 = 8-step, 6+ =
-  // 16-step) stacks 8+8 in the result card on phone/narrow — same as daily.
+  // 16-step) stacks 8+8 in the result card on phone/narrow. Only the scroll layout
+  // opts out — it renders one full-width row and scrolls instead. Stacked
+  // submissions (and the no-snapshot fallback) keep the wrapped 8+8 reveal, since
+  // Grid's auto-wrap never triggers here: result cells shrink to fit rather than
+  // overflow, so without this the 16 slots cram into one unreadable row.
   const forceResultWrap8 =
-    (narrowLayout || mobileLayout) && barSlotsFor(config.steps) >= 16;
+    resultPhoneLayout !== "scroll" &&
+    (narrowLayout || mobileLayout) &&
+    barSlotsFor(config.steps) >= 16;
+
+  // Scroll-layout result grids render at full (larger) width and scroll instead of
+  // shrinking to fit. Keep the two wraps' horizontal scroll in lockstep so the
+  // player can compare "your beat" and "the real beat" at the same position.
+  const yourWrapRef = useRef<HTMLDivElement | null>(null);
+  const realWrapRef = useRef<HTMLDivElement | null>(null);
+  const syncScroll = resultPhoneLayout === "scroll";
+  useEffect(() => {
+    const a = yourWrapRef.current;
+    const b = realWrapRef.current;
+    if (!syncScroll || !a || !b) return;
+    // Mirror scrollLeft synchronously on every scroll tick so the two grids move
+    // together with no frame lag. The mirrored assignment queues its own scroll
+    // event, but by then both positions already match, so that handler is a no-op
+    // — no timer/lock needed, and no ping-pong.
+    const link = (from: HTMLElement, to: HTMLElement) => () => {
+      if (to.scrollLeft !== from.scrollLeft) to.scrollLeft = from.scrollLeft;
+    };
+    const onA = link(a, b);
+    const onB = link(b, a);
+    a.addEventListener("scroll", onA, { passive: true });
+    b.addEventListener("scroll", onB, { passive: true });
+    return () => {
+      a.removeEventListener("scroll", onA);
+      b.removeEventListener("scroll", onB);
+    };
+  }, [syncScroll]);
 
   // Share button wrapped with a tooltip bubble that pops up over it on copy
   // (used in both the daily and practice action rows).
@@ -187,7 +226,7 @@ export function ResultModal({
 
           <div className="reveal result__feedback">
             <div className="label">Your beat</div>
-            <div className="grid-wrap result__feedback-wrap">
+            <div className="grid-wrap result__feedback-wrap" ref={yourWrapRef}>
               <Grid
                 sounds={config.sounds}
                 pattern={player}
@@ -195,6 +234,9 @@ export function ResultModal({
                 playhead={-1}
                 readOnly
                 cellResults={score.perCell}
+                phoneLayout={resultPhoneLayout}
+                // Feature contract: preserve submitted layout without swipe-track fade chrome.
+                hidePhoneScrollChrome
                 forceWrap8={forceResultWrap8}
               />
             </div>
@@ -202,13 +244,16 @@ export function ResultModal({
 
           <div className="reveal result__feedback">
             <div className="label">The real beat</div>
-            <div className="grid-wrap result__feedback-wrap">
+            <div className="grid-wrap result__feedback-wrap" ref={realWrapRef}>
               <Grid
                 sounds={config.sounds}
                 pattern={target}
                 steps={config.steps}
                 playhead={-1}
                 readOnly
+                phoneLayout={resultPhoneLayout}
+                // Result reveal should look static; keep scroll, drop instructional affordances.
+                hidePhoneScrollChrome
                 forceWrap8={forceResultWrap8}
               />
             </div>

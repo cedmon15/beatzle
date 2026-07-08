@@ -4,12 +4,16 @@ import type { Puzzle as PuzzleDescriptor } from "../hooks/useGame";
 import { useGame, DAILY_MAX_TRIES } from "../hooks/useGame";
 import { useClearAnimation } from "../hooks/useClearAnimation";
 import { useMobileLayout } from "../hooks/useMobileLayout";
+import { usePhoneGridLayout, type PhoneGridLayout } from "../hooks/usePhoneGridLayout";
 import { encodeRemix } from "../game/share";
+import { barSlotsFor } from "../game/grid";
 import { SOUNDS } from "../game/sounds";
 import { ClearBurst } from "./ClearBurst";
 import { Header } from "./Header";
 import { LevelIntro } from "./LevelIntro";
 import { Grid, gridResolutionLabel } from "./Grid";
+import { GridWrap } from "./GridWrap";
+import { GridLayoutToggle } from "./GridLayoutToggle";
 import { Palette } from "./Palette";
 import { TransportControls } from "./TransportControls";
 import { LoopIcon } from "./LoopIcon";
@@ -57,6 +61,25 @@ export function Puzzle({
   const [showHowToPlay, setShowHowToPlay] = useState(false);
   const [tourStartAtFocus, setTourStartAtFocus] = useState(false);
   const [tourBlocksGridPlacement, setTourBlocksGridPlacement] = useState(false);
+  const [tourDimGridCells, setTourDimGridCells] = useState(false);
+  const [tourGhostGridCells, setTourGhostGridCells] = useState(false);
+  // Level-2 guided tour: loop stays pinned on after the Loop-it step until isolation ends.
+  const [guidedLoopPinned, setGuidedLoopPinned] = useState(false);
+  const [tourOnLoopStep, setTourOnLoopStep] = useState(false);
+  const [soundPreviewNonce, setSoundPreviewNonce] = useState(0);
+  const [layoutToggleNonce, setLayoutToggleNonce] = useState(0);
+  const [gridScrollHintNonce, setGridScrollHintNonce] = useState(0);
+  // Stable ref — HowToPlayTour schedules the tap-to-place bounce once per step;
+  // an inline handler re-runs that effect every playhead tick and loops the hint.
+  const requestGridScrollHint = useCallback(
+    () => setGridScrollHintNonce((n) => n + 1),
+    []
+  );
+  const [tourPhoneLayoutOverride, setTourPhoneLayoutOverride] =
+    useState<PhoneGridLayout | null>(null);
+  // Feature: mobile results should reflect the exact layout used when submitted.
+  const [submittedPhoneLayout, setSubmittedPhoneLayout] =
+    useState<PhoneGridLayout | undefined>(undefined);
   // Guided practice tutorial (How to play): the level whose scripted overlay is
   // armed. Advances 1 → 2 → null so each level's tour shows exactly once — a
   // Retry back into the same level must NOT replay the walkthrough.
@@ -93,6 +116,8 @@ export function Puzzle({
     actions,
   } = useGame(puzzle);
   const isMobile = useMobileLayout();
+  const { mode: phoneGridLayout, setMode: setPhoneGridLayout } = usePhoneGridLayout();
+  const showPhoneGridToggle = isMobile && barSlotsFor(config.steps) >= 16;
   // Phone: How to play lives in the build row (above transport), same as Daily.
   const helpInBuildRow = isDaily || isMobile;
 
@@ -194,6 +219,20 @@ export function Puzzle({
     config.level === guidedLevel &&
     (guidedLevel !== 2 || guidedL2TourActive);
   const tourOpen = showHowToPlay || guidedTourOpen;
+  // L1 guided walkthrough: keep scroll mode and the toggle lit for the whole tour.
+  const lockPhoneLayoutToggle = guidedTourOpen && guidedLevel === 1;
+  const effectivePhoneLayout = showPhoneGridToggle
+    ? lockPhoneLayoutToggle
+      ? "scroll"
+      : (tourPhoneLayoutOverride ?? phoneGridLayout)
+    : undefined;
+  // Pin loop only during the L2 intro overlay (after Loop-it) so players can't flip
+  // it off mid-lesson; free build unlocks when they hit Got it on "Your turn".
+  const loopToggleBlocked =
+    guidedLoopPinned &&
+    guidedLevel === 2 &&
+    guidedL2Phase === "intro" &&
+    !tourOnLoopStep;
   // L1 guided uses the scrim/match gate to block submit — keep Check enabled.
   // L2 intro/isolation and non-guided overlays disable the button outright.
   const blockCheck =
@@ -230,24 +269,55 @@ export function Puzzle({
   const handleGuidedSegmentComplete = useCallback(
     (segment: GuidedSegment) => {
       if (segment === "l2-intro") {
+        setGuidedLoopPinned(false);
         setGuidedL2Phase("freebuild");
         return;
       }
-      // Isolation lesson done — back to the grid; submit when they're ready.
       setGuidedL2Phase("postIsolation");
     },
     []
   );
 
+  const handleLoopPinned = useCallback(() => {
+    setGuidedLoopPinned(true);
+  }, []);
+
+  const handleSoundPreview = useCallback(
+    (sound: SoundId) => {
+      actions.auditionSound(sound);
+      if (tourOpen) setSoundPreviewNonce((n) => n + 1);
+    },
+    [actions.auditionSound, tourOpen]
+  );
+
+  const handlePhoneGridLayoutToggle = useCallback(() => {
+    if (lockPhoneLayoutToggle) return;
+    const current = tourPhoneLayoutOverride ?? phoneGridLayout;
+    const next = current === "scroll" ? "stacked" : "scroll";
+    setPhoneGridLayout(next);
+    if (tourOpen) {
+      // Tour override wins over localStorage — sync it so the toggle actually switches modes.
+      setTourPhoneLayoutOverride(next);
+      setLayoutToggleNonce((n) => n + 1);
+    }
+  }, [lockPhoneLayoutToggle, tourPhoneLayoutOverride, phoneGridLayout, setPhoneGridLayout, tourOpen]);
+
+  useEffect(() => {
+    if (guidedLevel === null) setGuidedLoopPinned(false);
+  }, [guidedLevel]);
+
   const handleTourClose = useCallback(() => {
     setShowHowToPlay(false);
     setTourStartAtFocus(false);
+    setTourPhoneLayoutOverride(null);
     if (guidedL2Phase === "isolation") {
+      setGuidedLoopPinned(false);
       setGuidedL2Phase("postIsolation");
       return;
     }
     setGuidedLevel(null);
     setGuidedL2Phase(null);
+    setGuidedLoopPinned(false);
   }, [guidedL2Phase]);
 
   const handleCheck = useCallback(() => {
@@ -268,14 +338,18 @@ export function Puzzle({
     if (guidedLevel === 2 && guidedL2Phase === "postIsolation") {
       setGuidedLevel(null);
       setGuidedL2Phase(null);
+      setGuidedLoopPinned(false);
     }
     setShowHowToPlay(false);
     // Submit celebration: snapshot the placed shapes BEFORE check() flips the
     // phase, then launch them skyward over the result reveal — scaled back for
     // middling scores, skipped entirely for a rough one (or a non-final daily
     // attempt, where the grid stays up for further editing).
+    const submitPhoneLayout = effectivePhoneLayout;
     const particles = collectLaunch();
     const outcome = actions.check();
+    // Persist submit-time layout only when this check actually opens results.
+    setSubmittedPhoneLayout(outcome.opensResult ? submitPhoneLayout : undefined);
     if (outcome.opensResult && particles.length > 0) {
       const scaled =
         outcome.accuracy >= 75
@@ -296,6 +370,7 @@ export function Puzzle({
     actions,
     collectLaunch,
     spawnLaunch,
+    effectivePhoneLayout,
   ]);
 
   // Daily post-exhaustion Remix: encode the grid shown as "Your beat" into sandbox.
@@ -357,14 +432,23 @@ export function Puzzle({
         <main className="stage" data-tour="stage">
           <div className="build-prompt">
             {helpInBuildRow ? (
-              <button
-                type="button"
-                className="btn btn--primary build-prompt__help"
-                onClick={launchHowToPlay}
-                aria-label="How to play"
-              >
-                How to play
-              </button>
+              <div className="build-prompt__actions">
+                <button
+                  type="button"
+                  className="btn btn--primary build-prompt__help"
+                  onClick={launchHowToPlay}
+                  aria-label="How to play"
+                >
+                  How to play
+                </button>
+                {showPhoneGridToggle && (
+                  <GridLayoutToggle
+                    mode={effectivePhoneLayout ?? phoneGridLayout}
+                    onToggle={handlePhoneGridLayoutToggle}
+                    locked={lockPhoneLayoutToggle}
+                  />
+                )}
+              </div>
             ) : (
               <>
                 <b>{config.steps}-step grid.</b>
@@ -431,13 +515,15 @@ export function Puzzle({
                   className={`loop-btn${loopPlayback && loopEnabled ? " loop-btn--on" : ""}`}
                   data-tour="loop"
                   aria-pressed={loopEnabled && loopPlayback}
-                  disabled={!loopEnabled}
+                  disabled={!loopEnabled || loopToggleBlocked}
                   aria-label={
                     !loopEnabled
                       ? "Loop unlocks on level 2"
-                      : loopPlayback
-                        ? "Loop on. Tap to play once."
-                        : "Loop off. Tap to loop playback."
+                      : loopToggleBlocked
+                        ? "Loop locked during tutorial"
+                        : loopPlayback
+                          ? "Loop on. Tap to play once."
+                          : "Loop off. Tap to loop playback."
                   }
                   onClick={actions.toggleLoop}
                 >
@@ -464,22 +550,37 @@ export function Puzzle({
                 </button>
               </div>
             </div>
-            <div className="grid-wrap" ref={gridRef} data-tour="grid-body">
+            <GridWrap
+              ref={gridRef}
+              data-tour="grid-body"
+              className={
+                [
+                  tourDimGridCells && "grid-wrap--placement-blocked",
+                  tourGhostGridCells && "grid-wrap--ghost-cells",
+                ]
+                  .filter(Boolean)
+                  .join(" ") || undefined
+              }
+            >
               <Grid
                 sounds={config.sounds}
                 pattern={player}
                 steps={config.steps}
                 playhead={gridPlayhead}
+                phoneLayout={effectivePhoneLayout}
+                scrollHintNonce={gridScrollHintNonce}
+                placementBlocked={tourDimGridCells}
+                deferAutoSwipeHint={tourOpen && showPhoneGridToggle}
                 onToggle={
                   phase === "result" || tourBlocksGridPlacement
                     ? undefined
                     : handleToggle
                 }
-                onSoundPreview={phase === "result" ? undefined : actions.auditionSound}
+                onSoundPreview={phase === "result" ? undefined : handleSoundPreview}
                 readOnly={phase === "result" || tourBlocksGridPlacement}
                 cellResults={phase === "result" && score ? score.perCell : undefined}
               />
-            </div>
+            </GridWrap>
           </div>
 
           <div className="panel" data-tour="palette">
@@ -513,6 +614,45 @@ export function Puzzle({
               onIsolate={canPeek ? actions.isolateLayer : undefined}
             />
           </div>
+          {/* Tour scrim + callout must live inside main so spotlight z-index (11)
+              stacks above the scrim (10) within the same context — .app > main
+              z-index 1 would trap targets below a sibling scrim (beat-dot stacking). */}
+          <HowToPlayTour
+            open={tourOpen}
+            onClose={handleTourClose}
+            source={source}
+            isolatedSounds={isolatedSounds}
+            placedCount={placedCount}
+            missingCount={missingCount}
+            extraCount={extraCount}
+            canPeek={canPeek}
+            guided={guidedTourOpen}
+            level={config.level}
+            overlapStep={overlapStep}
+            startAtFocusStep={tourStartAtFocus}
+            guidedSegment={
+              guidedLevel === 2 && guidedL2Phase === "intro"
+                ? "l2-intro"
+                : guidedLevel === 2 && guidedL2Phase === "isolation"
+                  ? "l2-isolation"
+                  : undefined
+            }
+            isolationVariant={isolationVariant}
+            onGuidedSegmentComplete={handleGuidedSegmentComplete}
+            onStopPlayback={actions.stop}
+            playhead={playhead}
+            loopPlayback={loopPlayback}
+            soundPreviewNonce={soundPreviewNonce}
+            layoutToggleNonce={layoutToggleNonce}
+            onTourPhoneLayout={setTourPhoneLayoutOverride}
+            onRequestScrollHint={requestGridScrollHint}
+            onLoopPinned={handleLoopPinned}
+            onLoopStepActive={setTourOnLoopStep}
+            onGridPlacementBlocked={setTourBlocksGridPlacement}
+            onGridDimCells={setTourDimGridCells}
+            onGridGhostCells={setTourGhostGridCells}
+            gridPlacementBlocked={tourBlocksGridPlacement}
+          />
         </main>
       )}
 
@@ -530,6 +670,7 @@ export function Puzzle({
           onHome={onHome}
           onGoDaily={!isDaily ? onGoDaily : undefined}
           onRemix={isDaily && onRemix ? handleRemix : undefined}
+          submittedPhoneLayout={submittedPhoneLayout}
         />
       )}
       {bursts.map((b) => (
@@ -539,34 +680,6 @@ export function Puzzle({
           onDone={() => dismissBurst(b.id)}
         />
       ))}
-      <HowToPlayTour
-        open={tourOpen}
-        onClose={handleTourClose}
-        source={source}
-        isolatedSounds={isolatedSounds}
-        placedCount={placedCount}
-        missingCount={missingCount}
-        extraCount={extraCount}
-        canPeek={canPeek}
-        guided={guidedTourOpen}
-        level={config.level}
-        overlapStep={overlapStep}
-        startAtFocusStep={tourStartAtFocus}
-        guidedSegment={
-          guidedLevel === 2 && guidedL2Phase === "intro"
-            ? "l2-intro"
-            : guidedLevel === 2 && guidedL2Phase === "isolation"
-              ? "l2-isolation"
-              : undefined
-        }
-        isolationVariant={isolationVariant}
-        onGuidedSegmentComplete={handleGuidedSegmentComplete}
-        onStopPlayback={actions.stop}
-        playhead={playhead}
-        loopPlayback={loopPlayback}
-        onGridPlacementBlocked={setTourBlocksGridPlacement}
-        gridPlacementBlocked={tourBlocksGridPlacement}
-      />
     </>
   );
 }

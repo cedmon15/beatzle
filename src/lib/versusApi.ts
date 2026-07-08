@@ -42,10 +42,11 @@ export class ApiError extends Error {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const url = `/api/${path}`;
   let res: Response;
   try {
-    res = await fetch(`/api/${path}`, init);
-  } catch {
+    res = await fetch(url, init);
+  } catch (err) {
     throw new ApiError(0, "Can't reach the multiplayer server", {});
   }
   let body: Record<string, unknown> = {};

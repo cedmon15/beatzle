@@ -10,12 +10,13 @@ import {
 } from "react";
 import type { PlaySource } from "../hooks/useGame";
 import { useMobileLayout } from "../hooks/useMobileLayout";
+import type { PhoneGridLayout } from "../hooks/usePhoneGridLayout";
 import { noteSoundHintClickOut } from "../game/firstVisit";
 import type { SoundId } from "../types";
 
 // Interactive tour for Daily/Practice puzzle screens. Dims the page, brightens
-// the active control in-place, and auto-advances when the player performs each
-// action (play → stop on transport steps; preview/grid steps use Next).
+// the active control in-place, and gates Next/Got it until each step's action
+// is performed (play, loop, row-label preview, layer focus, etc.).
 
 export type TourTarget =
   | "stage"
@@ -26,6 +27,7 @@ export type TourTarget =
   | "grid"
   | "grid-labels"
   | "grid-body"
+  | "grid-layout-toggle"
   | "loop"
   // The grid column where two target sounds stack — spotlit on the level-2
   // isolation lesson. Resolved from the live `overlapStep`, not a data-tour tag.
@@ -56,13 +58,29 @@ interface TourStep {
    *  and both play buttons are lit so they can compare and fix it first. */
   requireMatch?: boolean;
   /** View-only grid spotlight: keep the step grid lit but ignore cell taps
-   *  (phone stacked-view explainer before "Tap to place"). */
+   *  (phone scroll-view explainer before "Tap to place"). */
   blockGridPlacement?: boolean;
+  /** When false with blockGridPlacement, cells stay read-only but keep normal
+   *  visuals (row-label preview must not reflow/dim the phone grid). */
+  dimGridCells?: boolean;
+  /** Tap-to-place in scroll mode: nudge the grid bar so players see it pans. */
+  showScrollHint?: boolean;
   /** Pin the bounce arrow to the primary target even when the callout overlaps
    *  (level-2 loop-marker lesson — layout shifts when Play becomes Stop). */
   pinArrow?: boolean;
-  /** Level-2 loop lesson: advance once the player turns loop on. */
-  waitForLoopOn?: boolean;
+  /** Phone layout-toggle lesson: dock the card under the button with the arrow
+   *  on the card's top edge (avoids side-docking over the small square control). */
+  calloutBelow?: boolean;
+  /** Loop step: Next stays disabled until the player turns loop on. */
+  advanceOnNextAfterLoop?: boolean;
+  /** Copy after loop is on (idle, advanceOnNextAfterLoop). */
+  bodyAfterLoop?: ReactNode;
+  /** Row-label step: Next stays disabled until a label is tapped. */
+  advanceOnNextAfterLabelPreview?: boolean;
+  /** Layout-toggle step: Next stays disabled until the wrap button is tapped once. */
+  advanceOnNextAfterLayoutToggle?: boolean;
+  /** Copy after the player switches to stacked rows (layout-toggle lesson). */
+  bodyAfterLayoutToggle?: ReactNode;
   /** Auto-advance once the player isolates a layer during target playback. */
   waitForLayerPeek?: boolean;
   /** Layer-peek gate: only this kit shape is spotlit and tappable until armed. */
@@ -92,6 +110,7 @@ const BASE_TOUR_STEPS: TourStep[] = [
     target: "play-target",
     title: "Hear the beat",
     waitForPlaySource: "target",
+    advanceOnNextAfterPlay: "target",
     body: (
       <>
         Press <strong>Play the beat</strong> to listen to what you&apos;re
@@ -103,11 +122,18 @@ const BASE_TOUR_STEPS: TourStep[] = [
         Nice — now press <strong>Stop</strong> when you&apos;re ready to build.
       </>
     ),
+    bodyAfterPlay: (
+      <>
+        Press <strong>Next</strong> when you&apos;re ready — or play the beat again.
+      </>
+    ),
   },
   {
     target: "grid-labels",
     title: "Hear each sound",
-    manualAdvance: true,
+    advanceOnNextAfterLabelPreview: true,
+    // Label-preview lesson: row shapes are tappable; cells stay inert until tap-to-place.
+    blockGridPlacement: true,
     body: (
       <>
         Tap a <strong>row label</strong> on the step grid to preview that
@@ -119,6 +145,7 @@ const BASE_TOUR_STEPS: TourStep[] = [
     target: "grid-body",
     title: "Tap to place",
     manualAdvance: true,
+    showScrollHint: true,
     body: (
       <>
         Tap cells on the <strong>Step grid</strong> to place or remove shapes.
@@ -130,6 +157,7 @@ const BASE_TOUR_STEPS: TourStep[] = [
     target: "play-player",
     title: "Hear yours",
     waitForPlaySource: "player",
+    advanceOnNextAfterPlay: "player",
     requirePlacements: 3,
     alsoHighlight: ["grid-body"],
     body: (
@@ -140,6 +168,11 @@ const BASE_TOUR_STEPS: TourStep[] = [
     bodyPlaying: (
       <>
         Press <strong>Stop</strong> when you&apos;re done listening.
+      </>
+    ),
+    bodyAfterPlay: (
+      <>
+        Press <strong>Next</strong> when you&apos;re ready — or play yours again.
       </>
     ),
   },
@@ -225,7 +258,9 @@ const GUIDED_L1_STEPS: TourStep[] = [
   {
     target: "grid-labels",
     title: "Hear the sound",
-    manualAdvance: true,
+    advanceOnNextAfterLabelPreview: true,
+    // L1 coaching: preview row shapes only — placements unlock on the next step.
+    blockGridPlacement: true,
     body: (
       <>
         Tap the <strong>row label</strong> on the step grid to hear that
@@ -237,6 +272,10 @@ const GUIDED_L1_STEPS: TourStep[] = [
     target: "grid-body",
     title: "Tap to place",
     manualAdvance: true,
+    // L1 onboarding (step 4): keep Next disabled until two placements are made so
+    // players prove they can edit the grid before moving into pace/explanation steps.
+    requirePlacements: 2,
+    showScrollHint: true,
     body: (
       <>
         Tap cells on the <strong>Step grid</strong> to drop or remove a shape.
@@ -259,6 +298,7 @@ const GUIDED_L1_STEPS: TourStep[] = [
     target: "play-player",
     title: "Hear yours",
     waitForPlaySource: "player",
+    advanceOnNextAfterPlay: "player",
     requirePlacements: 2,
     alsoHighlight: ["grid-body"],
     body: (
@@ -270,6 +310,11 @@ const GUIDED_L1_STEPS: TourStep[] = [
     bodyPlaying: (
       <>
         Wait for it to finish, or press <strong>Stop</strong> to cut it short.
+      </>
+    ),
+    bodyAfterPlay: (
+      <>
+        Press <strong>Next</strong> when you&apos;re ready — or play yours again.
       </>
     ),
   },
@@ -313,11 +358,17 @@ const GUIDED_L2_INTRO_STEPS: TourStep[] = [
   {
     target: "loop",
     title: "Loop it",
-    waitForLoopOn: true,
+    advanceOnNextAfterLoop: true,
     body: (
       <>
         Level 1 played each pass once. Tap <strong>Loop</strong> to turn it on —
         the beat will repeat while you work.
+      </>
+    ),
+    bodyAfterLoop: (
+      <>
+        Loop is on — press <strong>Next</strong> when you&apos;re ready to hear it
+        repeat.
       </>
     ),
   },
@@ -430,23 +481,36 @@ function guidedL2IsolationSteps(variant: IsolationVariant): TourStep[] {
   return [guidedL2IsolationPreamble(variant), guidedL2IsolationStep()];
 }
 
-/** Phone-only explainer: 16-step grids stack 8+8; playhead sweeps top row then bottom. */
-const MOBILE_STACKED_VIEW_STEP: TourStep = {
-  target: "grid-body",
-  title: "Stacked view",
-  manualAdvance: true,
-  // Grid is spotlit for context but placement unlocks on the next step.
+/** Phone-only explainer: tap the layout toggle, then spotlight the grid in stacked mode. */
+const MOBILE_SCROLL_VIEW_STEP: TourStep = {
+  target: "grid-layout-toggle",
+  title: "See the whole grid",
+  advanceOnNextAfterLayoutToggle: true,
   blockGridPlacement: true,
+  pinArrow: true,
+  calloutBelow: true,
   body: (
     <>
-      A full bar splits into <strong>two rows</strong>. When you press <strong>Play</strong>, you hear the top row first, then the bottom.
+      The grid can scroll sideways on a small screen. Tap this button to switch to{" "}
+      <strong>two stacked rows</strong> so you can see every step at once.
+    </>
+  ),
+  bodyAfterLayoutToggle: (
+    <>
+      That&apos;s the stacked view — both rows visible without scrolling. Press{" "}
+      <strong>Next</strong> when you&apos;re ready.
     </>
   ),
 };
 
-/** Insert the stacked-view lesson at step 4 (after row-label preview, before tap-to-place). */
-function injectMobileStackedStep(steps: TourStep[]): TourStep[] {
-  return [...steps.slice(0, 3), MOBILE_STACKED_VIEW_STEP, ...steps.slice(3)];
+/** Insert the scroll-view lesson before Loop it on level-2 intro (phone only). */
+function injectL2MobileScrollStep(steps: TourStep[]): TourStep[] {
+  return [...steps.slice(0, 1), MOBILE_SCROLL_VIEW_STEP, ...steps.slice(1)];
+}
+
+/** Non-guided daily tour: scroll lesson after row-label preview, before tap-to-place. */
+function injectMobileScrollStep(steps: TourStep[]): TourStep[] {
+  return [...steps.slice(0, 3), MOBILE_SCROLL_VIEW_STEP, ...steps.slice(3)];
 }
 
 interface TourStepOptions {
@@ -468,16 +532,15 @@ function getTourSteps({
 }: TourStepOptions): TourStep[] {
   if (guided) {
     if (level <= 1) {
-      const base = GUIDED_L1_STEPS;
-      return isMobile ? injectMobileStackedStep(base) : base;
+      return GUIDED_L1_STEPS;
     }
     if (guidedSegment === "l2-isolation") {
       return guidedL2IsolationSteps(isolationVariant);
     }
-    return GUIDED_L2_INTRO_STEPS;
+    return isMobile ? injectL2MobileScrollStep(GUIDED_L2_INTRO_STEPS) : GUIDED_L2_INTRO_STEPS;
   }
   // Non-guided (daily "Try isolating a layer →" link): in-place tour on the puzzle screen.
-  const base = isMobile ? injectMobileStackedStep(BASE_TOUR_STEPS) : BASE_TOUR_STEPS;
+  const base = isMobile ? injectMobileScrollStep(BASE_TOUR_STEPS) : BASE_TOUR_STEPS;
   return canPeek
     ? [...base, layerPeekStep()]
     : base.filter((s) => !s.waitForLayerPeek);
@@ -486,6 +549,8 @@ function getTourSteps({
 const TARGET_PAD = 4;
 const CALLOUT_GAP = 16;
 const CALLOUT_W = 440;
+/** Must match `.tour-callout--compact.howto` width cap in global.css. */
+const CALLOUT_W_COMPACT = 320;
 const TOUR_TARGET_CLASS = "tour-target--active";
 
 interface TargetRect {
@@ -514,6 +579,19 @@ interface CalloutPlacement {
 
 function clamp(n: number, min: number, max: number) {
   return Math.max(min, Math.min(n, max));
+}
+
+/** Keep a fixed callout inside the viewport — JS width must match rendered CSS width. */
+function clampCalloutLeft(left: number, width: number, vw: number, margin: number) {
+  return clamp(left, margin, Math.max(margin, vw - width - margin));
+}
+
+/** Phone header band (logo + level row) — top-dock must clear it or the card clips. */
+function compactMinTop(gap = 10): number {
+  const margin = 8;
+  const header = document.querySelector(".header");
+  if (!header) return margin;
+  return Math.max(margin, header.getBoundingClientRect().bottom + gap);
 }
 
 const ARROW_SIZE = 40;
@@ -546,9 +624,13 @@ function deriveArrow(
   const clampX = (x: number) => clamp(x, m, vw - arrowSize - m);
   const clampY = (y: number) => clamp(y, m, vh - arrowSize - m);
 
-  // Callout below the target → arrow sits just under the target, pointing up at it.
+  // Callout below the target → arrow sits on the card's top edge, pointing up.
   if (callout.top >= tBottom) {
-    return { dir: "up", top: clampY(tBottom + ARROW_NUDGE), left: clampX(tCx - half) };
+    return {
+      dir: "up",
+      top: clampY(callout.top - arrowSize - ARROW_NUDGE),
+      left: clampX(tCx - half),
+    };
   }
   // Callout above → arrow sits just over the target, pointing down.
   if (callout.bottom <= tTop) {
@@ -571,7 +653,8 @@ function fallbackArrow(
   rect: TargetRect,
   vw: number,
   vh: number,
-  arrowSize = ARROW_SIZE
+  arrowSize = ARROW_SIZE,
+  calloutTop?: number
 ): ArrowSpec {
   const half = arrowSize / 2;
   const m = 8;
@@ -581,7 +664,9 @@ function fallbackArrow(
   const clampY = (y: number) => clamp(y, m, vh - arrowSize - m);
   return {
     dir: "up",
-    top: clampY(tBottom + ARROW_NUDGE),
+    top: clampY(
+      calloutTop != null ? calloutTop - arrowSize - ARROW_NUDGE : tBottom + ARROW_NUDGE
+    ),
     left: clampX(tCx - half),
   };
 }
@@ -589,10 +674,14 @@ function fallbackArrow(
 interface PlaceCalloutOpts {
   /** Phone layout: narrower card, tighter margins (matches .tour-callout--compact CSS). */
   compact?: boolean;
-  /** Pin under the status bar — used when transport must stay tappable (Match it gate). */
+  /** Pin under the status bar — row-label step on phone. */
   forceTop?: boolean;
+  /** Pin over the bottom band — L1 Match-it gate on phone keeps play buttons clear. */
+  forceBottom?: boolean;
   /** Keep the bounce arrow on the target when overlap logic would drop it. */
   pinArrow?: boolean;
+  /** Force below-dock (layout-toggle lesson on phone). */
+  calloutBelow?: boolean;
 }
 
 /** Pick a callout position that stays clear of the highlighted target. */
@@ -607,16 +696,28 @@ function placeCallout(
   const compact = opts.compact ?? false;
   const margin = compact ? 8 : 16;
   const gap = compact ? 10 : CALLOUT_GAP;
+  const minTop = compact ? compactMinTop(gap) : margin;
   const safeBottom = margin + 8;
   const arrowSize = compact ? ARROW_SIZE_COMPACT : ARROW_SIZE;
   const cw = compact
-    ? Math.min(300, vw - margin * 2)
+    ? Math.min(CALLOUT_W_COMPACT, vw - margin * 2)
     : Math.min(CALLOUT_W, vw - margin * 2);
 
   if (opts.forceTop) {
     return {
-      top: margin,
-      left: clamp((vw - cw) / 2, margin, vw - cw - margin),
+      top: minTop,
+      left: clampCalloutLeft((vw - cw) / 2, cw, vw, margin),
+      maxWidth: cw,
+      arrow: null,
+    };
+  }
+
+  // L1 Match-it gate on phone: park over the step grid so Play the beat / Play
+  // yours stay visible for the A/B compare copy.
+  if (opts.forceBottom) {
+    return {
+      top: Math.max(minTop, vh - calloutH - safeBottom),
+      left: clampCalloutLeft((vw - cw) / 2, cw, vw, margin),
       maxWidth: cw,
       arrow: null,
     };
@@ -624,8 +725,8 @@ function placeCallout(
 
   if (centered || !rect) {
     return {
-      top: clamp((vh - calloutH) / 2, margin, vh - calloutH - safeBottom),
-      left: (vw - cw) / 2,
+      top: clamp((vh - calloutH) / 2, minTop, vh - calloutH - safeBottom),
+      left: clampCalloutLeft((vw - cw) / 2, cw, vw, margin),
       maxWidth: cw,
       arrow: null,
     };
@@ -637,6 +738,29 @@ function placeCallout(
     right: rect.left + rect.width,
     bottom: rect.top + rect.height,
   };
+
+  // Layout-toggle step: card under the button; reserve arrow band so the pointer
+  // sits on the card top without overlapping the square control.
+  const arrowReserve =
+    opts.calloutBelow || opts.pinArrow ? arrowSize + ARROW_NUDGE : 0;
+  const belowLeft = clampCalloutLeft(
+    hole.left + rect.width / 2 - cw / 2,
+    cw,
+    vw,
+    margin
+  );
+  const belowTop = hole.bottom + gap + arrowReserve;
+  if (opts.calloutBelow && belowTop + calloutH <= vh - safeBottom) {
+    const arrow =
+      deriveArrow(belowTop, belowLeft, cw, calloutH, rect, vw, vh, arrowSize) ??
+      (opts.pinArrow ? fallbackArrow(rect, vw, vh, arrowSize, belowTop) : null);
+    return {
+      top: belowTop,
+      left: belowLeft,
+      maxWidth: cw,
+      arrow,
+    };
+  }
 
   const overlapsHole = (top: number, left: number) => {
     const pad = gap;
@@ -650,9 +774,8 @@ function placeCallout(
   };
 
   const candidates: { top: number; left: number; score: number }[] = [];
-  const centerLeft = clamp(hole.left + rect.width / 2 - cw / 2, margin, vw - cw - margin);
+  const centerLeft = belowLeft;
 
-  const belowTop = hole.bottom + gap;
   if (belowTop + calloutH <= vh - safeBottom) {
     candidates.push({
       top: belowTop,
@@ -662,7 +785,7 @@ function placeCallout(
   }
 
   const aboveTop = hole.top - gap - calloutH;
-  if (aboveTop >= margin) {
+  if (aboveTop >= minTop) {
     candidates.push({
       top: aboveTop,
       left: centerLeft,
@@ -671,7 +794,7 @@ function placeCallout(
   }
 
   // Side placement when target spans most of the width (palette / grid on phone).
-  const sideTop = clamp(hole.top, margin, vh - calloutH - safeBottom);
+  const sideTop = clamp(hole.top, minTop, vh - calloutH - safeBottom);
   if (hole.left > cw + margin * 2) {
     candidates.push({
       top: sideTop,
@@ -687,17 +810,18 @@ function placeCallout(
     });
   }
 
-  // Top dock — good when the target sits in the lower half (grid / kit on phone).
+  // Top dock — below the header band on phone so the card is not clipped.
   candidates.push({
-    top: margin,
-    left: (vw - cw) / 2,
+    top: minTop,
+    left: clampCalloutLeft((vw - cw) / 2, cw, vw, margin),
     score: compact ? 980 : 450,
   });
 
   // Bottom dock — last resort for cramped layouts.
+  const bottomTop = Math.max(minTop, vh - calloutH - safeBottom);
   candidates.push({
-    top: vh - calloutH - safeBottom,
-    left: (vw - cw) / 2,
+    top: bottomTop,
+    left: clampCalloutLeft((vw - cw) / 2, cw, vw, margin),
     score: 100,
   });
 
@@ -706,7 +830,9 @@ function placeCallout(
     const pick = valid.sort((a, b) => b.score - a.score)[0];
     const arrow =
       deriveArrow(pick.top, pick.left, cw, calloutH, rect, vw, vh, arrowSize) ??
-      (opts.pinArrow ? fallbackArrow(rect, vw, vh, arrowSize) : null);
+      (opts.pinArrow
+        ? fallbackArrow(rect, vw, vh, arrowSize, pick.top >= hole.bottom ? pick.top : undefined)
+        : null);
     return {
       top: pick.top,
       left: pick.left,
@@ -736,7 +862,9 @@ function placeCallout(
   })[0];
   const arrow =
     deriveArrow(least.top, least.left, cw, calloutH, rect, vw, vh, arrowSize) ??
-    (opts.pinArrow ? fallbackArrow(rect, vw, vh, arrowSize) : null);
+    (opts.pinArrow
+      ? fallbackArrow(rect, vw, vh, arrowSize, least.top >= hole.bottom ? least.top : undefined)
+      : null);
   return {
     top: least.top,
     left: least.left,
@@ -844,12 +972,19 @@ function syncTargetHighlights(
   overlapStep: number,
   requiredIsolateSound?: SoundId
 ) {
-  clearTargetHighlights();
-  if (!open || centered) return;
-  const els = targets.flatMap((t) =>
-    resolveTourElements(t, overlapStep, requiredIsolateSound)
-  );
-  els.forEach((el) => el.classList.add(TOUR_TARGET_CLASS));
+  const desired = new Set<Element>();
+  if (open && !centered) {
+    for (const el of targets.flatMap((t) =>
+      resolveTourElements(t, overlapStep, requiredIsolateSound)
+    )) {
+      desired.add(el);
+      el.classList.add(TOUR_TARGET_CLASS);
+    }
+  }
+  // Drop stale nodes only — avoid clearing the active class from targets we keep.
+  document.querySelectorAll(`.${TOUR_TARGET_CLASS}`).forEach((el) => {
+    if (!desired.has(el)) el.classList.remove(TOUR_TARGET_CLASS);
+  });
 }
 
 const ARROW_ROT: Record<ArrowDir, string> = {
@@ -921,8 +1056,24 @@ interface HowToPlayTourProps {
   playhead: number;
   /** Loop toggle state — drives the level-2 "Loop it" interactive step. */
   loopPlayback: boolean;
+  /** Bumps when the player taps a grid row label — gates the label-preview step. */
+  soundPreviewNonce?: number;
+  /** Level-2 guided tour: loop was turned on during the Loop-it step — Puzzle pins it until isolation ends. */
+  onLoopPinned?: () => void;
+  /** True while the active step is the Loop-it step (loop toggle must stay tappable). */
+  onLoopStepActive?: (active: boolean) => void;
+  /** Bumps when the player taps the phone layout toggle — gates the scroll-view step. */
+  layoutToggleNonce?: number;
+  /** Puzzle forces scroll vs stacked while the tour runs (null = player preference). */
+  onTourPhoneLayout?: (layout: PhoneGridLayout | null) => void;
+  /** Tap-to-place in scroll mode: replay the grid's horizontal scroll bounce. */
+  onRequestScrollHint?: () => void;
   /** True while the active step spotlights the grid but must not accept placements. */
   onGridPlacementBlocked?: (blocked: boolean) => void;
+  /** Dims step cells during blocked placement steps (off on row-label preview). */
+  onGridDimCells?: (dim: boolean) => void;
+  /** Row-label preview: every slot matches spacer ghosts so step cells don't read beige. */
+  onGridGhostCells?: (ghost: boolean) => void;
   /** Echo of Puzzle's placement-block flag — grid cells re-render disabled and drop
    *  imperative tour classes; re-sync spotlights once this flips. */
   gridPlacementBlocked?: boolean;
@@ -949,13 +1100,33 @@ export function HowToPlayTour({
   onStopPlayback,
   playhead,
   loopPlayback,
+  soundPreviewNonce = 0,
+  onLoopPinned,
+  onLoopStepActive,
   onGridPlacementBlocked,
+  onGridDimCells,
+  onGridGhostCells,
   gridPlacementBlocked = false,
+  onTourPhoneLayout,
+  onRequestScrollHint,
+  layoutToggleNonce = 0,
 }: HowToPlayTourProps) {
   const [step, setStep] = useState(0);
   const [playPhase, setPlayPhase] = useState<PlayPhase>("idle");
   /** advanceOnNextAfterPlay steps: Next stays disabled until the first play tap. */
   const [hasPlayedOnStep, setHasPlayedOnStep] = useState(false);
+  /** advanceOnNextAfterLoop steps: Next stays disabled until loop flips on. */
+  const [hasLoopedOnStep, setHasLoopedOnStep] = useState(false);
+  /** advanceOnNextAfterLabelPreview steps: Next stays disabled until a label tap. */
+  const [hasPreviewedLabel, setHasPreviewedLabel] = useState(false);
+  /** advanceOnNextAfterLayoutToggle steps: Next stays disabled until wrap is tapped. */
+  const [hasToggledLayoutOnStep, setHasToggledLayoutOnStep] = useState(false);
+  const labelPreviewBaseline = useRef(0);
+  const layoutToggleBaseline = useRef(0);
+  /** Tour layout override applies once per step — don't fight a manual wrap toggle. */
+  const tourLayoutKeyApplied = useRef("");
+  /** Tap-to-place scroll bounce: fire once per step — not on every parent re-render. */
+  const scrollHintStepRequested = useRef(-1);
   const calloutRef = useRef<HTMLDivElement>(null);
   const prevOpen = useRef(false);
   const [calloutStyle, setCalloutStyle] = useState<{
@@ -966,6 +1137,16 @@ export function HowToPlayTour({
   }>({ top: 0, left: 16, maxWidth: 440, arrow: null });
 
   const isMobile = useMobileLayout();
+  const [tourViewportCompact, setTourViewportCompact] = useState(
+    () => typeof window !== "undefined" && window.innerWidth <= 900
+  );
+  useEffect(() => {
+    const sync = () => setTourViewportCompact(window.innerWidth <= 900);
+    sync();
+    window.addEventListener("resize", sync);
+    return () => window.removeEventListener("resize", sync);
+  }, []);
+  const tourCompactLayout = isMobile || tourViewportCompact;
   const steps = useMemo(
     () =>
       getTourSteps({
@@ -997,18 +1178,15 @@ export function HowToPlayTour({
   const layerPeekArmed = current.requireIsolateSound
     ? isolatedSounds.has(current.requireIsolateSound)
     : isolatedSounds.size > 0;
-
-  // Stacked-view / loop-marker steps: block grid taps. useLayoutEffect so Puzzle
-  // flips readOnly before paint — otherwise cells disable one frame later and strip
-  // imperative tour spotlights (Beat 1 again column on phone).
-  useLayoutEffect(() => {
-    onGridPlacementBlocked?.(open && Boolean(current.blockGridPlacement));
-  }, [open, step, current.blockGridPlacement, onGridPlacementBlocked]);
+  const layoutToggleLit = Boolean(current.advanceOnNextAfterLayoutToggle);
 
   // Layer peek: palette to arm, then transport to play with the filter active.
   const effectiveTarget: TourTarget = useMemo(() => {
     if (placementsLocked) return "grid-body";
     if (matchLocked) return "grid-body";
+    if (layoutToggleLit) {
+      return hasToggledLayoutOnStep ? "grid" : "grid-layout-toggle";
+    }
     if (current.waitForLayerPeek) {
       if (layerPeekArmed && source !== "target") return "play-target";
       return "palette";
@@ -1017,10 +1195,32 @@ export function HowToPlayTour({
   }, [
     placementsLocked,
     matchLocked,
+    layoutToggleLit,
+    hasToggledLayoutOnStep,
     current.waitForLayerPeek,
     current.target,
     source,
     layerPeekArmed,
+  ]);
+
+  // Stacked-view / loop-marker steps: block grid taps. useLayoutEffect so Puzzle
+  // flips readOnly before paint — otherwise cells disable one frame later and strip
+  // imperative tour spotlights (Beat 1 again column on phone).
+  useLayoutEffect(() => {
+    const blocked = open && Boolean(current.blockGridPlacement);
+    onGridPlacementBlocked?.(blocked);
+    // Row-label preview (step 3): block taps; ghost every slot so step cells match spacers.
+    const dim = blocked && (current.dimGridCells ?? true);
+    onGridDimCells?.(dim);
+    onGridGhostCells?.(blocked && effectiveTarget === "grid-labels");
+  }, [
+    open,
+    current.blockGridPlacement,
+    current.dimGridCells,
+    effectiveTarget,
+    onGridPlacementBlocked,
+    onGridDimCells,
+    onGridGhostCells,
   ]);
 
   // While gated, spotlight only the grid (don't also-light the inert control). On
@@ -1049,42 +1249,55 @@ export function HowToPlayTour({
   // every scroll/resize without fighting the player's own scrolling.
   const reposition = useCallback(() => {
     const centered = Boolean(current.centered);
-    // Match-it gate also spotlights both play buttons — measure the full lit
-    // region so "above the grid" doesn't park on top of transport on phone.
+    const tourCompact = tourCompactLayout;
+    // Match-it gate on phone bottom-docks — measure grid only, not play buttons.
     const rect = centered
       ? null
-      : matchLocked
-        ? measureTargetUnion(spotlightTargets, overlapStep, requiredIsolateSound) ??
-          measureTarget(effectiveTarget, overlapStep, requiredIsolateSound)
-        : measureTarget(effectiveTarget, overlapStep, requiredIsolateSound);
+      : matchLocked && tourCompact
+        ? measureTarget("grid-body", overlapStep, requiredIsolateSound)
+        : matchLocked
+          ? measureTargetUnion(spotlightTargets, overlapStep, requiredIsolateSound) ??
+            measureTarget(effectiveTarget, overlapStep, requiredIsolateSound)
+          : measureTarget(effectiveTarget, overlapStep, requiredIsolateSound);
 
     if (!calloutRef.current) return;
     const calloutEl = calloutRef.current;
     const vw = window.innerWidth;
     const vh = window.innerHeight;
-    const ch = calloutEl.offsetHeight || (isMobile ? 130 : 180);
+    const ch = calloutEl.offsetHeight || (tourCompact ? 130 : 180);
+    const layoutTogglePhase = layoutToggleLit && !hasToggledLayoutOnStep;
     setCalloutStyle(
       placeCallout(rect, ch, vw, vh, centered, {
-        compact: isMobile,
-        forceTop: isMobile && matchLocked,
-        pinArrow: current.pinArrow,
+        compact: tourCompact,
+        // Row-label step: top-dock — the grid sits low and side-docking clips the card.
+        forceTop: effectiveTarget === "grid-labels",
+        // Match-it gate on phone: bottom-dock over the grid — play buttons must stay clear.
+        forceBottom: matchLocked && tourCompact,
+        pinArrow: current.pinArrow && layoutTogglePhase,
+        calloutBelow: current.calloutBelow && layoutTogglePhase,
       })
     );
   }, [
     current.centered,
     current.pinArrow,
+    current.calloutBelow,
+    layoutToggleLit,
+    hasToggledLayoutOnStep,
     effectiveTarget,
     matchLocked,
     spotlightTargets,
     overlapStep,
     requiredIsolateSound,
     isMobile,
+    tourCompactLayout,
   ]);
 
   // Bring the highlighted control into view once when a step begins (not on every
   // scroll) so the player can then scroll freely without being yanked back.
   const scrollTargetIntoView = useCallback(() => {
     if (current.centered) return;
+    // Row-label step: don't scroll the grid — scrollIntoView disturbs phone scroll layout.
+    if (effectiveTarget === "grid-labels") return;
     const els = resolveTourElements(effectiveTarget, overlapStep, requiredIsolateSound);
     els[0]?.scrollIntoView({ block: "nearest", behavior: "auto" });
   }, [current.centered, effectiveTarget, overlapStep, requiredIsolateSound]);
@@ -1096,9 +1309,69 @@ export function HowToPlayTour({
       setStep(startAtFocusStep && canPeek ? steps.length - 1 : 0);
       setPlayPhase("idle");
       setHasPlayedOnStep(false);
+      setHasLoopedOnStep(false);
+      setHasPreviewedLabel(false);
+      setHasToggledLayoutOnStep(false);
+      labelPreviewBaseline.current = soundPreviewNonce;
+      layoutToggleBaseline.current = layoutToggleNonce;
+      scrollHintStepRequested.current = -1;
     }
     prevOpen.current = open;
-  }, [open, onStopPlayback, startAtFocusStep, canPeek, steps.length]);
+  }, [open, onStopPlayback, startAtFocusStep, canPeek, steps.length, soundPreviewNonce, layoutToggleNonce]);
+
+  // Phone grid: level-2 intro stacks rows (sticky scroll labels break tour
+  // hit-testing). Level 1 keeps horizontal scroll for the whole walkthrough so
+  // the layout toggle stays lit and the 4-step bar does not duplicate rows.
+  useEffect(() => {
+    if (!open) {
+      onTourPhoneLayout?.(null);
+      tourLayoutKeyApplied.current = "";
+      return;
+    }
+    const layoutKey = layoutToggleLit
+      ? `${step}:layout-toggle:${hasToggledLayoutOnStep}`
+      : `${step}`;
+    if (tourLayoutKeyApplied.current === layoutKey) return;
+    tourLayoutKeyApplied.current = layoutKey;
+
+    if (layoutToggleLit) {
+      const decided = hasToggledLayoutOnStep ? "stacked" : "scroll";
+      onTourPhoneLayout?.(decided);
+      return;
+    }
+    if (isMobile && guided && level === 1) {
+      onTourPhoneLayout?.("scroll");
+      return;
+    }
+    if (isMobile && guided && level > 1) {
+      onTourPhoneLayout?.("stacked");
+      return;
+    }
+    onTourPhoneLayout?.(null);
+  }, [
+    open,
+    layoutToggleLit,
+    hasToggledLayoutOnStep,
+    isMobile,
+    guided,
+    level,
+    onTourPhoneLayout,
+  ]);
+
+  // Tap-to-place in phone scroll mode: one two-bounce hint after layout settles.
+  useEffect(() => {
+    scrollHintStepRequested.current = -1;
+  }, [step]);
+
+  useEffect(() => {
+    if (!open || !current.showScrollHint || !isMobile) return;
+    if (scrollHintStepRequested.current === step) return;
+    const t = window.setTimeout(() => {
+      scrollHintStepRequested.current = step;
+      onRequestScrollHint?.();
+    }, 600);
+    return () => window.clearTimeout(t);
+  }, [open, step, current.showScrollHint, isMobile, onRequestScrollHint]);
 
   // Reset play phase (and play gate) when entering a play step.
   useEffect(() => {
@@ -1107,8 +1380,42 @@ export function HowToPlayTour({
     setHasPlayedOnStep(false);
   }, [open, step, current.waitForPlaySource]);
 
-  // Dual-phase play steps: play → stop → advance (unless advanceOnNextAfterPlay).
-  // Reset playPhase on advance so stale "playing" cannot skip the next play step.
+  // Reset loop gate when entering the Loop-it step.
+  useEffect(() => {
+    if (!open || !current.advanceOnNextAfterLoop) return;
+    setHasLoopedOnStep(false);
+  }, [open, step, current.advanceOnNextAfterLoop]);
+
+  // Reset label-preview gate when entering the row-label step.
+  useEffect(() => {
+    if (!open || !current.advanceOnNextAfterLabelPreview) return;
+    setHasPreviewedLabel(false);
+    labelPreviewBaseline.current = soundPreviewNonce;
+  }, [open, step, current.advanceOnNextAfterLabelPreview]);
+
+  // Reset layout-toggle gate when entering the scroll-view step.
+  useEffect(() => {
+    if (!open || !current.advanceOnNextAfterLayoutToggle) return;
+    setHasToggledLayoutOnStep(false);
+    layoutToggleBaseline.current = layoutToggleNonce;
+    // layoutToggleNonce intentionally omitted — a tap bumps the nonce and must not re-arm the gate.
+  }, [open, step, current.advanceOnNextAfterLayoutToggle]);
+
+  useEffect(() => {
+    if (!open || !current.advanceOnNextAfterLabelPreview) return;
+    if (soundPreviewNonce > labelPreviewBaseline.current) {
+      setHasPreviewedLabel(true);
+    }
+  }, [open, soundPreviewNonce, current.advanceOnNextAfterLabelPreview]);
+
+  useEffect(() => {
+    if (!open || !current.advanceOnNextAfterLayoutToggle) return;
+    if (layoutToggleNonce > layoutToggleBaseline.current) {
+      setHasToggledLayoutOnStep(true);
+    }
+  }, [open, layoutToggleNonce, current.advanceOnNextAfterLayoutToggle]);
+
+  // Play steps track playback for copy swaps; advance only via Next (never on stop).
   useEffect(() => {
     if (!open || !current.waitForPlaySource) return;
     if (source === current.waitForPlaySource) {
@@ -1118,9 +1425,6 @@ export function HowToPlayTour({
       }
     } else if (playPhase === "playing" && source === null) {
       setPlayPhase("idle");
-      if (!current.advanceOnNextAfterPlay) {
-        setStep((s) => Math.min(s + 1, steps.length - 1));
-      }
     }
   }, [
     open,
@@ -1128,27 +1432,48 @@ export function HowToPlayTour({
     current.waitForPlaySource,
     current.advanceOnNextAfterPlay,
     playPhase,
-    steps.length,
   ]);
 
-  // Level-2 loop lesson: advance when loop flips off→on during this step.
+  // Level-2 loop lesson: record loop-on for the Next gate and pin loop in Puzzle.
   const prevLoopPlayback = useRef(loopPlayback);
   useEffect(() => {
-    if (!open || !current.waitForLoopOn) {
+    if (!open || !current.advanceOnNextAfterLoop) {
       prevLoopPlayback.current = loopPlayback;
       return;
     }
     if (loopPlayback && !prevLoopPlayback.current) {
-      setStep((s) => Math.min(s + 1, steps.length - 1));
+      setHasLoopedOnStep(true);
+      onLoopPinned?.();
     }
     prevLoopPlayback.current = loopPlayback;
-  }, [open, step, current.waitForLoopOn, loopPlayback, steps.length]);
+  }, [open, step, current.advanceOnNextAfterLoop, loopPlayback, onLoopPinned]);
 
-  // Leaving a play step must clear playPhase so later play steps start clean.
+  useLayoutEffect(() => {
+    onLoopStepActive?.(open && Boolean(current.advanceOnNextAfterLoop));
+  }, [open, step, current.advanceOnNextAfterLoop, onLoopStepActive]);
+
+  // Leaving a play/loop/label step must clear playPhase so later play steps start clean.
   useEffect(() => {
-    if (!open || current.waitForPlaySource || current.waitForLayerPeek || current.waitForLoopOn) return;
+    if (
+      !open ||
+      current.waitForPlaySource ||
+      current.waitForLayerPeek ||
+      current.advanceOnNextAfterLoop ||
+      current.advanceOnNextAfterLabelPreview ||
+      current.advanceOnNextAfterLayoutToggle
+    ) {
+      return;
+    }
     setPlayPhase("idle");
-  }, [open, step, current.waitForPlaySource, current.waitForLayerPeek]);
+  }, [
+    open,
+    step,
+    current.waitForPlaySource,
+    current.waitForLayerPeek,
+    current.advanceOnNextAfterLoop,
+    current.advanceOnNextAfterLabelPreview,
+    current.advanceOnNextAfterLayoutToggle,
+  ]);
 
   const spotlightTourTargets = useMemo(
     () => [effectiveTarget, ...(effectiveAlsoHighlight ?? [])],
@@ -1282,14 +1607,12 @@ export function HowToPlayTour({
     layerPeekArmed;
 
   const body = (() => {
-    if (placementsLocked) {
+    // Placement-gate helper copy is for transport steps (Hear yours). Step 4
+    // keeps its normal copy and only unlocks Next after enough placements.
+    if (placementsLocked && current.waitForPlaySource === "player") {
       return (
         <>
-          First place at least{" "}
-          <strong>
-            {placementsNeeded} shape{placementsNeeded === 1 ? "" : "s"}
-          </strong>{" "}
-          on the <strong>Step grid</strong> — then you can play yours.
+          Place some shapes to get started!
         </>
       );
     }
@@ -1322,15 +1645,38 @@ export function HowToPlayTour({
     ) {
       return current.bodyAfterPlay;
     }
+    if (
+      current.advanceOnNextAfterLoop &&
+      hasLoopedOnStep &&
+      current.bodyAfterLoop
+    ) {
+      return current.bodyAfterLoop;
+    }
+    if (
+      current.advanceOnNextAfterLayoutToggle &&
+      hasToggledLayoutOnStep &&
+      current.bodyAfterLayoutToggle
+    ) {
+      return current.bodyAfterLayoutToggle;
+    }
     return current.body;
   })();
 
-  const showGotIt =
-    (current.manualAdvance && isLast) ||
-    (current.waitForLayerPeek && isLast && layerPeekDone);
-  const showNext =
-    (current.manualAdvance || current.advanceOnNextAfterPlay) && !isLast;
-  const nextDisabled = Boolean(current.advanceOnNextAfterPlay && !hasPlayedOnStep);
+  // Every step shows Next (or Continue on step 1); last step uses Got it unless
+  // submit is the action (requireMatch). Interactive steps disable Next/Got it
+  // until the player performs the highlighted action.
+  const nextGateLocked =
+    placementsLocked ||
+    (Boolean(current.advanceOnNextAfterPlay) && !hasPlayedOnStep) ||
+    (Boolean(current.advanceOnNextAfterLoop) && !hasLoopedOnStep) ||
+    (Boolean(current.advanceOnNextAfterLabelPreview) && !hasPreviewedLabel) ||
+    (Boolean(current.advanceOnNextAfterLayoutToggle) && !hasToggledLayoutOnStep) ||
+    (Boolean(current.waitForLayerPeek) && !layerPeekDone);
+
+  const showGotIt = isLast && !current.requireMatch;
+  const showNext = !isLast;
+  const nextDisabled = nextGateLocked;
+  const gotItDisabled = nextGateLocked;
 
   const handleComplete = () => {
     if (guided && guidedSegment && onGuidedSegmentComplete) {
@@ -1340,13 +1686,15 @@ export function HowToPlayTour({
     }
   };
 
+  // Render inside Puzzle's <main> (not as an .app sibling) so spotlight targets
+  // share main's stacking context and sit above the scrim — see global.css.
   return (
     <>
       <div className="tour-scrim" aria-hidden="true" />
 
       <div
         ref={calloutRef}
-        className={`tour-callout howto${isMobile ? " tour-callout--compact" : ""}`}
+        className={`tour-callout howto${tourCompactLayout ? " tour-callout--compact" : ""}`}
         role="dialog"
         aria-modal="true"
         aria-label="How to play"
@@ -1354,6 +1702,8 @@ export function HowToPlayTour({
           top: calloutStyle.top,
           left: calloutStyle.left,
           maxWidth: calloutStyle.maxWidth,
+          // Override `.howto { width: 100% }` so `left` + width stay inside the viewport.
+          width: calloutStyle.maxWidth,
         }}
       >
         <div className="howto__top">
@@ -1389,7 +1739,12 @@ export function HowToPlayTour({
             </button>
           )}
           {showGotIt && (
-            <button type="button" className="btn btn--primary" onClick={handleComplete}>
+            <button
+              type="button"
+              className="btn btn--primary"
+              disabled={gotItDisabled}
+              onClick={handleComplete}
+            >
               Got it
             </button>
           )}

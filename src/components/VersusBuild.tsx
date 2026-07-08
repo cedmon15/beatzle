@@ -1,8 +1,11 @@
+import type { ReactNode } from "react";
 import type { Pattern, SoundId } from "../types";
 import { GENRE_LABEL } from "../game/share";
 import type { RedactedPlayer, RedactedRoom } from "../game/versusTypes";
 import type { VersusPlaying } from "../hooks/useVersus";
+import type { PhoneGridLayout } from "../hooks/usePhoneGridLayout";
 import { Grid } from "./Grid";
+import { GridWrap } from "./GridWrap";
 import { Palette } from "./Palette";
 import { ClearIcon } from "./ClearIcon";
 
@@ -21,6 +24,8 @@ interface VersusBuildProps {
   playing: VersusPlaying;
   countdown: number | null;
   busy: boolean;
+  phoneLayout?: PhoneGridLayout;
+  layoutToggle?: ReactNode;
   onToggle: (sound: SoundId, step: number) => void;
   onSelect: (id: SoundId) => void;
   onAudition: (id: SoundId) => void;
@@ -46,6 +51,8 @@ export function VersusBuild({
   playing,
   countdown,
   busy,
+  phoneLayout,
+  layoutToggle,
   onToggle,
   onSelect,
   onAudition,
@@ -64,6 +71,7 @@ export function VersusBuild({
         <span>
           Best {GENRE_LABEL[room.genre]} groove at {room.bpm} BPM wins.
         </span>
+        {layoutToggle}
       </div>
 
       <div className="panel">
@@ -120,16 +128,17 @@ export function VersusBuild({
             Clear
           </button>
         </div>
-        <div className="grid-wrap">
+        <GridWrap>
           <Grid
             sounds={kit}
             pattern={pattern}
             steps={room.steps}
             playhead={playing === "mine" ? playhead : -1}
+            phoneLayout={phoneLayout}
             onToggle={onToggle}
             onSoundPreview={onAudition}
           />
-        </div>
+        </GridWrap>
       </div>
 
       <div className="panel">

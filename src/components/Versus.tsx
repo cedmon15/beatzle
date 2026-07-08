@@ -1,6 +1,11 @@
+import { useEffect } from "react";
 import { useVersus } from "../hooks/useVersus";
 import { formatHash } from "../hooks/useRoute";
+import { useMobileLayout } from "../hooks/useMobileLayout";
+import { usePhoneGridLayout } from "../hooks/usePhoneGridLayout";
+import { barSlotsFor } from "../game/grid";
 import { Header } from "./Header";
+import { GridLayoutToggle } from "./GridLayoutToggle";
 import { DraftScreen } from "./DraftScreen";
 import { VersusBuild } from "./VersusBuild";
 import { VersusHome } from "./VersusHome";
@@ -38,7 +43,17 @@ function StatusCard({
 
 export function Versus({ roomId, onHome }: VersusProps) {
   const versus = useVersus(roomId);
-  const { screen, room, error, unreachable, you, opponent, actions } = versus;
+  const { screen, room, error, homeError, unreachable, you, opponent, actions } =
+    versus;
+  const isMobile = useMobileLayout();
+  const { mode: phoneGridLayout, toggle: togglePhoneGridLayout } = usePhoneGridLayout();
+  const showPhoneGridToggle =
+    isMobile && screen === "build" && room != null && barSlotsFor(room.steps) >= 16;
+  const buildPhoneLayout = showPhoneGridToggle ? phoneGridLayout : undefined;
+
+  useEffect(() => {
+    actions.setBuildPhoneLayout(buildPhoneLayout);
+  }, [actions, buildPhoneLayout]);
 
   const newMatch = () => {
     window.location.hash = formatHash({ mode: "versus" });
@@ -51,6 +66,12 @@ export function Versus({ roomId, onHome }: VersusProps) {
         {unreachable && (
           <div className="versus-offline" role="alert">
             Reconnecting to the battle server…
+          </div>
+        )}
+
+        {homeError && (screen === "home" || screen === "queue") && (
+          <div className="versus-offline" role="alert">
+            {homeError}
           </div>
         )}
 
@@ -132,13 +153,23 @@ export function Versus({ roomId, onHome }: VersusProps) {
             playing={versus.playing}
             countdown={versus.countdown}
             busy={versus.busy}
+            phoneLayout={buildPhoneLayout}
+            layoutToggle={
+              showPhoneGridToggle ? (
+                <GridLayoutToggle
+                  mode={phoneGridLayout}
+                  onToggle={togglePhoneGridLayout}
+                  className="build-prompt__layout-toggle"
+                />
+              ) : undefined
+            }
             onToggle={actions.toggleCell}
             onSelect={actions.selectSound}
             onAudition={actions.auditionSound}
             onPlayMine={() => void actions.playMine()}
             onStop={actions.stopPlayback}
             onClear={actions.clearGrid}
-            onSubmit={() => void actions.submit()}
+            onSubmit={() => void actions.submit(buildPhoneLayout)}
           />
         )}
 
@@ -181,6 +212,7 @@ export function Versus({ roomId, onHome }: VersusProps) {
             onStop={actions.stopPlayback}
             onHome={onHome}
             onNewMatch={newMatch}
+            submittedPhoneLayout={versus.submittedPhoneLayout}
           />
         )}
 

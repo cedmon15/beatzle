@@ -3,9 +3,14 @@ import type { SoundId } from "../types";
 import { useSandbox } from "../hooks/useSandbox";
 import { useClearAnimation } from "../hooks/useClearAnimation";
 import { useBeatShare } from "../hooks/useBeatShare";
+import { useMobileLayout } from "../hooks/useMobileLayout";
+import { usePhoneGridLayout } from "../hooks/usePhoneGridLayout";
 import { buildRemixCaption, SHARE_URL } from "../game/share";
+import { barSlotsFor } from "../game/grid";
 import { ClearBurst } from "./ClearBurst";
 import { Grid } from "./Grid";
+import { GridWrap } from "./GridWrap";
+import { GridLayoutToggle } from "./GridLayoutToggle";
 import { Palette } from "./Palette";
 import { Header } from "./Header";
 import { TransportControls } from "./TransportControls";
@@ -58,6 +63,9 @@ export function Sandbox({ onHome, remix }: SandboxProps) {
     caption: buildRemixCaption(genre, bpm),
     url: SHARE_URL,
   });
+  const isMobile = useMobileLayout();
+  const { mode: phoneGridLayout, toggle: togglePhoneGridLayout } = usePhoneGridLayout();
+  const showPhoneGridToggle = isMobile && barSlotsFor(steps) >= 16;
 
   return (
     <>
@@ -66,6 +74,13 @@ export function Sandbox({ onHome, remix }: SandboxProps) {
         <div className="build-prompt">
           <b>Remix.</b>
           <span>Tweak the beat — play today&apos;s daily to compare.</span>
+          {showPhoneGridToggle && (
+            <GridLayoutToggle
+              mode={phoneGridLayout}
+              onToggle={togglePhoneGridLayout}
+              className="build-prompt__layout-toggle"
+            />
+          )}
         </div>
 
         <div className="panel">
@@ -123,16 +138,17 @@ export function Sandbox({ onHome, remix }: SandboxProps) {
               Clear
             </button>
           </div>
-          <div className="grid-wrap" ref={gridRef}>
+          <GridWrap ref={gridRef}>
             <Grid
               sounds={sounds}
               pattern={pattern}
               steps={steps}
               playhead={source === "player" ? playhead : -1}
+              phoneLayout={showPhoneGridToggle ? phoneGridLayout : undefined}
               onToggle={handleToggle}
               onSoundPreview={actions.auditionSound}
             />
-          </div>
+          </GridWrap>
         </div>
 
         <div className="panel">

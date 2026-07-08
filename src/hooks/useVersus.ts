@@ -17,6 +17,7 @@ import {
   type CreateRoomOpts,
 } from "../lib/versusApi";
 import { usePoll } from "./usePoll";
+import type { PhoneGridLayout } from "./usePhoneGridLayout";
 import { formatHash } from "./useRoute";
 
 // State machine for a versus match. Server state arrives via polling (the
@@ -82,6 +83,18 @@ function clearLocalGrid(roomId: string): void {
   }
 }
 
+/** Turn a failed create/queue call into copy for the home screen. */
+function homeActionError(err: unknown): string {
+  if (!(err instanceof ApiError)) return "Something went wrong. Try again.";
+  if (err.status === 404) {
+    return "Multiplayer API not found — use npm run dev:full (http://localhost:3000), not npm run dev.";
+  }
+  if (err.status === 503) {
+    return "Multiplayer backend is not configured (missing Redis env vars).";
+  }
+  return err.message;
+}
+
 export function useVersus(roomId: string | undefined) {
   const token = useMemo(getDeviceToken, []);
   const seqRef = useRef<Sequencer>();
@@ -93,13 +106,26 @@ export function useVersus(roomId: string | undefined) {
   const [roomFull, setRoomFull] = useState(false);
   const [queueing, setQueueing] = useState(false);
   const [busy, setBusy] = useState(false);
+  /** Shown on the home/queue screens when create or matchmaking fails. */
+  const [homeError, setHomeError] = useState<string | null>(null);
 
   const [pattern, setPattern] = useState<Pattern>({});
   const patternRef = useRef(pattern);
   patternRef.current = pattern;
   const gridReadyRef = useRef(false);
   const [selected, setSelected] = useState<SoundId>("bass");
+  // Feature: phone result grid should match the build layout used at submit time.
+  const [submittedPhoneLayout, setSubmittedPhoneLayout] = useState<
+    PhoneGridLayout | undefined
+  >(undefined);
+  const buildPhoneLayoutRef = useRef<PhoneGridLayout | undefined>(undefined);
   const [playhead, setPlayhead] = useState(-1);
+  useEffect(() => {
+    // Clear stale layout snapshots when switching rooms/remounting flows.
+    setSubmittedPhoneLayout(undefined);
+    buildPhoneLayoutRef.current = undefined;
+  }, [roomId]);
+
   const [playing, setPlaying] = useState<VersusPlaying>(null);
   const playingRef = useRef<VersusPlaying>(playing);
   playingRef.current = playing;
@@ -208,8 +234,10 @@ export function useVersus(roomId: string | undefined) {
   const countdown =
     msLeft !== null ? Math.max(0, Math.ceil(msLeft / 1000)) : null;
 
-  const submit = useCallback(async () => {
+  const submit = useCallback(async (layout?: PhoneGridLayout) => {
     if (!roomId || !room || you === null) return;
+    const submitLayout = layout ?? buildPhoneLayoutRef.current;
+    setSubmittedPhoneLayout(submitLayout);
     const code = encodeVersusPattern(patternRef.current, kit, room.steps);
     setBusy(true);
     try {
@@ -336,6 +364,10 @@ export function useVersus(roomId: string | undefined) {
   }, [room, roomId, kit]);
 
   const selectSound = useCallback((id: SoundId) => setSelected(id), []);
+  const setBuildPhoneLayout = useCallback((layout?: PhoneGridLayout) => {
+    // Auto-submit uses this latest build value when no explicit click payload exists.
+    buildPhoneLayoutRef.current = layout;
+  }, []);
   const auditionSound = useCallback((id: SoundId) => {
     void audioEngine.preview(id);
   }, []);
@@ -369,11 +401,14 @@ export function useVersus(roomId: string | undefined) {
   const create = useCallback(
     async (opts: Omit<CreateRoomOpts, "token">) => {
       savePlayerName(opts.name);
+      setHomeError(null);
       setBusy(true);
       try {
         const res = await apiCreateRoom({ ...opts, token });
         track("versus_create", { matchMode: opts.matchMode, judge: opts.judge });
         window.location.hash = formatHash({ mode: "versus", room: res.roomId });
+      } catch (err) {
+        setHomeError(homeActionError(err));
       } finally {
         setBusy(false);
       }
@@ -415,6 +450,7 @@ export function useVersus(roomId: string | undefined) {
   const joinQueue = useCallback(
     async (name: string) => {
       savePlayerName(name);
+      setHomeError(null);
       track("versus_queue");
       setBusy(true);
       try {
@@ -424,6 +460,8 @@ export function useVersus(roomId: string | undefined) {
         } else {
           setQueueing(true);
         }
+      } catch (err) {
+        setHomeError(homeActionError(err));
       } finally {
         setBusy(false);
       }
@@ -486,6 +524,7 @@ export function useVersus(roomId: string | undefined) {
     screen,
     room,
     error,
+    homeError,
     unreachable,
     roomFull,
     busy,
@@ -497,6 +536,7 @@ export function useVersus(roomId: string | undefined) {
     selected,
     playhead,
     playing,
+    submittedPhoneLayout,
     countdown,
     joinLink,
     voteLink,
@@ -509,6 +549,7 @@ export function useVersus(roomId: string | undefined) {
       toggleCell,
       clearGrid,
       selectSound,
+      setBuildPhoneLayout,
       auditionSound,
       playMine,
       playBeat,

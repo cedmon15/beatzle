@@ -32,9 +32,331 @@ interface GridProps {
   cellResults?: CellResult[];
   /** Result feedback on phone: stack 8+8 even when the modal lane would fit one row. */
   forceWrap8?: boolean;
+  /** Phone build screens: scroll (one row) or stacked (auto 8+8 wrap). Desktop omits this. */
+  phoneLayout?: "scroll" | "stacked";
+  /** Bumps to replay the horizontal scroll bounce (how-to tour tap-to-place step). */
+  scrollHintNonce?: number;
+  /** How-to row-label preview: re-apply phone scroll classes when dimming toggles. */
+  placementBlocked?: boolean;
+  /** Tour tap-to-place step fires its own bounce — skip the load-time duplicate. */
+  deferAutoSwipeHint?: boolean;
+  /** Result screens keep submitted scroll layout but hide tutorial/playback scroll chrome. */
+  hidePhoneScrollChrome?: boolean;
 }
 
 const OVERFLOW_THRESHOLD = 28;
+const SWIPE_HINT_DISTANCE = 14;
+const SWIPE_HINT_DELAY_MS = 600;
+const SWIPE_HINT_DURATION_MS = 650;
+const SWIPE_HINT_CYCLES = 2;
+const SWIPE_HINT_PAUSE_MS = 280;
+
+function prefersReducedMotion(): boolean {
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+function syncScrollEdges(wrap: HTMLElement) {
+  const overflow = wrap.scrollWidth - wrap.clientWidth;
+  const hasOverflow = overflow > OVERFLOW_THRESHOLD;
+  wrap.classList.toggle("grid-wrap--overflow", hasOverflow);
+  if (!hasOverflow) {
+    wrap.classList.add("grid-wrap--at-start", "grid-wrap--at-end");
+    return;
+  }
+  const atStart = wrap.scrollLeft <= 2;
+  const atEnd = wrap.scrollLeft + wrap.clientWidth >= wrap.scrollWidth - 2;
+  wrap.classList.toggle("grid-wrap--at-start", atStart);
+  wrap.classList.toggle("grid-wrap--at-end", atEnd);
+}
+
+/** Soft ease with a tiny overshoot — reads as a bounce without a big sweep. */
+function easeOutBack(t: number): number {
+  const c = 1.4;
+  return 1 + (c + 1) * (t - 1) ** 3 + c * (t - 1) ** 2;
+}
+
+function easeOutCubic(t: number): number {
+  return 1 - (1 - t) ** 3;
+}
+
+function bounceOffset(t: number, distance: number): number {
+  if (t <= 0.52) return distance * easeOutBack(t / 0.52);
+  return distance * (1 - easeOutCubic((t - 0.52) / 0.48));
+}
+
+/** Subtle scroll bounces — moves the native thumb a few times, no extra chrome. */
+function runSwipeHint(
+  wrap: HTMLElement,
+  distance: number,
+  maxCycles = SWIPE_HINT_CYCLES,
+): () => void {
+  let cancelled = false;
+  let raf = 0;
+  let pauseTimer = 0;
+  let cycle = 0;
+  const startLeft = wrap.scrollLeft;
+
+  wrap.classList.add("grid-wrap--swipe-hint");
+
+  const finish = () => {
+    wrap.scrollLeft = startLeft;
+    wrap.classList.remove("grid-wrap--swipe-hint");
+    syncScrollEdges(wrap);
+  };
+
+  const cancel = () => {
+    if (cancelled) return;
+    cancelled = true;
+    cancelAnimationFrame(raf);
+    window.clearTimeout(pauseTimer);
+    wrap.removeEventListener("touchstart", onUserInteract);
+    wrap.removeEventListener("pointerdown", onUserInteract);
+    finish();
+  };
+
+  const onUserInteract = () => cancel();
+
+  wrap.addEventListener("touchstart", onUserInteract, { passive: true });
+  wrap.addEventListener("pointerdown", onUserInteract);
+
+  const runCycle = () => {
+    if (cancelled) return;
+    const start = performance.now();
+
+    const step = (now: number) => {
+      if (cancelled) return;
+      const t = Math.min(1, (now - start) / SWIPE_HINT_DURATION_MS);
+      wrap.scrollLeft = startLeft + bounceOffset(t, distance);
+      if (t < 1) {
+        raf = requestAnimationFrame(step);
+        return;
+      }
+
+      cycle += 1;
+      if (cycle >= maxCycles || cancelled) {
+        cancel();
+        return;
+      }
+
+      wrap.scrollLeft = startLeft;
+      pauseTimer = window.setTimeout(runCycle, SWIPE_HINT_PAUSE_MS);
+    };
+
+    raf = requestAnimationFrame(step);
+  };
+
+  runCycle();
+  return cancel;
+}
+
+/** ScrollLeft that parks the playhead ~36% across the cells viewport. */
+function targetScrollForPlayheadCell(wrap: HTMLElement, cell: HTMLElement): number {
+  const labelW = parseFloat(getComputedStyle(wrap).getPropertyValue("--label-w")) || 36;
+  const row = cell.closest(".grid__row");
+  const rowGap = row ? parseFloat(getComputedStyle(row).gap) || 12 : 12;
+  const wrapRect = wrap.getBoundingClientRect();
+  const cellRect = cell.getBoundingClientRect();
+  const padL = parseFloat(getComputedStyle(wrap).paddingLeft) || 0;
+  const padR = parseFloat(getComputedStyle(wrap).paddingRight) || 0;
+
+  const cellsWidth = wrap.clientWidth - padL - padR - labelW - rowGap;
+  if (cellsWidth <= 0) return wrap.scrollLeft;
+
+  const cellCenterInContent =
+    wrap.scrollLeft + (cellRect.left - wrapRect.left) + cellRect.width / 2;
+  const target =
+    cellCenterInContent - padL - labelW - rowGap - cellsWidth * 0.3;
+  const maxScroll = wrap.scrollWidth - wrap.clientWidth;
+  return Math.max(0, Math.min(target, maxScroll));
+}
+
+/** Minimum scrollLeft so the playhead column never clips the cells viewport. */
+function minScrollKeepPlayheadVisible(wrap: HTMLElement, cell: HTMLElement): number {
+  const labelW = parseFloat(getComputedStyle(wrap).getPropertyValue("--label-w")) || 36;
+  const row = cell.closest(".grid__row");
+  const rowGap = row ? parseFloat(getComputedStyle(row).gap) || 12 : 12;
+  const wrapRect = wrap.getBoundingClientRect();
+  const cellRect = cell.getBoundingClientRect();
+  const padL = parseFloat(getComputedStyle(wrap).paddingLeft) || 0;
+  const padR = parseFloat(getComputedStyle(wrap).paddingRight) || 0;
+
+  const cellsLeft = wrapRect.left + padL + labelW + rowGap;
+  const cellsRight = wrapRect.right - padR;
+  const margin = 4;
+  const maxScroll = wrap.scrollWidth - wrap.clientWidth;
+
+  let scroll = wrap.scrollLeft;
+  if (cellRect.right > cellsRight - margin) {
+    scroll += cellRect.right - (cellsRight - margin);
+  }
+  if (cellRect.left < cellsLeft + margin) {
+    scroll += cellRect.left - (cellsLeft + margin);
+  }
+
+  return Math.max(0, Math.min(scroll, maxScroll));
+}
+
+function firstRowPlayhead(wrap: HTMLElement): HTMLElement | null {
+  return wrap.querySelector<HTMLElement>(".grid__row .cell--playhead");
+}
+
+function isPlayheadInView(wrap: HTMLElement, cell: HTMLElement): boolean {
+  const labelW = parseFloat(getComputedStyle(wrap).getPropertyValue("--label-w")) || 36;
+  const row = cell.closest(".grid__row");
+  const rowGap = row ? parseFloat(getComputedStyle(row).gap) || 12 : 12;
+  const wrapRect = wrap.getBoundingClientRect();
+  const cellRect = cell.getBoundingClientRect();
+  const padL = parseFloat(getComputedStyle(wrap).paddingLeft) || 0;
+  const padR = parseFloat(getComputedStyle(wrap).paddingRight) || 0;
+  const cellsLeft = wrapRect.left + padL + labelW + rowGap;
+  const cellsRight = wrapRect.right - padR;
+  const margin = 2;
+  return (
+    cellRect.right > cellsLeft + margin &&
+    cellRect.left < cellsRight - margin
+  );
+}
+
+function smoothstep(t: number): number {
+  return t * t * (3 - 2 * t);
+}
+
+function measureSlotScrollTargets(wrap: HTMLElement): number[] {
+  const row = wrap.querySelector(".grid__row");
+  const lanes = row?.querySelectorAll(".grid__cells .grid__lane");
+  const slotEls: HTMLElement[] = [];
+  lanes?.forEach((lane) => {
+    lane.querySelectorAll<HTMLElement>(".cell").forEach((cell) => slotEls.push(cell));
+  });
+  if (slotEls.length === 0) {
+    row?.querySelectorAll<HTMLElement>(".grid__cells .cell").forEach((cell) => slotEls.push(cell));
+  }
+  return slotEls.map((cell) => targetScrollForPlayheadCell(wrap, cell));
+}
+
+function scrollForFractionalSlot(targets: number[], slot: number): number {
+  if (targets.length === 0) return 0;
+  const clamped = Math.max(0, Math.min(slot, targets.length - 1));
+  const i = Math.floor(clamped);
+  const f = clamped - i;
+  const a = targets[i] ?? 0;
+  const b = targets[Math.min(i + 1, targets.length - 1)] ?? a;
+  return a + (b - a) * smoothstep(f);
+}
+
+function cellsViewportWidth(wrap: HTMLElement): number {
+  const labelW = parseFloat(getComputedStyle(wrap).getPropertyValue("--label-w")) || 36;
+  const row = wrap.querySelector(".grid__row");
+  const rowGap = row ? parseFloat(getComputedStyle(row).gap) || 12 : 12;
+  const padL = parseFloat(getComputedStyle(wrap).paddingLeft) || 0;
+  const padR = parseFloat(getComputedStyle(wrap).paddingRight) || 0;
+  return Math.max(0, wrap.clientWidth - padL - padR - labelW - rowGap);
+}
+
+/** RAF playhead pan: fractional lead + keep floor; anticipates loop wrap on last slots. */
+function createPlayheadScrollDriver() {
+  let wrap: HTMLElement | null = null;
+  let raf = 0;
+  let engaged = false;
+  let lastSlot = -1;
+  let lastSlotTime = 0;
+  let msPerSlot = 150;
+  let slotTargets: number[] = [];
+  const WRAP_BLEND_START = 8;
+
+  const tick = (now: number) => {
+    if (!wrap || !engaged) return;
+
+    const cell = firstRowPlayhead(wrap);
+    if (!cell) {
+      raf = requestAnimationFrame(tick);
+      return;
+    }
+
+    const keep = minScrollKeepPlayheadVisible(wrap, cell);
+    const inView = isPlayheadInView(wrap, cell);
+
+    let desired = keep;
+    if (lastSlot >= 0) {
+      const subProgress = Math.min(1, (now - lastSlotTime) / msPerSlot);
+      const virtualSlot = lastSlot + subProgress;
+      let lead = scrollForFractionalSlot(slotTargets, virtualSlot);
+
+      // Blend toward slot 0 scroll during the last few slots so loop wrap never jumps.
+      if (lastSlot >= WRAP_BLEND_START && slotTargets.length > 0) {
+        const blendT = smoothstep(
+          (lastSlot + subProgress - WRAP_BLEND_START) /
+            Math.max(1, slotTargets.length - WRAP_BLEND_START),
+        );
+        lead = lead + (slotTargets[0] - lead) * blendT;
+      }
+
+      desired = Math.max(lead, keep);
+    }
+
+    if (!inView) {
+      wrap.scrollLeft = keep;
+    } else if (
+      lastSlot >= WRAP_BLEND_START &&
+      slotTargets.length > 0 &&
+      desired < wrap.scrollLeft
+    ) {
+      // Loop rewind: drive scroll directly so we reach slot 0 before the wrap.
+      wrap.scrollLeft = desired;
+    } else if (prefersReducedMotion()) {
+      wrap.scrollLeft = desired;
+    } else {
+      const diff = desired - wrap.scrollLeft;
+      const vw = cellsViewportWidth(wrap);
+      const maxStep = Math.max(4, vw * 0.032);
+      if (Math.abs(diff) <= maxStep) {
+        wrap.scrollLeft = desired;
+      } else {
+        wrap.scrollLeft += Math.sign(diff) * maxStep;
+      }
+      if (wrap.scrollLeft < keep) wrap.scrollLeft = keep;
+    }
+
+    syncScrollEdges(wrap);
+    raf = requestAnimationFrame(tick);
+  };
+
+  return {
+    follow(nextWrap: HTMLElement, playheadSlot: number, audioSteps: number) {
+      const now = performance.now();
+
+      if (!engaged || nextWrap !== wrap) {
+        wrap = nextWrap;
+        slotTargets = measureSlotScrollTargets(wrap);
+      }
+
+      engaged = true;
+      msPerSlot = ((60 / 100) * 4) / Math.max(1, audioSteps) * 1000;
+
+      if (playheadSlot !== lastSlot) {
+        if (lastSlot >= 0) {
+          const dt = now - lastSlotTime;
+          if (dt > 50 && dt < 500) msPerSlot = msPerSlot * 0.65 + dt * 0.35;
+        }
+
+        lastSlot = playheadSlot;
+        lastSlotTime = now;
+      }
+
+      if (!raf) raf = requestAnimationFrame(tick);
+    },
+    stop() {
+      engaged = false;
+      lastSlot = -1;
+      slotTargets = [];
+      cancelAnimationFrame(raf);
+      raf = 0;
+      wrap = null;
+    },
+  };
+}
+
+type PlayheadScrollDriver = ReturnType<typeof createPlayheadScrollDriver>;
 
 // A bar is always one whole note (4 beats) split into `steps` playable cells, so
 // the grid's resolution is 1/steps of a whole note: 4 steps -> a 1/4-note grid, 8
@@ -56,8 +378,20 @@ export function Grid({
   mini,
   cellResults,
   forceWrap8,
+  phoneLayout,
+  scrollHintNonce = 0,
+  placementBlocked = false,
+  deferAutoSwipeHint = false,
+  hidePhoneScrollChrome = false,
 }: GridProps) {
   const gridRef = useRef<HTMLDivElement>(null);
+  const swipeHintCancelRef = useRef<(() => void) | null>(null);
+  const swipeHintTimerRef = useRef(0);
+  const playheadScrollRef = useRef<PlayheadScrollDriver | null>(null);
+  const playheadPanningRef = useRef(false);
+  if (!playheadScrollRef.current) {
+    playheadScrollRef.current = createPlayheadScrollDriver();
+  }
   // Spread onto the 16-slot bar when the step count divides it evenly; otherwise
   // fall back to the raw step count (no spreading) so odd grids still render.
   const barSlots = mini ? steps : barSlotsFor(steps);
@@ -66,15 +400,25 @@ export function Grid({
   const [isWrapped, setIsWrapped] = useState(false);
 
   // Probe unwrapped width on resize; when a 16-step row would scroll, render two
-  // stacked halves (all instruments × 8 steps each). Wide viewports stay one row.
+  // stacked halves (all instruments × 8 steps each). Phone scroll mode keeps one row.
   useLayoutEffect(() => {
     const grid = gridRef.current;
     const wrap = grid?.closest<HTMLElement>(".grid-wrap");
     if (!grid || !wrap) return;
 
+    const clearScrollClasses = () => {
+      wrap.classList.remove(
+        "grid-wrap--scroll",
+        "grid-wrap--phone-scroll",
+        "grid-wrap--overflow",
+        "grid-wrap--at-start",
+        "grid-wrap--at-end",
+      );
+    };
+
     if (!splitLanes) {
       grid.classList.remove("grid--wrap-8");
-      wrap.classList.remove("grid-wrap--scroll");
+      clearScrollClasses();
       wrap.scrollLeft = 0;
       setIsWrapped(false);
       return;
@@ -83,13 +427,73 @@ export function Grid({
     if (forceWrap8) {
       flushSync(() => setIsWrapped(true));
       grid.classList.add("grid--wrap-8");
-      wrap.classList.remove("grid-wrap--scroll");
+      clearScrollClasses();
       wrap.scrollLeft = 0;
       return;
     }
 
+    // Phone scroll mode: single row, horizontal scroll, sticky labels.
+    if (phoneLayout === "scroll") {
+      const dismissSwipeHint = () => {
+        window.clearTimeout(swipeHintTimerRef.current);
+        swipeHintCancelRef.current?.();
+        swipeHintCancelRef.current = null;
+      };
+
+      const scheduleSwipeHint = () => {
+        dismissSwipeHint();
+        if (prefersReducedMotion()) return;
+
+        const overflow = wrap.scrollWidth - wrap.clientWidth;
+        if (overflow <= OVERFLOW_THRESHOLD || wrap.scrollLeft > 2) return;
+
+        swipeHintTimerRef.current = window.setTimeout(() => {
+          const distance = Math.min(SWIPE_HINT_DISTANCE, overflow * 0.06);
+          swipeHintCancelRef.current = runSwipeHint(wrap, distance);
+        }, SWIPE_HINT_DELAY_MS);
+      };
+
+      flushSync(() => setIsWrapped(false));
+      grid.classList.remove("grid--wrap-8");
+      wrap.classList.add("grid-wrap--scroll", "grid-wrap--phone-scroll");
+      wrap.scrollLeft = 0;
+      if (!hidePhoneScrollChrome) syncScrollEdges(wrap);
+      // Tour tap-to-place (step 4) schedules its own bounce — avoid a double jiggle.
+      if (!hidePhoneScrollChrome && !deferAutoSwipeHint) {
+        scheduleSwipeHint();
+      }
+
+      const onScroll = () => {
+        if (!hidePhoneScrollChrome) syncScrollEdges(wrap);
+      };
+      const onUserSwipe = () => dismissSwipeHint();
+
+      wrap.addEventListener("scroll", onScroll, { passive: true });
+      wrap.addEventListener("touchstart", onUserSwipe, { passive: true });
+      wrap.addEventListener("touchmove", onUserSwipe, { passive: true });
+      wrap.addEventListener("pointerdown", onUserSwipe);
+      wrap.addEventListener("wheel", onUserSwipe, { passive: true });
+      const ro = new ResizeObserver(() => {
+        if (!hidePhoneScrollChrome) syncScrollEdges(wrap);
+      });
+      ro.observe(wrap);
+      return () => {
+        dismissSwipeHint();
+        wrap.removeEventListener("scroll", onScroll);
+        wrap.removeEventListener("touchstart", onUserSwipe);
+        wrap.removeEventListener("touchmove", onUserSwipe);
+        wrap.removeEventListener("pointerdown", onUserSwipe);
+        wrap.removeEventListener("wheel", onUserSwipe);
+        ro.disconnect();
+        clearScrollClasses();
+        wrap.classList.remove("grid-wrap--swipe-hint");
+      };
+    }
+
+    // Auto-wrap: phone stacked preference or desktop/tablet default.
     const sync = () => {
       grid.classList.remove("grid--wrap-8");
+      clearScrollClasses();
       // Measure the single-row layout before deciding to stack two halves.
       flushSync(() => setIsWrapped(false));
 
@@ -101,7 +505,6 @@ export function Grid({
         grid.classList.add("grid--wrap-8");
       }
 
-      wrap.classList.remove("grid-wrap--scroll");
       wrap.scrollLeft = 0;
     };
 
@@ -109,7 +512,81 @@ export function Grid({
     const ro = new ResizeObserver(sync);
     ro.observe(wrap);
     return () => ro.disconnect();
-  }, [splitLanes, sounds.length, forceWrap8]);
+  }, [
+    splitLanes,
+    sounds.length,
+    forceWrap8,
+    phoneLayout,
+    placementBlocked,
+    deferAutoSwipeHint,
+    hidePhoneScrollChrome,
+  ]);
+
+  // How-to tour tap-to-place: two bounces then stop; any touch on the grid cancels.
+  useLayoutEffect(() => {
+    if (!scrollHintNonce) return;
+    const grid = gridRef.current;
+    const wrap = grid?.closest<HTMLElement>(".grid-wrap");
+    if (
+      !grid ||
+      !wrap ||
+      phoneLayout !== "scroll" ||
+      hidePhoneScrollChrome ||
+      prefersReducedMotion()
+    ) {
+      return;
+    }
+
+    const overflow = wrap.scrollWidth - wrap.clientWidth;
+    if (overflow <= OVERFLOW_THRESHOLD) return;
+
+    window.clearTimeout(swipeHintTimerRef.current);
+    swipeHintCancelRef.current?.();
+    const distance = Math.min(SWIPE_HINT_DISTANCE, overflow * 0.06);
+    swipeHintCancelRef.current = runSwipeHint(wrap, distance);
+  }, [scrollHintNonce, phoneLayout, hidePhoneScrollChrome]);
+
+  // Phone scroll mode: smoothly pan with the playhead while the player's beat plays.
+  useLayoutEffect(() => {
+    const driver = playheadScrollRef.current;
+    if (!driver) return;
+
+    if (phoneLayout !== "scroll" || !splitLanes || isWrapped || playhead < 0) {
+      playheadPanningRef.current = false;
+      driver.stop();
+      return;
+    }
+
+    const grid = gridRef.current;
+    const wrap = grid?.closest<HTMLElement>(".grid-wrap");
+    if (!grid || !wrap || !wrap.classList.contains("grid-wrap--overflow")) {
+      driver.stop();
+      return;
+    }
+
+    // Playback takes over from the load-time bounce hint.
+    swipeHintCancelRef.current?.();
+    swipeHintCancelRef.current = null;
+    wrap.classList.add("grid-wrap--playhead-pan");
+
+    // Re-anchor once at play start (far-cell taps can focus-scroll the row).
+    if (!playheadPanningRef.current) {
+      playheadPanningRef.current = true;
+      const cell = firstRowPlayhead(wrap);
+      if (cell) {
+        wrap.scrollLeft = targetScrollForPlayheadCell(wrap, cell);
+        syncScrollEdges(wrap);
+      }
+    }
+
+    driver.follow(wrap, playhead, steps);
+
+    return () => {
+      wrap.classList.remove("grid-wrap--playhead-pan");
+    };
+  }, [playhead, phoneLayout, splitLanes, isWrapped, steps]);
+
+  useLayoutEffect(() => () => playheadScrollRef.current?.stop(), []);
 
   // The row is sized in slots, not steps. When stacked 8+8, the visible half is
   // half the bar (8 slots) so cells fit; otherwise the full bar's worth of slots.

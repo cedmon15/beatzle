@@ -68,16 +68,12 @@ test("callout never blocks the control the step points at", async ({ page }, tes
 
   // L1 step 3 — row label on the grid.
   await expect(tour.getByRole("heading", { name: /hear the sound/i })).toBeVisible();
+  await expect(tour.getByRole("button", { name: /^next$/i })).toBeDisabled();
   await checkClear(page, tour, page.locator('[data-tour="grid-label"]').first(), "l1-3-grid-label", 35);
   await page.locator('[data-tour="grid-label"]').first().click();
   await tour.getByRole("button", { name: /^next$/i }).click();
 
-  // L1 step 4 — stacked view on phone, tap to place on desktop/tablet.
-  if (phone) {
-    await expect(tour.getByRole("heading", { name: /stacked view/i })).toBeVisible();
-    await checkClear(page, tour, page.locator('[data-tour="grid-body"]'), "l1-4-stacked-view", 40);
-    await tour.getByRole("button", { name: /^next$/i }).click();
-  }
+  // L1 step 4 — tap to place on all viewports.
   await expect(tour.getByRole("heading", { name: /tap to place/i })).toBeVisible();
   await checkClear(page, tour, page.locator('[data-tour="grid-body"]'), "l1-4-grid-body", 40);
   await tour.getByRole("button", { name: /^next$/i }).click();
@@ -96,10 +92,26 @@ test("callout never blocks the control the step points at", async ({ page }, tes
   await checkClear(page, tour, page.getByRole("button", { name: /play yours/i }), "l1-6-play-yours");
   await page.getByRole("button", { name: /play yours/i }).click();
   await page.getByRole("button", { name: /stop/i }).first().click();
+  await tour.getByRole("button", { name: /^next$/i }).click();
 
-  // L1 step 7 — Match it. Complete the beat so the submit unlocks, then confirm
-  // the callout clears the (now spotlit) Check button before pressing it.
+  // L1 step 7 — Match it.
   await expect(tour.getByRole("heading", { name: /match it/i })).toBeVisible();
+  // Locked gate: play buttons must stay clear so the player can A/B compare.
+  if (phone) {
+    await checkClear(
+      page,
+      tour,
+      page.getByRole("button", { name: /play the beat/i }),
+      "l1-7-match-locked-play-target",
+    );
+    await checkClear(
+      page,
+      tour,
+      page.getByRole("button", { name: /play yours/i }),
+      "l1-7-match-locked-play-yours",
+    );
+  }
+  // Fill gaps so submit unlocks — the callout clears the (now spotlit) Check button.
   await cells.nth(2).click();
   await cells.nth(3).click();
   await checkClear(page, tour, page.getByRole("button", { name: /check it/i }), "l1-7-match");
@@ -112,10 +124,28 @@ test("callout never blocks the control the step points at", async ({ page }, tes
   await expect(tour.getByRole("heading", { name: /two sounds now/i })).toBeVisible();
   await tour.getByRole("button", { name: /continue/i }).click();
 
-  // L2 step 2 — Loop it (off until the player taps it).
+  // L2 step 2 — scroll view on phone (wrap button, then grid).
+  if (phone) {
+    await expect(tour.getByRole("heading", { name: /see the whole grid/i })).toBeVisible();
+    await checkClear(
+      page,
+      tour,
+      page.locator('[data-tour="grid-layout-toggle"]'),
+      "l2-2-scroll-view",
+      40,
+    );
+    await page.locator('[data-tour="grid-layout-toggle"]').click();
+    await checkClear(page, tour, page.locator('[data-tour="grid"]'), "l2-2-stacked-view", 40);
+    await tour.getByRole("button", { name: /^next$/i }).click();
+  }
+
+  // L2 step 2/3 — Loop it (off until the player taps it).
   await expect(tour.getByRole("heading", { name: /loop it/i })).toBeVisible();
   await checkClear(page, tour, page.locator('[data-tour="loop"]'), "l2-2-loop", 35);
+  await expect(tour.getByRole("button", { name: /^next$/i })).toBeDisabled();
   await page.locator('[data-tour="loop"]').click();
+  await expect(tour.getByRole("button", { name: /^next$/i })).toBeEnabled();
+  await tour.getByRole("button", { name: /^next$/i }).click();
 
   // L2 step 3 — Looping the beat (loop-marker column spotlight).
   await expect(tour.getByRole("heading", { name: /looping the beat/i })).toBeVisible();

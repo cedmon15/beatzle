@@ -38,8 +38,10 @@ body {
   pointer-events: none;
 }
 /* Only lift page chrome above the beat-dot backdrop — fixed overlays (result
-   modal, tour, clear burst, sound hint) must keep position:fixed from their own
-   rules; a broad :not() selector was overriding .overlay and inlining results. */
+   modal, clear burst, sound hint) keep position:fixed from their own rules as
+   direct .app children above this layer. The how-to tour scrim/callout render
+   inside main instead so .tour-target--active (z 11) can stack above the scrim
+   (z 10) within the same context; a sibling scrim would cover spotlit controls. */
 .app > .header,
 .app > main {
   position: relative;
@@ -201,6 +203,68 @@ button {
 .tag--accent {
   background: var(--c-hat);
   color: var(--ink);
+}
+/* Phone grid layout toggle — icon-only, sits in the build row beside How to play. */
+.grid-layout-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  background: var(--card);
+  border: var(--border);
+  border-radius: var(--r-btn);
+  box-shadow: var(--sh-sm);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    background 0.08s linear,
+    transform 0.05s linear,
+    box-shadow 0.05s linear;
+  -webkit-tap-highlight-color: transparent;
+}
+/* Press inset — safe on touch (:active releases; only :hover sticks on phones). */
+.grid-layout-btn:active {
+  transform: translate(1px, 1px);
+  box-shadow: 1px 1px 0 color-mix(in srgb, var(--ink) 16%, transparent);
+}
+.grid-layout-btn--scroll:active {
+  background: var(--accent);
+}
+/* Hover lift is pointer-only — on touch, :hover sticks until the next tap elsewhere. */
+@media (hover: hover) and (pointer: fine) {
+  .grid-layout-btn:hover {
+    background: var(--paper-2);
+    transform: translate(-1px, -1px);
+    box-shadow: 3px 3px 0 color-mix(in srgb, var(--ink) 45%, transparent);
+  }
+  .grid-layout-btn--scroll:hover {
+    background: var(--accent);
+  }
+}
+.grid-layout-btn:focus:not(:focus-visible) {
+  outline: none;
+}
+.grid-layout-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.grid-layout-btn--scroll {
+  background: var(--accent);
+  box-shadow: 0 0 0 var(--ink);
+}
+/* L1 how-to tour locks scroll on — keep the lit accent when disabled. */
+.grid-layout-btn--scroll:disabled {
+  opacity: 1;
+  cursor: default;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.grid-layout-btn__icon {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
 }
 
 /* ---------- Practice level select (header-embedded) ---------- */
@@ -992,10 +1056,71 @@ button {
 .grid-wrap:has(.grid--wrap-8) {
   overflow-x: hidden;
 }
-/* Lane sizing vars (--steps = slots in the bar) are set on .grid; cells inherit --cell-size. */
+/* Phone scroll mode: one row + horizontal scroll; ink track when overflowing. */
+.grid-wrap--phone-scroll {
+  -webkit-overflow-scrolling: touch;
+  scroll-behavior: smooth;
+}
+.grid-wrap--phone-scroll.grid-wrap--overflow {
+  scrollbar-width: thin;
+  scrollbar-color: var(--ink) transparent;
+  padding-bottom: var(--s-2);
+  mask-image: linear-gradient(
+    90deg,
+    #000 calc(100% - 28px),
+    transparent
+  );
+}
+/* Load hint: Grid nudges scrollLeft once — only the native scrollbar moves. */
+/* Playhead follow drives scrollLeft every frame — native smooth scroll fights it. */
+.grid-wrap--playhead-pan {
+  scroll-behavior: auto;
+}
+.grid-wrap--phone-scroll.grid-wrap--overflow::-webkit-scrollbar {
+  display: block;
+  height: 5px;
+}
+.grid-wrap--phone-scroll.grid-wrap--overflow::-webkit-scrollbar-track {
+  background: color-mix(in srgb, var(--ink) 12%, transparent);
+  border-radius: 3px;
+}
+.grid-wrap--phone-scroll.grid-wrap--overflow::-webkit-scrollbar-thumb {
+  background: var(--ink);
+  border-radius: 3px;
+}
+.grid-wrap--phone-scroll.grid-wrap--overflow:not(.grid-wrap--at-start) {
+  mask-image: linear-gradient(
+    90deg,
+    transparent,
+    #000 18px,
+    #000 calc(100% - 28px),
+    transparent
+  );
+}
+.grid-wrap--phone-scroll.grid-wrap--overflow.grid-wrap--at-end {
+  mask-image: linear-gradient(
+    90deg,
+    transparent,
+    #000 18px,
+    #000 100%
+  );
+}
+/* Lane sizing vars (--steps = slots in the bar) are set on .grid; cells inherit --cell-size.
+   Fluid cells fill the panel on every breakpoint — fixed 36px left empty space on desktop. */
 .grid:not(.grid--mini) {
-  --cell-size: 36px;
+  --cell-size: clamp(
+    30px,
+    calc(
+      (
+          100cqw - var(--label-w) - var(--s-3) -
+            (var(--row-steps) - 1) * var(--cell-gap)
+        ) / var(--row-steps)
+    ),
+    48px
+  );
   --row-steps: var(--steps);
+  width: 100%;
+  min-width: 0;
 }
 .cell {
   position: relative;
@@ -1595,7 +1720,61 @@ button {
   overflow-x: hidden;
   container-type: inline-size;
 }
-.result__feedback-wrap .grid:not(.grid--mini) {
+/* Scroll-layout submissions keep the natural (larger) phone-scroll cell size and
+   scroll horizontally instead of shrinking to fit; the two result grids are kept
+   in sync by ResultModal so the player can compare them side by side. */
+.result__feedback-wrap.grid-wrap--phone-scroll {
+  --label-fade-w: 14px;
+  /* Own the inline padding explicitly: the label's ::before cover must be exactly
+     this wide to hide cells that scroll into the gutter left of the sticky label. */
+  --wrap-pad-x: var(--s-2);
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ink) transparent;
+  /* Instant, not smooth — the JS mirror sets scrollLeft directly and a smooth
+     scroll would visibly lag the second grid behind the one being dragged. */
+  scroll-behavior: auto;
+  /* Symmetric padding centers the grid in the box. The thin scrollbar overlays
+     the bottom padding rather than taking layout, so it needs no compensation —
+     the old `padding-bottom: var(--s-1)` is what made the row ride high. */
+  padding: var(--s-2) var(--wrap-pad-x);
+  /* Right-edge fade cues that the row scrolls (the interactive swipe-hint chrome
+     stays suppressed on results — this is a static affordance only). The left
+     edge is handled by the sticky label's own fade, not a container mask: a mask
+     here is in viewport space and would fade the sticky label itself. */
+  mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent);
+}
+.result__feedback-wrap.grid-wrap--phone-scroll::-webkit-scrollbar {
+  height: 5px;
+}
+.result__feedback-wrap.grid-wrap--phone-scroll::-webkit-scrollbar-track {
+  background: color-mix(in srgb, var(--ink) 12%, transparent);
+  border-radius: 3px;
+}
+.result__feedback-wrap.grid-wrap--phone-scroll::-webkit-scrollbar-thumb {
+  background: var(--ink);
+  border-radius: 3px;
+}
+/* Smaller than the build-screen scroll cells (38–44px) — the result card is
+   narrower and shows two grids stacked, so shrink the fixed size a touch. */
+.result__feedback-wrap.grid-wrap--phone-scroll .grid:not(.grid--mini) {
+  --cell-size: 30px;
+}
+/* Scroll mode: fixed --cell-size columns that extend past the wrap (the fit-mode
+   rules above stretch 1fr columns to fill, which blows cells up to ~160px when the
+   grid is min-width:max-content). Don't stretch the row to 100% either. */
+.result__feedback-wrap.grid-wrap--phone-scroll .grid__row {
+  width: max-content;
+}
+.result__feedback-wrap.grid-wrap--phone-scroll .grid__cells,
+.result__feedback-wrap.grid-wrap--phone-scroll .grid__cells--split {
+  flex: 0 0 auto;
+  grid-template-columns: repeat(var(--row-steps, 16), var(--cell-size));
+}
+.result__feedback-wrap.grid-wrap--phone-scroll .cell {
+  width: var(--cell-size);
+}
+.result__feedback-wrap:not(.grid-wrap--phone-scroll) .grid:not(.grid--mini) {
   /* Label column counts as one cell in the row width budget (like phone build grid). */
   --cell-size: clamp(
     14px,
@@ -1629,6 +1808,46 @@ button {
   background: transparent;
   border: var(--border-thin);
   overflow: hidden;
+}
+/* Scroll mode: the label is sticky at left:0 and cells scroll underneath it.
+   Give it an opaque fill (it is transparent in fit mode, where nothing passes
+   behind it) so cells disappear *behind* the label instead of showing through,
+   and hang a short gradient tail off its right edge so a cell dissolves into the
+   label rather than being hard-clipped by it. overflow:hidden is dropped so the
+   tail can escape the label box; the glyph is 72% of the cell so nothing spills. */
+.result__feedback-wrap.grid-wrap--phone-scroll .grid__label {
+  /* Width of --border-thin; the ::after fade is offset by it so it clears the
+     label's border instead of painting over it. */
+  --label-bw: var(--bw-thin);
+  background: var(--paper-2);
+  overflow: visible;
+  /* Cover the gutter left of the sticky label: `left: 0` pins the label to the wrap's
+     *padding* box, so the wrap's left border + padding sit outside it and cells
+     scrolling past would reappear in that strip.
+     A wide, zero-blur box-shadow in the fill color does this with no seam: shadows
+     hug border-radius exactly and paint *behind* the element's own border, so the
+     rounded corners and the ink border stay intact. (A ::before rectangle can't —
+     it either stops outside the border, leaving a wedge at each corner where the
+     curve pulls away, or paints over the border and opens the box.)
+     Offset and spread must match: the spread grows the shadow back out to the label's
+     own edges (so there is no gap at the seam) while the offset drags the slab left
+     across the gutter. Its right edge lands exactly on the label's right edge, so it
+     never reaches the scrolling cells; the wrap clips the left overshoot. */
+  box-shadow: -14px 0 0 14px var(--paper-2);
+}
+/* Gradient tail hanging into the row gap so a cell dissolves into the label
+   instead of being hard-clipped by its edge. */
+.result__feedback-wrap.grid-wrap--phone-scroll .grid__label::after {
+  content: "";
+  position: absolute;
+  top: calc(var(--label-bw) * -1);
+  bottom: calc(var(--label-bw) * -1);
+  /* Start flush outside the right border so the border stays fully drawn. */
+  left: calc(100% + var(--label-bw));
+  width: var(--label-fade-w);
+  /* Sits in the row gap, above the scrolling cells (label is z-index:2). */
+  background: linear-gradient(90deg, var(--paper-2), transparent);
+  pointer-events: none;
 }
 .result__feedback-wrap .grid__label-text {
   display: none;
@@ -1780,8 +1999,9 @@ button {
   z-index: 10;
 }
 /* Lift and brighten the real control the step points at, with a pulsing glow
-   so it reads as "press me". */
-[data-tour].tour-target--active {
+   so it reads as "press me". Exclude grid-wrap — spotlighting the scroll container
+   reflows phone cell sizing (cqw/phone-scroll); tint the wrap via a dedicated rule. */
+[data-tour].tour-target--active:not(.grid__label--btn):not(.grid-wrap) {
   position: relative;
   z-index: 11;
   filter: brightness(1.18) saturate(1.08);
@@ -1800,6 +2020,9 @@ button {
 button[data-tour].tour-target--active {
   /* Ghost transport buttons read brighter without washing out label contrast. */
   background-color: var(--card);
+}
+button[data-tour].grid-layout-btn--scroll.tour-target--active {
+  background-color: var(--accent);
 }
 /* Grid cells spotlit by column targets (loop-marker, overlap isolation). */
 .cell.tour-target--active {
@@ -1828,18 +2051,26 @@ button[data-tour].tour-target--active {
   box-shadow: 0 0 0 2px var(--accent), 0 0 18px rgba(255, 176, 46, 0.35);
   animation: tour-pulse 1.25s ease-in-out infinite;
 }
-/* Row-label audition step: phone icon buttons carry a Bauhaus offset shadow that
-   overrides the generic tour pulse; unwrap overflow so the glow isn't clipped. */
-.grid__label--btn.tour-target--active {
+/* Row-label audition: lift the scroll wrap above the scrim so the sticky label
+   stays tappable. Do not add filter/position on the wrap via generic tour rules —
+   that reflows phone scroll cell sizing when grid-body is spotlit. */
+.grid-wrap:has([data-tour="grid-label"].tour-target--active) {
   position: relative;
+  z-index: 11;
+}
+.grid__label--btn.tour-target--active {
+  position: sticky;
+  left: 0;
   z-index: 11;
   filter: brightness(1.18) saturate(1.08);
   box-shadow: 0 0 0 2px var(--accent), 0 0 18px rgba(255, 176, 46, 0.35);
   animation: tour-pulse 1.25s ease-in-out infinite;
 }
-.grid-wrap:has([data-tour="grid-label"].tour-target--active),
+/* Loop-marker / isolation column spotlights may need the wrap lifted. */
 .grid-wrap:has(.cell.tour-target--active) {
   overflow: visible;
+  position: relative;
+  z-index: 11;
 }
 /* Chunky block-arrow pointing from the callout at the control to press. Sits above
    the callout (13) and bounces toward its tip to draw the eye. */
@@ -1874,10 +2105,33 @@ button[data-tour].tour-target--active {
   background-color: var(--card);
 }
 /* Tour grid steps: fill the playfield (labels + cells) so the whole lane reads lit,
-   not just an outline over the transparent wrap padding. */
+   not just an outline over the transparent wrap padding. Lift above scrim for taps;
+   omit filter/animation here — those reflow the phone scroll row. */
 .grid-wrap[data-tour].tour-target--active {
+  position: relative;
+  z-index: 11;
   background-color: color-mix(in srgb, var(--paper) 90%, var(--accent) 10%);
   border-radius: var(--r-btn);
+}
+/* How-to blocked steps: mute disabled step cells at full size (opacity shrink made
+   them read as physically smaller on phone during the row-label preview step). */
+.grid-wrap--placement-blocked .cell:disabled:not(.cell--spacer):not(.tour-target--active) {
+  opacity: 1;
+  background: var(--paper-2);
+  border-color: color-mix(in srgb, var(--ink) 22%, transparent);
+  cursor: default;
+}
+/* Row-label preview (L1 step 3): step slots and spacers share the same ghost strip —
+   no beige “real” cells beside gray fillers. */
+.grid-wrap--placement-blocked.grid-wrap--ghost-cells
+  .cell:disabled:not(.cell--spacer):not(.tour-target--active) {
+  opacity: 0.15;
+  background: var(--card);
+  border: var(--border-thin);
+}
+.grid-wrap--placement-blocked.grid-wrap--ghost-cells
+  .cell:disabled:not(.cell--spacer):not(.tour-target--active).cell--playhead {
+  opacity: 1;
 }
 .tour-callout {
   position: fixed;
@@ -1910,6 +2164,7 @@ button[data-tour].tour-target--active {
 }
 .tour-callout.howto {
   /* Floating card — not the full-width centered modal from the old overlay. */
+  width: auto;
   max-width: none;
   margin: 0;
   border: var(--border);
@@ -2020,11 +2275,32 @@ button[data-tour].tour-target--active {
   color: var(--ink);
   font-size: 1rem;
 }
-/* Daily puzzle: How to play leads the build row. */
-.build-prompt:has(.build-prompt__help) {
+/* Daily puzzle: How to play + optional layout toggle share one row. */
+.build-prompt:has(.build-prompt__help),
+.build-prompt:has(.build-prompt__actions) {
   /* Row is help-only — drop prompt label styling from the wrapper. */
   text-transform: none;
   letter-spacing: 0;
+}
+.build-prompt__actions {
+  display: flex;
+  align-items: stretch;
+  gap: var(--s-2);
+  width: 100%;
+}
+/* Square toggle: stretch to the help button height, hug the panel's right edge. */
+.build-prompt__actions .grid-layout-btn,
+.build-prompt > .build-prompt__layout-toggle {
+  margin-left: auto;
+  flex-shrink: 0;
+  align-self: stretch;
+  width: auto;
+  height: auto;
+  aspect-ratio: 1;
+  min-height: 0;
+}
+.build-prompt:has(.build-prompt__layout-toggle) {
+  width: 100%;
 }
 .build-prompt__help {
   display: inline-flex;
@@ -2380,6 +2656,11 @@ button[data-tour].tour-target--active {
   .brand-btn {
     min-height: 44px;
   }
+  /* Build-row layout toggle matches the How to play chip height on touch screens. */
+  .build-prompt__actions .grid-layout-btn,
+  .build-prompt > .build-prompt__layout-toggle {
+    min-height: 44px;
+  }
   .chip {
     min-height: 44px;
   }
@@ -2391,23 +2672,10 @@ button[data-tour].tour-target--active {
   }
 }
 
-/* Tablet: the grid gets fluid cells so a 16-step lane fits iPad-portrait width
-   without scrolling; layouts stay roomy. */
+/* Tablet: narrower text labels; cell size inherits the base fluid formula. */
 @media (max-width: 900px) {
   .grid-wrap {
     --label-w: 104px;
-  }
-  .grid:not(.grid--mini) {
-    --cell-size: clamp(
-      30px,
-      calc(
-        (
-            100cqw - var(--label-w) - var(--s-3) -
-              (var(--row-steps) - 1) * var(--cell-gap)
-          ) / var(--row-steps)
-      ),
-      48px
-    );
   }
 }
 
@@ -2550,6 +2818,26 @@ button[data-tour].tour-target--active {
       ),
       48px
     );
+  }
+  /* Scroll mode: fixed larger cells — the row extends past the viewport. */
+  .grid-wrap--phone-scroll .grid:not(.grid--mini) {
+    --cell-size: clamp(38px, 10.5vw, 44px);
+    --row-steps: 16;
+    width: auto;
+    min-width: max-content;
+  }
+  .grid-layout-btn {
+    width: 40px;
+    height: 40px;
+  }
+  .build-prompt__actions .grid-layout-btn,
+  .build-prompt > .build-prompt__layout-toggle {
+    width: auto;
+    height: auto;
+  }
+  .grid-layout-btn__icon {
+    width: 24px;
+    height: 24px;
   }
 
   /* Transport: play buttons span the row; Check it is a full-width primary action. */

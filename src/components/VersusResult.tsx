@@ -8,10 +8,11 @@ import {
 import { hashString } from "../game/rng";
 import { GENRE_LABEL } from "../game/share";
 import type { RedactedRoom } from "../game/versusTypes";
+import type { PhoneGridLayout } from "../hooks/usePhoneGridLayout";
 import type { VersusPlaying } from "../hooks/useVersus";
 import { useMobileLayout } from "../hooks/useMobileLayout";
 import { Grid } from "./Grid";
-import { ResultConfetti, confettiIntensity } from "./ResultConfetti";
+import { ResultConfetti } from "./ResultConfetti";
 
 // Post-match reveal: both beats side by side (stacked on phone), play buttons,
 // and either the robo-judge component breakdown or the vote tallies. Confetti
@@ -27,6 +28,8 @@ interface VersusResultProps {
   onStop: () => void;
   onHome: () => void;
   onNewMatch: () => void;
+  /** Layout snapshot from build submit, so phone reveal mirrors submitted grid. */
+  submittedPhoneLayout?: PhoneGridLayout;
 }
 
 const COMPONENT_ORDER: QualityComponentKey[] = [
@@ -73,8 +76,12 @@ export function VersusResult({
   onStop,
   onHome,
   onNewMatch,
+  submittedPhoneLayout,
 }: VersusResultProps) {
   const mobile = useMobileLayout();
+  // Keep phone results faithful to what was submitted; fallback stays wrapped.
+  const resultPhoneLayout = mobile ? submittedPhoneLayout : undefined;
+
   const [confettiDone, setConfettiDone] = useState(false);
   const dismissConfetti = useCallback(() => setConfettiDone(true), []);
 
@@ -102,7 +109,8 @@ export function VersusResult({
     <>
       {celebrate && (
         <ResultConfetti
-          intensity={confettiIntensity(youWon ? 100 : 80)}
+          // Versus reuses puzzle confetti by mapping outcome to an accuracy tier.
+          accuracy={youWon ? 100 : 80}
           onDone={dismissConfetti}
         />
       )}
@@ -163,7 +171,10 @@ export function VersusResult({
                     steps={room.steps}
                     playhead={playing === idx ? playhead : -1}
                     readOnly
-                    forceWrap8={mobile}
+                    phoneLayout={resultPhoneLayout}
+                    // Beat reveal keeps submitted layout but hides mobile swipe hint/fade chrome.
+                    hidePhoneScrollChrome
+                    forceWrap8={mobile && !resultPhoneLayout}
                   />
                 </div>
               ) : (
