@@ -1724,7 +1724,7 @@ button {
    scroll horizontally instead of shrinking to fit; the two result grids are kept
    in sync by ResultModal so the player can compare them side by side. */
 .result__feedback-wrap.grid-wrap--phone-scroll {
-  --label-fade-w: 14px;
+  --label-fade-w: 10px;
   /* Own the inline padding explicitly: the label's ::before cover must be exactly
      this wide to hide cells that scroll into the gutter left of the sticky label. */
   --wrap-pad-x: var(--s-2);
