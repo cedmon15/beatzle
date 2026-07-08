@@ -15,16 +15,35 @@ body,
   height: 100%;
 }
 
+#root {
+  min-height: 100%;
+}
+
 body {
   font-family: var(--font-mono);
-  /* Subtle dotted "perforated" texture on the paper - a flat detail that reads
-     as a physical drum-machine faceplate, not a gradient backdrop. */
+  /* Subtle dotted "perforated" texture on the paper - static at rest. */
   background-color: var(--paper);
   background-image: radial-gradient(var(--ink-faint) 1.2px, transparent 1.3px);
   background-size: 22px 22px;
   background-position: -11px -11px;
   color: var(--ink);
   -webkit-font-smoothing: antialiased;
+}
+
+/* ---------- Beat dot ripple (transport playhead) ---------- */
+.beat-dot-field {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+/* Only lift page chrome above the beat-dot backdrop — fixed overlays (result
+   modal, tour, clear burst, sound hint) must keep position:fixed from their own
+   rules; a broad :not() selector was overriding .overlay and inlining results. */
+.app > .header,
+.app > main {
+  position: relative;
+  z-index: 1;
 }
 
 button {
@@ -56,6 +75,9 @@ button {
   padding: var(--s-3) calc(var(--s-4) + env(safe-area-inset-right))
     var(--s-3) calc(var(--s-4) + env(safe-area-inset-left));
   padding-top: max(var(--s-3), env(safe-area-inset-top));
+  /* The ink bottom border reads as part of the header band, so content centered
+     in the padding box alone sits optically high — count the border as padding. */
+  padding-bottom: calc(var(--s-3) - var(--bw));
   background: var(--card);
   border-bottom: var(--bw) solid var(--ink);
 }
@@ -95,6 +117,8 @@ button {
   /* Center mark + wordmark; flex-end + tall line-height left the icon below the caps. */
   align-items: center;
   gap: var(--s-3);
+  /* Lift the whole lockup slightly above true center in the header band. */
+  transform: translateY(-2px);
 }
 /* Faceplate logo block: a hard square holding the three core shapes. */
 .brand__mark {
@@ -138,6 +162,9 @@ button {
   font-size: 1.5rem;
   font-weight: 800;
   letter-spacing: -0.04em;
+  /* Optically align the caps with the mark's shapes: the mark's hard drop
+     shadow pulls its perceived center down, so the wordmark reads high. */
+  transform: translateY(2px);
   /* All-caps wordmark in the header; JSX stays lowercase so the accent <b> spans "zle". */
   text-transform: uppercase;
   line-height: 1;
@@ -354,6 +381,10 @@ button {
   flex-direction: column;
   gap: var(--s-4);
 }
+/* Menu screen: tighter vertical rhythm between hero and Daily CTA. */
+.stage--home {
+  gap: var(--s-3);
+}
 
 /* ---------- Intro (asymmetric, left-anchored - not a centered hero) ---------- */
 .intro {
@@ -374,6 +405,11 @@ button {
   border: var(--border-thin);
   padding: 3px 9px;
   margin-bottom: var(--s-3);
+}
+/* Headline column is a size container so the title can scale to the column
+   (cqi) instead of the viewport once the intro goes two-column. */
+.intro__copy {
+  container-type: inline-size;
 }
 .intro__title {
   font-family: var(--font-display);
@@ -396,6 +432,18 @@ button {
     -0.04em 0.04em 0 var(--ink),
     0 0.04em 0 var(--ink),
     0.04em 0.04em 0 var(--ink);
+}
+/* Two-column intros: "RECREATE IT." must never split across lines. It spans
+   ~10.9x the font size in the display font, so cap the size at 9% of the
+   headline column (9cqi) and forbid wrapping inside the em. Below 761px the
+   intro stacks to one column and keeps the big stacked-word treatment. */
+@media (min-width: 761px) {
+  .intro__title {
+    font-size: min(clamp(2.6rem, 7vw, 4.6rem), 9cqi);
+  }
+  .intro__title em {
+    white-space: nowrap;
+  }
 }
 .intro__hint {
   margin-top: var(--s-3);
@@ -625,6 +673,40 @@ button {
 .btn--lg {
   padding: 16px 28px;
   font-size: 1.15rem;
+}
+/* Mini equalizer on a play/stop button while its loop is live. Bars run on a
+   CSS loop paced by --eq-dur (set inline from the beat's BPM); the reduced-
+   motion kill-switch freezes them into a static "playing" glyph. */
+.eq {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  width: 15px;
+  height: 13px;
+}
+.eq i {
+  flex: 1;
+  background: currentColor;
+  border-radius: 1px;
+  height: 100%;
+  transform: scaleY(0.4);
+  transform-origin: bottom;
+  animation: eq-bounce var(--eq-dur, 0.6s) ease-in-out infinite;
+}
+.eq i:nth-child(2) {
+  animation-delay: calc(var(--eq-dur, 0.6s) * -0.33);
+}
+.eq i:nth-child(3) {
+  animation-delay: calc(var(--eq-dur, 0.6s) * -0.66);
+}
+@keyframes eq-bounce {
+  0%,
+  100% {
+    transform: scaleY(0.3);
+  }
+  50% {
+    transform: scaleY(1);
+  }
 }
 /* Compact control for panel headers (daily grid clear). */
 .btn--sm {
@@ -925,7 +1007,10 @@ button {
   border: var(--border-thin);
   display: grid;
   place-items: center;
-  transition: background 0.08s linear, transform 0.05s linear;
+  /* Snap background/opacity instantly so the playhead lights exactly one column
+     at a time — no fade-off trail behind the sweep head. */
+  transition: background 0s, transform 0.09s ease-out, box-shadow 0.09s ease-out,
+    opacity 0s;
 }
 .cell:hover:not(:disabled) {
   background: var(--paper-2);
@@ -936,7 +1021,7 @@ button {
   opacity: 0.15;
   pointer-events: none;
 }
-/* Under the playhead, a ghost slot lights up fully so the yellow sweep is solid. */
+/* Under the playhead, a ghost slot lights up fully so the orange sweep is solid. */
 .cell--spacer.cell--playhead {
   opacity: 1;
 }
@@ -944,6 +1029,97 @@ button {
   background: var(--card);
   border-color: var(--ink);
   border-width: var(--bw);
+  /* Placement flash: the cell briefly tints toward its shape's color, then
+     settles back to card. Flat color only — no glow. */
+  animation: cell-pop 0.32s ease-out;
+}
+@keyframes cell-pop {
+  0% {
+    background: color-mix(in srgb, var(--cell-color, var(--accent)) 75%, var(--card));
+  }
+  100% {
+    background: var(--card);
+  }
+}
+/* Impact ring: a flat ring in the shape's color poofs outward from the cell
+   border on placement — rubber-stamp impact, no glow. Created when cell--on is
+   added and persisting through later class changes (playhead, feedback), so it
+   plays exactly once per placement. */
+.cell--on::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border-radius: inherit;
+  border: 3px solid var(--cell-color, var(--accent));
+  opacity: 0;
+  pointer-events: none;
+  z-index: 2;
+  animation: cell-ring 0.35s ease-out;
+}
+@keyframes cell-ring {
+  0% {
+    transform: scale(0.7);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(1.55);
+    opacity: 0;
+  }
+}
+/* Placement sparks: four flat flecks kicked out diagonally, shrinking and
+   spinning as they fade. Mounted with the shape, so they fire once per
+   placement and sit inert (opacity 0) afterwards. z-index lifts them above
+   neighboring cells (.cell is position:relative with z-index auto, so no
+   stacking context traps them). The wrapper is absolutely positioned so it
+   doesn't become a second grid item inside the cell (which would knock the
+   shape off-center). */
+.cell__sparks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.cell__spark {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+  background: var(--cell-color, var(--accent));
+  opacity: 0;
+  pointer-events: none;
+  z-index: 2;
+  animation: spark-fly 0.4s ease-out;
+}
+.cell__spark:nth-child(1) {
+  --sx: -0.75;
+  --sy: -0.6;
+}
+.cell__spark:nth-child(2) {
+  --sx: 0.65;
+  --sy: -0.8;
+}
+.cell__spark:nth-child(3) {
+  --sx: -0.55;
+  --sy: 0.7;
+}
+.cell__spark:nth-child(4) {
+  --sx: 0.8;
+  --sy: 0.55;
+}
+@keyframes spark-fly {
+  0% {
+    transform: translate(-50%, -50%) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(
+        calc(-50% + var(--sx) * var(--cell-size) * 1.15),
+        calc(-50% + var(--sy) * var(--cell-size) * 1.15)
+      )
+      scale(0.2) rotate(120deg);
+    opacity: 0;
+  }
 }
 .cell__shape {
   /* Scale with --cell-size so glyphs stay centered when cells shrink on phones;
@@ -951,13 +1127,24 @@ button {
   width: calc(var(--cell-size) * 0.72);
   height: calc(var(--cell-size) * 0.72);
   display: block;
-  animation: stamp 0.12s cubic-bezier(0.3, 0.8, 0.4, 1);
+  animation: stamp 0.38s ease-out;
 }
+/* Placement pop: slam in tiny and tilted, overshoot big, squash wide on
+   landing, spring back tall, settle — cartoon squash & stretch. */
 @keyframes stamp {
-  from {
-    transform: scale(0.55) rotate(-6deg);
+  0% {
+    transform: scale(0.2) rotate(-16deg);
   }
-  to {
+  40% {
+    transform: scale(1.45) rotate(7deg);
+  }
+  60% {
+    transform: scale(1.28, 0.68) rotate(-3deg);
+  }
+  80% {
+    transform: scale(0.9, 1.14) rotate(1deg);
+  }
+  100% {
     transform: scale(1) rotate(0);
   }
 }
@@ -998,15 +1185,40 @@ button {
   width: 100%;
   height: 100%;
 }
-/* Playhead = a hard ink frame sweeping across, no glow. */
+/* Playhead = a pressed hardware key sweeping across: the column lifts off the
+   faceplate with a chunky ink frame and hard offset shadow, no glow. Snaps on
+   and off instantly so only one column is ever highlighted. */
 .cell--playhead {
-  background: var(--c-hat);
+  background: var(--accent);
+  border-width: var(--bw);
+  transform: translateY(-2px);
+  box-shadow: 2px 3px 0 var(--ink);
+  /* The offset shadow overlaps the next cell; lift above the neighbors. */
+  z-index: 1;
+  transition: background 0s, transform 0.05s linear,
+    box-shadow 0.05s linear, opacity 0s;
 }
-.cell--playhead.cell--on {
-  background: var(--c-hat);
+/* Beat hit: replay ring, sparks, and stamp when the playhead crosses a filled
+   cell — background stays solid orange (no tint flash). */
+.cell--hit.cell--on::after {
+  animation: cell-ring 0.35s ease-out;
 }
-.cell--hit {
-  transform: translateY(-3px);
+.cell--hit .cell__spark {
+  animation: spark-fly 0.4s ease-out;
+}
+.cell--hit .cell__shape {
+  animation: stamp 0.38s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cell--playhead {
+    transform: none;
+    box-shadow: none;
+  }
+  .cell--hit.cell--on::after,
+  .cell--hit .cell__spark,
+  .cell--hit .cell__shape {
+    animation: none;
+  }
 }
 
 /* Result feedback: green = correct placement, red = wrong placement (player grid only). */
@@ -1028,6 +1240,11 @@ button {
 .grid--mini .cell__shape {
   width: calc(var(--cell-size) * 0.72);
   height: calc(var(--cell-size) * 0.72);
+}
+/* Mini grids mount dozens of on-cells at once — rings/sparks there are noise. */
+.grid--mini .cell--on::after,
+.grid--mini .cell__spark {
+  animation: none;
 }
 .grid--mini .grid__label {
   width: 92px;
@@ -1142,8 +1359,8 @@ button {
   /* Flat ink scrim with the same dot texture - no blur. */
   background-color: rgba(21, 18, 11, 0.55);
 }
-/* Daily reveal: fade the scrim in so the card pops against settling ink. */
-.overlay--daily {
+/* Result reveal: fade the scrim in so the card pops against settling ink. */
+.overlay {
   animation: result-scrim-in 0.22s ease-out both;
 }
 @keyframes result-scrim-in {
@@ -1223,6 +1440,52 @@ button {
   100% {
     opacity: 1;
     transform: scale(1);
+  }
+}
+/* Perfect score: when the count-up lands on 100, a hard flat flash sweeps the
+   screen and the card rattles. Base opacity 0 keeps the flash invisible when
+   the reduced-motion kill-switch strips the animation. */
+.result-flash {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 55;
+  opacity: 0;
+  background: var(--c-hat);
+  animation: result-flash 0.32s ease-out both;
+}
+@keyframes result-flash {
+  0% {
+    opacity: 0;
+  }
+  25% {
+    opacity: 0.45;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+/* Applied only while anim === "in", after the pop-in has finished — replacing
+   the animation list here never aborts a running entrance. */
+.result--shake {
+  animation: result-shake 0.34s ease-out;
+}
+@keyframes result-shake {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  20% {
+    transform: translate(-4px, 2px);
+  }
+  40% {
+    transform: translate(4px, -2px);
+  }
+  60% {
+    transform: translate(-3px, -1px);
+  }
+  80% {
+    transform: translate(2px, 1px);
   }
 }
 .result__top {
@@ -1880,14 +2143,24 @@ button[data-tour].tour-target--active {
 /* ---------- Home / mode select ---------- */
 .home-hero {
   display: grid;
-  grid-template-columns: 1.4fr 1fr;
-  gap: var(--s-5);
-  align-items: center;
-  padding: var(--s-4) 0 var(--s-2);
+  /* Kit column hugs its glyphs; the headline takes everything else so the
+     one-line "RECREATE IT." (see .intro__title 9cqi cap) stays as big as possible. */
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--s-4);
+  /* Bottom-align kit with the copy stack (matches .intro on level screens). */
+  align-items: end;
+  padding: var(--s-2) 0 0;
+}
+/* Reserve one tagline line so eyebrow/title stay put when hint copy is omitted. */
+.home-hero__hint-spacer {
+  visibility: hidden;
+  min-height: calc(0.98rem * 1.5);
 }
 .home-kit {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  /* Fixed tracks: the hero's auto column sizes to this grid, so fr tracks
+     (no intrinsic glyph size) would balloon and squeeze the headline. */
+  grid-template-columns: repeat(4, clamp(36px, 3.8vw, 42px));
   gap: var(--s-2);
   align-content: center;
 }
@@ -1901,8 +2174,8 @@ button[data-tour].tour-target--active {
   box-shadow: var(--sh-sm);
 }
 .home-kit__glyph svg {
-  width: 60%;
-  height: 60%;
+  width: 62%;
+  height: 62%;
 }
 /* Featured daily CTA — the main action on the home screen (Wordle-style). */
 .home-daily {
@@ -1980,17 +2253,17 @@ button[data-tour].tour-target--active {
   background: var(--card);
   border: var(--border-thin);
   border-radius: var(--r-card);
-  box-shadow: var(--sh-sm);
+  box-shadow: var(--sh-lg);
   transition: transform 0.05s linear, box-shadow 0.05s linear,
     background 0.1s linear;
 }
 .home-secondary__card:hover {
-  transform: translate(-1px, -1px);
-  box-shadow: var(--sh);
+  transform: translate(-3px, -3px);
+  box-shadow: 11px 11px 0 var(--ink);
   background: var(--card-2);
 }
 .home-secondary__card:active {
-  transform: translate(3px, 3px);
+  transform: translate(6px, 6px);
   box-shadow: 0 0 0 var(--ink);
 }
 .home-secondary__title {

@@ -1,5 +1,6 @@
 import type { PlaySource } from "../hooks/useGame";
 import { noteTransport } from "../game/firstVisit";
+import { EqIcon } from "./EqIcon";
 
 // Playback + submit controls. The two play buttons toggle to "Stop" while their
 // own loop is live so there's always one obvious way to silence audio. "Check
@@ -19,6 +20,8 @@ interface TransportProps {
   canCheck?: boolean;
   /** Daily puzzle: compact tries chip on Check (shown on phone). */
   dailyTries?: { remaining: number; max: number };
+  /** Paces the playing-button EQ bars to the beat (defaults to 100). */
+  bpm?: number;
 }
 
 export function TransportControls({
@@ -30,12 +33,8 @@ export function TransportControls({
   onStop,
   onCheck,
   dailyTries,
+  bpm,
 }: TransportProps) {
-  const targetStopLabel =
-    source === "target" && isolatedLabel
-      ? `■ Stop · hearing ${isolatedLabel} only`
-      : "■ Stop";
-
   // Every tap on a play/stop button is a transport interaction the sound hint
   // watches (a confused flurry of these means they probably can't hear it).
   const tap = (action: () => void) => () => {
@@ -51,7 +50,14 @@ export function TransportControls({
         data-tour="play-target"
         onClick={tap(source === "target" ? onStop : onPlayTarget)}
       >
-        {source === "target" ? targetStopLabel : "▶ Play the beat"}
+        {source === "target" ? (
+          <>
+            <EqIcon bpm={bpm} /> Stop
+            {isolatedLabel ? ` · hearing ${isolatedLabel} only` : ""}
+          </>
+        ) : (
+          "▶ Play the beat"
+        )}
       </button>
       <button
         type="button"
@@ -59,7 +65,13 @@ export function TransportControls({
         data-tour="play-player"
         onClick={tap(source === "player" ? onStop : onPlayPlayer)}
       >
-        {source === "player" ? "■ Stop" : "▶ Play yours"}
+        {source === "player" ? (
+          <>
+            <EqIcon bpm={bpm} /> Stop
+          </>
+        ) : (
+          "▶ Play yours"
+        )}
       </button>
 
       {onCheck && (

@@ -406,7 +406,10 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
       });
     }
   }, [isDaily, frontierLevel, completedLevels]);
-  const check = useCallback(() => {
+  // Returns whether this submit opens the result modal (vs. the inline daily
+  // attempt tip) and the accuracy shown — the screen keys the submit
+  // celebration off both.
+  const check = useCallback((): { opensResult: boolean; accuracy: number } => {
     stop();
     markSubmitted();
     const s = scorePattern(target, player, config.sounds, config.steps);
@@ -414,7 +417,7 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
       setResultPlayer(player);
       setScore(s);
       setPhase("result");
-      return;
+      return { opensResult: true, accuracy: s.accuracy };
     }
     // Daily: track best attempt. Early perfect opens the full result once (Share).
     // After 3 official tries, every submit reopens the comparison modal (Remix).
@@ -439,14 +442,16 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
       setResultPlayer(display.player);
       setScore(display.score);
       setPhase("result");
+      return { opensResult: true, accuracy: display.score.accuracy };
     } else if (earlyPerfect) {
       setFinalResultShown(true);
       setResultPlayer(best.player);
       setScore(best.score);
       setPhase("result");
-    } else {
-      setAttemptFeedback({ accuracy: s.accuracy, wrong: s.missed + s.extra });
+      return { opensResult: true, accuracy: best.score.accuracy };
     }
+    setAttemptFeedback({ accuracy: s.accuracy, wrong: s.missed + s.extra });
+    return { opensResult: false, accuracy: s.accuracy };
   }, [stop, target, player, config, isDaily, attemptsUsed]);
   const dismissAttemptFeedback = useCallback(() => setAttemptFeedback(null), []);
   const clear = useCallback(() => {

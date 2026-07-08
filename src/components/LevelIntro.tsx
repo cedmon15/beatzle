@@ -20,7 +20,7 @@ export function LevelIntro({ config, onStart }: LevelIntroProps) {
     : `Level ${config.level}`;
   return (
     <div className="intro">
-      <div>
+      <div className="intro__copy">
         <span className="intro__eyebrow">{eyebrow}</span>
         <h1 className="intro__title">
           Hear it.

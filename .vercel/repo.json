@@ -1,0 +1,11 @@
+{
+  "remoteName": "origin",
+  "projects": [
+    {
+      "id": "prj_vGjzDYvp20FV1X3eLOmYTquQwQ0c",
+      "name": "beat-maker",
+      "directory": ".",
+      "orgId": "team_iJMpxwpYKZuRv6jY7DYHUbzA"
+    }
+  ]
+}

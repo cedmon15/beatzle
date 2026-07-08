@@ -30,7 +30,7 @@ export type TourTarget =
   // The grid column where two target sounds stack — spotlit on the level-2
   // isolation lesson. Resolved from the live `overlapStep`, not a data-tour tag.
   | "overlap-column"
-  // First-column cells at step 0 — loop-repeat yellow flash lesson on level 2.
+  // First-column cells at step 0 — loop-repeat orange flash lesson on level 2.
   | "loop-anchor-column";
 
 interface TourStep {
@@ -334,12 +334,12 @@ const GUIDED_L2_INTRO_STEPS: TourStep[] = [
     body: (
       <>
         Press <strong>Play the beat</strong> and watch the <strong>first column</strong>{" "}
-        flash <strong>yellow</strong> each time the beat starts over.
+        flash <strong>orange</strong> each time the beat starts over.
       </>
     ),
     bodyPlaying: (
       <>
-        The yellow flash marks when and where the beat restarts. Press <strong>Stop</strong> when
+        The orange flash marks when and where the beat restarts. Press <strong>Stop</strong> when
         you&apos;re done listening.
       </>
     ),

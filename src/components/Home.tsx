@@ -47,15 +47,18 @@ export function Home({ onPick, onHowToPlay }: HomeProps) {
   return (
     <>
       <Header mode="menu" />
-      <main className="stage">
+      <main className="stage stage--home">
         <div className="home-hero">
-          <div>
+          <div className="intro__copy">
             <span className="intro__eyebrow">Audio puzzle</span>
             <h1 className="intro__title">
               Hear it.
               <br />
               <em>Recreate it.</em>
             </h1>
+            {/* Invisible spacer — bottom-aligned hero pins to copy height; omitting the
+                tagline shrinks this block and pulls the eyebrow/title down. */}
+            <p className="intro__hint home-hero__hint-spacer" aria-hidden="true" />
           </div>
           <div className="home-kit" aria-hidden="true">
             {ALL_SOUND_IDS.map((id) => {
