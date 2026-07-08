@@ -68,6 +68,9 @@ interface TourStep {
   /** Pin the bounce arrow to the primary target even when the callout overlaps
    *  (level-2 loop-marker lesson — layout shifts when Play becomes Stop). */
   pinArrow?: boolean;
+  /** Pin the bounce arrow on the spotlight rect instead of the callout edge
+   *  (level-2 loop-marker column — card bottom-docks on phone). */
+  arrowAtTarget?: boolean;
   /** Phone layout-toggle lesson: dock the card under the button with the arrow
    *  on the card's top edge (avoids side-docking over the small square control). */
   calloutBelow?: boolean;
@@ -382,6 +385,7 @@ const GUIDED_L2_INTRO_STEPS: TourStep[] = [
     blockGridPlacement: true,
     // Arrow must stay on the first column while the player hears the loop marker.
     pinArrow: true,
+    arrowAtTarget: true,
     body: (
       <>
         Press <strong>Play the beat</strong> and watch the <strong>first column</strong>{" "}
@@ -497,7 +501,7 @@ const MOBILE_SCROLL_VIEW_STEP: TourStep = {
   ),
   bodyAfterLayoutToggle: (
     <>
-      That&apos;s the stacked view — both rows visible without scrolling. Press{" "}
+      That&apos;s the stacked view — both rows visible without scrolling. The top row plays first, then the bottom row. Press{" "}
       <strong>Next</strong> when you&apos;re ready.
     </>
   ),
@@ -671,6 +675,69 @@ function fallbackArrow(
   };
 }
 
+/** Loop-marker lesson: arrow sits on the highlighted rect, not the callout edge. */
+function targetPinnedArrow(
+  rect: TargetRect,
+  calloutTop: number,
+  calloutH: number,
+  vw: number,
+  vh: number,
+  arrowSize = ARROW_SIZE
+): ArrowSpec {
+  const half = arrowSize / 2;
+  const m = 8;
+  const tCx = rect.left + rect.width / 2;
+  const tTop = rect.top;
+  const tBottom = rect.top + rect.height;
+  const calloutBottom = calloutTop + calloutH;
+  const clampX = (x: number) => clamp(x, m, vw - arrowSize - m);
+  const clampY = (y: number) => clamp(y, m, vh - arrowSize - m);
+
+  const aboveTarget: ArrowSpec = {
+    dir: "down",
+    top: clampY(tTop - arrowSize - ARROW_NUDGE),
+    left: clampX(tCx - half),
+  };
+  const belowTarget: ArrowSpec = {
+    dir: "up",
+    top: clampY(tBottom + ARROW_NUDGE),
+    left: clampX(tCx - half),
+  };
+
+  // Pick whichever side keeps the pointer on the column, away from the callout.
+  const gapFromCallout = (spec: ArrowSpec) => {
+    const arrowTop = spec.top;
+    const arrowBottom = spec.top + arrowSize;
+    if (arrowBottom <= calloutTop) return calloutTop - arrowBottom;
+    if (arrowTop >= calloutBottom) return arrowTop - calloutBottom;
+    return 0;
+  };
+  return gapFromCallout(aboveTarget) >= gapFromCallout(belowTarget)
+    ? aboveTarget
+    : belowTarget;
+}
+
+function resolveTourArrow(
+  rect: TargetRect,
+  calloutTop: number,
+  calloutLeft: number,
+  cw: number,
+  calloutH: number,
+  vw: number,
+  vh: number,
+  arrowSize: number,
+  opts: Pick<PlaceCalloutOpts, "pinArrow" | "arrowAtTarget">
+): ArrowSpec | null {
+  if (!opts.pinArrow) return null;
+  if (opts.arrowAtTarget) {
+    return targetPinnedArrow(rect, calloutTop, calloutH, vw, vh, arrowSize);
+  }
+  return (
+    deriveArrow(calloutTop, calloutLeft, cw, calloutH, rect, vw, vh, arrowSize) ??
+    fallbackArrow(rect, vw, vh, arrowSize, calloutTop)
+  );
+}
+
 interface PlaceCalloutOpts {
   /** Phone layout: narrower card, tighter margins (matches .tour-callout--compact CSS). */
   compact?: boolean;
@@ -680,6 +747,8 @@ interface PlaceCalloutOpts {
   forceBottom?: boolean;
   /** Keep the bounce arrow on the target when overlap logic would drop it. */
   pinArrow?: boolean;
+  /** Pin the bounce arrow on the spotlight rect instead of the callout edge. */
+  arrowAtTarget?: boolean;
   /** Force below-dock (layout-toggle lesson on phone). */
   calloutBelow?: boolean;
 }
@@ -712,14 +781,19 @@ function placeCallout(
     };
   }
 
-  // L1 Match-it gate on phone: park over the step grid so Play the beat / Play
-  // yours stay visible for the A/B compare copy.
+  // L1 Match-it / L2 loop-marker on phone: park over the step grid so Play the
+  // beat stays visible and tappable while the first column stays in view.
   if (opts.forceBottom) {
+    const top = Math.max(minTop, vh - calloutH - safeBottom);
+    const left = clampCalloutLeft((vw - cw) / 2, cw, vw, margin);
+    const arrow = rect
+      ? resolveTourArrow(rect, top, left, cw, calloutH, vw, vh, arrowSize, opts)
+      : null;
     return {
-      top: Math.max(minTop, vh - calloutH - safeBottom),
-      left: clampCalloutLeft((vw - cw) / 2, cw, vw, margin),
+      top,
+      left,
       maxWidth: cw,
-      arrow: null,
+      arrow,
     };
   }
 
@@ -751,9 +825,17 @@ function placeCallout(
   );
   const belowTop = hole.bottom + gap + arrowReserve;
   if (opts.calloutBelow && belowTop + calloutH <= vh - safeBottom) {
-    const arrow =
-      deriveArrow(belowTop, belowLeft, cw, calloutH, rect, vw, vh, arrowSize) ??
-      (opts.pinArrow ? fallbackArrow(rect, vw, vh, arrowSize, belowTop) : null);
+    const arrow = resolveTourArrow(
+      rect,
+      belowTop,
+      belowLeft,
+      cw,
+      calloutH,
+      vw,
+      vh,
+      arrowSize,
+      opts
+    );
     return {
       top: belowTop,
       left: belowLeft,
@@ -828,11 +910,17 @@ function placeCallout(
   const valid = candidates.filter((c) => !overlapsHole(c.top, c.left));
   if (valid.length) {
     const pick = valid.sort((a, b) => b.score - a.score)[0];
-    const arrow =
-      deriveArrow(pick.top, pick.left, cw, calloutH, rect, vw, vh, arrowSize) ??
-      (opts.pinArrow
-        ? fallbackArrow(rect, vw, vh, arrowSize, pick.top >= hole.bottom ? pick.top : undefined)
-        : null);
+    const arrow = resolveTourArrow(
+      rect,
+      pick.top,
+      pick.left,
+      cw,
+      calloutH,
+      vw,
+      vh,
+      arrowSize,
+      opts
+    );
     return {
       top: pick.top,
       left: pick.left,
@@ -860,11 +948,17 @@ function placeCallout(
     const ob = overlapWith(b.top, b.left);
     return oa - ob || b.score - a.score;
   })[0];
-  const arrow =
-    deriveArrow(least.top, least.left, cw, calloutH, rect, vw, vh, arrowSize) ??
-    (opts.pinArrow
-      ? fallbackArrow(rect, vw, vh, arrowSize, least.top >= hole.bottom ? least.top : undefined)
-      : null);
+  const arrow = resolveTourArrow(
+    rect,
+    least.top,
+    least.left,
+    cw,
+    calloutH,
+    vw,
+    vh,
+    arrowSize,
+    opts
+  );
   return {
     top: least.top,
     left: least.left,
@@ -1250,40 +1344,59 @@ export function HowToPlayTour({
   const reposition = useCallback(() => {
     const centered = Boolean(current.centered);
     const tourCompact = tourCompactLayout;
-    // Match-it gate on phone bottom-docks — measure grid only, not play buttons.
+    const layoutTogglePhase = layoutToggleLit && !hasToggledLayoutOnStep;
+    // Level-2 loop-marker lesson also spotlights Play the beat — bottom-dock on
+    // phone so the card cannot top-dock over the transport row.
+    const loopMarkerLesson =
+      effectiveTarget === "loop-anchor-column" &&
+      Boolean(effectiveAlsoHighlight?.includes("play-target"));
+    const compactBottomDock =
+      tourCompact && (matchLocked || loopMarkerLesson);
+    // Match-it / loop-marker bottom-dock: measure the grid band only, not play buttons.
     const rect = centered
       ? null
-      : matchLocked && tourCompact
-        ? measureTarget("grid-body", overlapStep, requiredIsolateSound)
+      : compactBottomDock
+        ? measureTarget(
+            loopMarkerLesson ? "loop-anchor-column" : "grid-body",
+            overlapStep,
+            requiredIsolateSound
+          )
         : matchLocked
           ? measureTargetUnion(spotlightTargets, overlapStep, requiredIsolateSound) ??
             measureTarget(effectiveTarget, overlapStep, requiredIsolateSound)
-          : measureTarget(effectiveTarget, overlapStep, requiredIsolateSound);
+          : effectiveAlsoHighlight?.length
+            ? measureTargetUnion(spotlightTargets, overlapStep, requiredIsolateSound) ??
+              measureTarget(effectiveTarget, overlapStep, requiredIsolateSound)
+            : measureTarget(effectiveTarget, overlapStep, requiredIsolateSound);
 
     if (!calloutRef.current) return;
     const calloutEl = calloutRef.current;
     const vw = window.innerWidth;
     const vh = window.innerHeight;
     const ch = calloutEl.offsetHeight || (tourCompact ? 130 : 180);
-    const layoutTogglePhase = layoutToggleLit && !hasToggledLayoutOnStep;
     setCalloutStyle(
       placeCallout(rect, ch, vw, vh, centered, {
         compact: tourCompact,
         // Row-label step: top-dock — the grid sits low and side-docking clips the card.
         forceTop: effectiveTarget === "grid-labels",
-        // Match-it gate on phone: bottom-dock over the grid — play buttons must stay clear.
-        forceBottom: matchLocked && tourCompact,
-        pinArrow: current.pinArrow && layoutTogglePhase,
+        // Phone: bottom-dock over the grid — play buttons must stay clear.
+        forceBottom: compactBottomDock,
+        // Layout-toggle pins only before wrap; loop-marker pins for the whole step.
+        pinArrow:
+          current.pinArrow && (!layoutToggleLit || layoutTogglePhase),
+        arrowAtTarget: current.arrowAtTarget,
         calloutBelow: current.calloutBelow && layoutTogglePhase,
       })
     );
   }, [
     current.centered,
     current.pinArrow,
+    current.arrowAtTarget,
     current.calloutBelow,
     layoutToggleLit,
     hasToggledLayoutOnStep,
     effectiveTarget,
+    effectiveAlsoHighlight,
     matchLocked,
     spotlightTargets,
     overlapStep,

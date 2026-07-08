@@ -280,6 +280,62 @@ test("practice level 2 how to play opens the level-2 tutorial", async ({ page })
   await expect(page.locator('[data-level="2"]')).toBeVisible();
 });
 
+test("level 2 looping the beat keeps play the beat reachable on phone", async ({
+  page,
+}, testInfo) => {
+  test.skip(!isPhone(testInfo));
+  await enterPracticeLevel(page, 2);
+  await page.getByRole("button", { name: /how to play/i }).click();
+  const tour = page.getByRole("dialog", { name: /how to play/i });
+  await tour.getByRole("button", { name: /continue/i }).click();
+  await advancePastL2ScrollViewIfPhone(page, tour, testInfo);
+  await page.locator('[data-tour="loop"]').click();
+  await tour.getByRole("button", { name: /^next$/i }).click();
+  await expect(tour.getByRole("heading", { name: /looping the beat/i })).toBeVisible();
+
+  const topAt = (label: RegExp) =>
+    page.evaluate((src) => {
+      const re = new RegExp(src, "i");
+      const btn = [...document.querySelectorAll("button")].find((b) =>
+        re.test(b.textContent || "")
+      );
+      if (!btn) return "missing";
+      const r = btn.getBoundingClientRect();
+      const el = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      if (!el) return "none";
+      if (el === btn || btn.contains(el)) return "reachable";
+      if (el.closest(".tour-callout")) return "blocked";
+      if (el.classList.contains("tour-scrim")) return "blocked";
+      return "other";
+    }, label.source);
+
+  expect(await topAt(/play the beat/i)).toBe("reachable");
+
+  const arrowAnchoredOnColumn = await page.evaluate(() => {
+    const arrow = document.querySelector(".tour-arrow");
+    const cells = [...document.querySelectorAll('[data-step="0"]')];
+    const callout = document.querySelector(".tour-callout");
+    if (!arrow || cells.length === 0 || !callout) return false;
+    const ar = arrow.getBoundingClientRect();
+    const cor = callout.getBoundingClientRect();
+    let top = Infinity;
+    let bottom = -Infinity;
+    for (const cell of cells) {
+      const r = cell.getBoundingClientRect();
+      top = Math.min(top, r.top);
+      bottom = Math.max(bottom, r.bottom);
+    }
+    const distToColumn = Math.min(
+      Math.abs(ar.top - top),
+      Math.abs(ar.bottom - bottom),
+      Math.abs(ar.top + ar.height / 2 - (top + bottom) / 2)
+    );
+    const distToCallout = Math.abs(ar.top + ar.height / 2 - cor.top);
+    return distToColumn < distToCallout && ar.bottom <= cor.top + 4;
+  });
+  expect(arrowAnchoredOnColumn).toBe(true);
+});
+
 test("level 2 loop tutorial waits for the player to turn loop on", async ({ page }, testInfo) => {
   await enterPracticeLevel(page, 2);
   const loopBtn = page.locator('[data-tour="loop"]');
