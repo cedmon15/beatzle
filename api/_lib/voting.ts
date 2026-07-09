@@ -1,7 +1,7 @@
-import { hashString } from "../../src/game/rng";
-import type { Room } from "../../src/game/versusTypes";
-import { redis } from "./redis";
-import { isMutateError, mutateRoom } from "./roomStore";
+import { hashString } from "../../src/game/rng.js";
+import type { Room } from "../../src/game/versusTypes.js";
+import { redis } from "./redis.js";
+import { isMutateError, mutateRoom } from "./roomStore.js";
 
 // Public-vote plumbing. Tallies live outside the room JSON (atomic INCRs
 // don't need the CAS); the room only records the snapshot when voting closes.

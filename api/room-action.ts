@@ -1,17 +1,17 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import type { SoundId } from "../src/types";
-import { ALL_SOUND_IDS } from "../src/game/soundIds";
-import { decodeVersusPattern } from "../src/game/versusCodec";
+import type { SoundId } from "../src/types.js";
+import { ALL_SOUND_IDS } from "../src/game/soundIds.js";
+import { decodeVersusPattern } from "../src/game/versusCodec.js";
 import {
   BUILD_GRACE_MS,
   DRAFT_ORDER,
   PICK_SECONDS,
   type Room,
-} from "../src/game/versusTypes";
-import { fail, isValidToken, ok, sanitizeName } from "./_lib/http";
-import { hasRedisEnv } from "./_lib/redis";
-import { allowRate } from "./_lib/rateLimit";
-import { redactRoom } from "./_lib/redact";
+} from "../src/game/versusTypes.js";
+import { fail, isValidToken, ok, sanitizeName } from "./_lib/http.js";
+import { hasRedisEnv } from "./_lib/redis.js";
+import { allowRate } from "./_lib/rateLimit.js";
+import { redactRoom } from "./_lib/redact.js";
 import {
   isMutateError,
   kitFor,
@@ -21,8 +21,8 @@ import {
   settleSubmissions,
   type MutateError,
   type Mutator,
-} from "./_lib/roomStore";
-import { finalizeVoting, votingShouldClose } from "./_lib/voting";
+} from "./_lib/roomStore.js";
+import { finalizeVoting, votingShouldClose } from "./_lib/voting.js";
 
 // POST /api/room-action — every in-room mutation, dispatched by `action`:
 // join | ready | pick | submit | closeVoting | leave. All of them run under

@@ -1,5 +1,5 @@
-import type { Genre, Pattern, Role, SoundId } from "../types";
-import { hashString, mulberry32 } from "./rng";
+import type { Genre, Pattern, Role, SoundId } from "../types.js";
+import { hashString, mulberry32 } from "./rng.js";
 
 // Procedural beat generator. Produces musically-plausible drum patterns from
 // per-genre rules so we never need hand-authored levels or audio assets. Given

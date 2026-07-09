@@ -2,7 +2,15 @@
   "extends": "../tsconfig.json",
   "compilerOptions": {
     "lib": ["ES2020", "DOM"],
-    "types": ["node"]
+    "types": ["node"],
+    // Vercel transpiles each api/**.ts file in place (it does NOT bundle) and the
+    // root package.json says "type": "module" — so the deployed functions are real
+    // Node ESM, where relative imports must carry a ".js" extension. NodeNext makes
+    // tsc enforce that, on api/ and on every src/game module it pulls in, instead of
+    // letting it fail at runtime with ERR_MODULE_NOT_FOUND on a live deployment.
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "allowImportingTsExtensions": false
   },
-  "include": [".", "../src/types.ts", "../src/game"]
+  "include": ["."]
 }

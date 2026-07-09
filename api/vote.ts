@@ -1,9 +1,9 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import type { Room, VoteInfo } from "../src/game/versusTypes";
-import { fail, isValidToken, ok } from "./_lib/http";
-import { hasRedisEnv, redis } from "./_lib/redis";
-import { allowRate } from "./_lib/rateLimit";
-import { isMutateError, kitFor, mutateRoom } from "./_lib/roomStore";
+import type { Room, VoteInfo } from "../src/game/versusTypes.js";
+import { fail, isValidToken, ok } from "./_lib/http.js";
+import { hasRedisEnv, redis } from "./_lib/redis.js";
+import { allowRate } from "./_lib/rateLimit.js";
+import { isMutateError, kitFor, mutateRoom } from "./_lib/roomStore.js";
 import {
   aSideIndex,
   finalizeVoting,
@@ -11,7 +11,7 @@ import {
   recordVote,
   votedKey,
   votingShouldClose,
-} from "./_lib/voting";
+} from "./_lib/voting.js";
 
 // GET  /api/vote?id=&voterToken= — the public listen-and-vote payload.
 // POST /api/vote { roomId, voterToken, choice } — cast a vote.

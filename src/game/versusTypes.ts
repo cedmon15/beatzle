@@ -1,5 +1,5 @@
-import type { Genre, SoundId } from "../types";
-import type { QualityBreakdown } from "./quality";
+import type { Genre, SoundId } from "../types.js";
+import type { QualityBreakdown } from "./quality.js";
 
 // Shared wire types and constants for the versus (1v1) mode. Imported by both
 // the client hooks and the Vercel functions in api/, so everything here must

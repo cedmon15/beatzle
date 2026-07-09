@@ -1,8 +1,8 @@
-import type { Genre, SoundId } from "../types";
-import { ALL_SOUND_IDS } from "./soundIds";
-import { GENRE_PROFILE } from "./levels";
-import { SOUND_ROLE } from "./generator";
-import { mulberry32 } from "./rng";
+import type { Genre, SoundId } from "../types.js";
+import { ALL_SOUND_IDS } from "./soundIds.js";
+import { GENRE_PROFILE } from "./levels.js";
+import { SOUND_ROLE } from "./generator.js";
+import { mulberry32 } from "./rng.js";
 
 // Kit builder for standard versus matches. Bigger than practice kits (KIT_CAP
 // is a practice-difficulty constraint, not reused here) but with the same

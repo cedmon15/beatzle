@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { VercelRequest } from "@vercel/node";
-import { redis } from "./redis";
-import { clientIp } from "./http";
+import { redis } from "./redis.js";
+import { clientIp } from "./http.js";
 
 // Soft IP rate limiting: INCR on a hashed-IP bucket with a TTL. Casual abuse
 // protection only — determined actors can rotate IPs; that's an accepted

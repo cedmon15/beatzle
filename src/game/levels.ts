@@ -1,6 +1,6 @@
-import type { Genre, LevelConfig, SoundId } from "../types";
-import { ALL_SOUND_IDS } from "./soundIds";
-import { dailySeed, hashString, mulberry32 } from "./rng";
+import type { Genre, LevelConfig, SoundId } from "../types.js";
+import { ALL_SOUND_IDS } from "./soundIds.js";
+import { dailySeed, hashString, mulberry32 } from "./rng.js";
 
 // Level progression. Encodes the "incredibly gentle learning curve" from the
 // product plan: level 1 is a 4-step grid with a single sound, then steps and

@@ -924,7 +924,13 @@ button {
      and beats line up across step counts — no per-beat grouping gap needed. */
   --cell-gap: 3px;
   padding: var(--s-4) var(--s-3);
-  overflow-x: auto;
+  /* Hidden, not auto: placement/hit sparks fly ~0.42x cell-size past their cell,
+     which is wider than the --s-3 gutter. A spark in the last column therefore
+     adds a few px of scrollable overflow for the 0.4s spark-fly runs, and `auto`
+     blinked a horizontal scrollbar in and out for exactly that long. `hidden`
+     still reports scrollWidth, so Grid's overflow probe (wrap-8 stacking) works.
+     Only phone-scroll mode scrolls; it re-enables `auto` below. */
+  overflow-x: hidden;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior-x: contain;
   /* Cell sizing uses 100cqw so lanes fit the panel, not the full viewport. */
@@ -1058,6 +1064,7 @@ button {
 }
 /* Phone scroll mode: one row + horizontal scroll; ink track when overflowing. */
 .grid-wrap--phone-scroll {
+  overflow-x: auto;
   -webkit-overflow-scrolling: touch;
   scroll-behavior: smooth;
 }

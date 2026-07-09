@@ -1,9 +1,9 @@
 import { randomInt } from "node:crypto";
-import type { Genre, SoundId } from "../../src/types";
-import { SOUND_DENSITY, SOUND_ROLE } from "../../src/game/generator";
-import { mulberry32 } from "../../src/game/rng";
-import { decodeVersusPattern } from "../../src/game/versusCodec";
-import { compareQuality, qualityScore } from "../../src/game/quality";
+import type { Genre, SoundId } from "../../src/types.js";
+import { SOUND_DENSITY, SOUND_ROLE } from "../../src/game/generator.js";
+import { mulberry32 } from "../../src/game/rng.js";
+import { decodeVersusPattern } from "../../src/game/versusCodec.js";
+import { compareQuality, qualityScore } from "../../src/game/quality.js";
 import {
   BUILD_GRACE_MS,
   DRAFT_ORDER,
@@ -14,8 +14,8 @@ import {
   type MatchMode,
   type Room,
   type RoomPlayer,
-} from "../../src/game/versusTypes";
-import { redis } from "./redis";
+} from "../../src/game/versusTypes.js";
+import { redis } from "./redis.js";
 
 // Room persistence: one JSON value per room, mutated under an optimistic-CAS
 // Lua script so every race (join vs join, draft-turn, double submit, two

@@ -1,17 +1,17 @@
 import { randomInt } from "node:crypto";
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import { GENRE_PROFILE } from "../src/game/levels";
-import { pickVersusKit } from "../src/game/versusKit";
-import { VERSUS_GENRES, VERSUS_STEPS } from "../src/game/versusTypes";
-import { fail, isValidToken, ok, sanitizeName } from "./_lib/http";
-import { hasRedisEnv, redis } from "./_lib/redis";
-import { allowRate } from "./_lib/rateLimit";
+import { GENRE_PROFILE } from "../src/game/levels.js";
+import { pickVersusKit } from "../src/game/versusKit.js";
+import { VERSUS_GENRES, VERSUS_STEPS } from "../src/game/versusTypes.js";
+import { fail, isValidToken, ok, sanitizeName } from "./_lib/http.js";
+import { hasRedisEnv, redis } from "./_lib/redis.js";
+import { allowRate } from "./_lib/rateLimit.js";
 import {
   buildRoom,
   newRoomId,
   newSeed,
   saveNewRoom,
-} from "./_lib/roomStore";
+} from "./_lib/roomStore.js";
 
 // POST /api/queue { action: "join" | "poll" | "cancel", token, name }
 // Random matchmaking. The queue is a Redis list of "token|name" entries with

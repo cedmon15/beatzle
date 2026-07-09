@@ -1,5 +1,5 @@
-import type { Pattern, SoundId } from "../types";
-import { ALL_SOUND_IDS } from "./soundIds";
+import type { Pattern, SoundId } from "../types.js";
+import { ALL_SOUND_IDS } from "./soundIds.js";
 
 // Strict pattern codec for the versus mode. Unlike decodeRemix (which is
 // deliberately lenient for shareable links), this codec crosses a trust

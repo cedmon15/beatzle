@@ -1,5 +1,5 @@
-import type { Genre, Pattern, Role, SoundId } from "../types";
-import { SOUND_DENSITY, SOUND_ROLE, roleExpectation } from "./generator";
+import type { Genre, Pattern, Role, SoundId } from "../types.js";
+import { SOUND_DENSITY, SOUND_ROLE, roleExpectation } from "./generator.js";
 
 // Standalone beat-quality grader for versus matches: scores a pattern on its
 // own musical merits (there is no target to match). The genre knowledge comes

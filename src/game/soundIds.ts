@@ -1,4 +1,4 @@
-import type { SoundId } from "../types";
+import type { SoundId } from "../types.js";
 
 // The canonical sound-id order, extracted from sounds.ts so pure game logic
 // (and the Vercel functions that import it) never drags in the Web Audio

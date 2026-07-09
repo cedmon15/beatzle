@@ -1,12 +1,12 @@
 import { randomInt } from "node:crypto";
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import type { Genre } from "../src/types";
-import { GENRE_PROFILE } from "../src/game/levels";
+import type { Genre } from "../src/types.js";
+import { GENRE_PROFILE } from "../src/game/levels.js";
 import {
   VERSUS_KIT_MAX,
   VERSUS_KIT_MIN,
   pickVersusKit,
-} from "../src/game/versusKit";
+} from "../src/game/versusKit.js";
 import {
   BUILD_SECONDS_OPTIONS,
   VERSUS_GENRES,
@@ -14,11 +14,11 @@ import {
   type BuildSeconds,
   type JudgeMode,
   type MatchMode,
-} from "../src/game/versusTypes";
-import { fail, isValidToken, ok, sanitizeName } from "./_lib/http";
-import { hasRedisEnv } from "./_lib/redis";
-import { allowRate } from "./_lib/rateLimit";
-import { redactRoom } from "./_lib/redact";
+} from "../src/game/versusTypes.js";
+import { fail, isValidToken, ok, sanitizeName } from "./_lib/http.js";
+import { hasRedisEnv } from "./_lib/redis.js";
+import { allowRate } from "./_lib/rateLimit.js";
+import { redactRoom } from "./_lib/redact.js";
 import {
   buildRoom,
   isMutateError,
@@ -27,8 +27,8 @@ import {
   newSeed,
   playerIndexOf,
   saveNewRoom,
-} from "./_lib/roomStore";
-import { finalizeVoting, votingShouldClose } from "./_lib/voting";
+} from "./_lib/roomStore.js";
+import { finalizeVoting, votingShouldClose } from "./_lib/voting.js";
 
 // POST /api/room  — create a friend-challenge room.
 // GET  /api/room?id=&token= — poll room state (the client's 1.5s heartbeat).

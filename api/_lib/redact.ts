@@ -3,8 +3,8 @@ import {
   type RedactedPlayer,
   type RedactedRoom,
   type Room,
-} from "../../src/game/versusTypes";
-import { playerIndexOf } from "./roomStore";
+} from "../../src/game/versusTypes.js";
+import { playerIndexOf } from "./roomStore.js";
 
 // Trust boundary: strip device tokens and hide the opponent's pattern until
 // the match is decided (or being voted on). Spectators get the same shape
