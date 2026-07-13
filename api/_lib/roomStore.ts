@@ -1,5 +1,5 @@
 import { randomInt } from "node:crypto";
-import type { Genre, SoundId } from "../../src/types.js";
+import type { SoundId } from "../../src/types.js";
 import { SOUND_DENSITY, SOUND_ROLE } from "../../src/game/generator.js";
 import { mulberry32 } from "../../src/game/rng.js";
 import { decodeVersusPattern } from "../../src/game/versusCodec.js";
@@ -123,7 +123,8 @@ export function settleSubmissions(room: Room, now: number): void {
       const pattern =
         (p.pattern && decodeVersusPattern(p.pattern, kitFor(room, i), room.steps)) ||
         {};
-      return qualityScore(pattern, room.genre, kitFor(room, i), room.steps);
+      // Judge each beat at the tempo its player chose.
+      return qualityScore(pattern, kitFor(room, i), room.steps, p.bpm ?? room.bpm);
     });
     const cmp = compareQuality(graded[0], graded[1]);
     let winner: 0 | 1 | -1;
@@ -194,7 +195,6 @@ export interface BuildRoomOpts {
   seed: number;
   matchMode: MatchMode;
   judge: JudgeMode;
-  genre: Genre;
   bpm: number;
   steps: number;
   buildSeconds: BuildSeconds;
@@ -218,7 +218,6 @@ export function buildRoom(opts: BuildRoomOpts): Room {
     phase: "lobby",
     matchMode: opts.matchMode,
     judge: opts.judge,
-    genre: opts.genre,
     bpm: opts.bpm,
     steps: opts.steps,
     buildSeconds: opts.buildSeconds,

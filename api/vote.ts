@@ -78,8 +78,10 @@ async function info(req: VercelRequest, res: VercelResponse): Promise<void> {
   const open = room.phase === "voting";
 
   const vote: VoteInfo = {
-    genre: room.genre,
-    bpm: room.bpm,
+    bpms: {
+      a: room.players[aIdx]?.bpm ?? room.bpm,
+      b: room.players[bIdx]?.bpm ?? room.bpm,
+    },
     steps: room.steps,
     seed: room.seed,
     beats: {

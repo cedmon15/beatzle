@@ -1,12 +1,11 @@
 import { useState } from "react";
-import { GENRE_LABEL } from "../game/share";
 import { loadPlayerName, MAX_PLAYER_NAME } from "../game/deviceToken";
 import type { RedactedRoom } from "../game/versusTypes";
 import { CopyButton } from "./CopyButton";
 
-// Pre-match lobby: room code + share link, both seats with ready state, and
-// the join form for an arriving guest. The match starts when both players
-// are ready.
+// Pre-match lobby: the invite link is the hero (that's all the creator wants —
+// a link to hand a friend), both seats with ready state, and the join form for
+// an arriving guest. The match starts when both players are ready.
 
 interface VersusLobbyProps {
   room: RedactedRoom;
@@ -31,10 +30,12 @@ export function VersusLobby({
 }: VersusLobbyProps) {
   const [name, setName] = useState(loadPlayerName);
   const canJoin = you === null && !roomFull && room.players.length < 2;
+  const isHost = you === 0;
+  const waitingForRival =
+    isHost && room.players.length < 2;
   const summary = [
     room.matchMode === "standard" ? "Standard" : "Draft",
     room.judge === "algo" ? "Robo-judge" : "Crowd vote",
-    GENRE_LABEL[room.genre],
     `${Math.round(room.buildSeconds / 60)} min build`,
     room.matchMode === "standard" && room.kit ? `${room.kit.length} sounds` : null,
   ]
@@ -49,13 +50,18 @@ export function VersusLobby({
       </div>
 
       <div className="panel versus-lobby">
-        <div className="panel__head">
-          <span className="label">Room code</span>
-          <CopyButton text={joinLink} label="Copy invite link" />
-        </div>
-        <div className="versus-code" aria-label={`Room code ${room.id}`}>
-          {room.id}
-        </div>
+        {waitingForRival && (
+          <div className="versus-invite">
+            <CopyButton
+              text={joinLink}
+              label="Copy invite link"
+              className="btn btn--primary versus-invite__btn"
+            />
+            <p className="versus-form__hint">
+              Send this link to a friend — they drop straight into the battle.
+            </p>
+          </div>
+        )}
 
         <div className="versus-seats">
           {([0, 1] as const).map((i) => {

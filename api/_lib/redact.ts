@@ -27,6 +27,7 @@ export function redactRoom(
     submitted: Boolean(p.pattern),
     closedVoting: Boolean(p.closedVoting),
     connected: now - p.lastSeen < CONNECTED_WINDOW_MS,
+    bpm: p.bpm ?? room.bpm,
   }));
 
   return {
@@ -34,7 +35,6 @@ export function redactRoom(
     phase: room.phase,
     matchMode: room.matchMode,
     judge: room.judge,
-    genre: room.genre,
     bpm: room.bpm,
     steps: room.steps,
     buildSeconds: room.buildSeconds,

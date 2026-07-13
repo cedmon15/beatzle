@@ -1,6 +1,6 @@
 import type { Pattern, SoundId } from "../types";
 import type { MelodyResolver } from "../game/melody";
-import { barSlotsFor } from "../game/grid";
+import { barSlotsFor, barsForSteps } from "../game/grid";
 import { audioEngine } from "./AudioEngine";
 
 /**
@@ -36,9 +36,14 @@ export class Sequencer {
   private readonly lookahead = 25; // ms between scheduler scans
   private readonly scheduleAheadTime = 0.1; // seconds of audio scheduled ahead
 
-  /** Seconds per step. Treats a "bar" as 4 beats split evenly into `steps`. */
+  /**
+   * Seconds per step. A grid spans `barsForSteps(steps)` bars of 4 beats, split
+   * evenly into `steps` cells — so a 16-step grid is one bar of 16th notes and a
+   * 32-step grid is two bars of 16th notes (longer, not faster). For every grid
+   * up to one bar this is identical to the old `((60/bpm)*4)/steps`.
+   */
   private get secondsPerStep(): number {
-    return ((60 / this.bpm) * 4) / this.steps;
+    return ((60 / this.bpm) * 4 * barsForSteps(this.steps)) / this.steps;
   }
 
   start(

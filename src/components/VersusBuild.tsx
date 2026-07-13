@@ -1,7 +1,11 @@
 import type { ReactNode } from "react";
 import type { Pattern, SoundId } from "../types";
-import { GENRE_LABEL } from "../game/share";
-import type { RedactedPlayer, RedactedRoom } from "../game/versusTypes";
+import {
+  VERSUS_BPM_MAX,
+  VERSUS_BPM_MIN,
+  type RedactedPlayer,
+  type RedactedRoom,
+} from "../game/versusTypes";
 import type { VersusPlaying } from "../hooks/useVersus";
 import type { PhoneGridLayout } from "../hooks/usePhoneGridLayout";
 import { Grid } from "./Grid";
@@ -24,11 +28,13 @@ interface VersusBuildProps {
   playing: VersusPlaying;
   countdown: number | null;
   busy: boolean;
+  bpm: number;
   phoneLayout?: PhoneGridLayout;
   layoutToggle?: ReactNode;
   onToggle: (sound: SoundId, step: number) => void;
   onSelect: (id: SoundId) => void;
   onAudition: (id: SoundId) => void;
+  onBpmChange: (bpm: number) => void;
   onPlayMine: () => void;
   onStop: () => void;
   onClear: () => void;
@@ -51,11 +57,13 @@ export function VersusBuild({
   playing,
   countdown,
   busy,
+  bpm,
   phoneLayout,
   layoutToggle,
   onToggle,
   onSelect,
   onAudition,
+  onBpmChange,
   onPlayMine,
   onStop,
   onClear,
@@ -68,9 +76,7 @@ export function VersusBuild({
     <>
       <div className="build-prompt">
         <b>Build your beat.</b>
-        <span>
-          Best {GENRE_LABEL[room.genre]} groove at {room.bpm} BPM wins.
-        </span>
+        <span>Best groove wins — set your own tempo and fill the grid.</span>
         {layoutToggle}
       </div>
 
@@ -93,6 +99,19 @@ export function VersusBuild({
               : "Opponent left the room"}
           </span>
         </div>
+
+        <label className="sandbox-bpm versus-tempo">
+          <span className="label">Tempo</span>
+          <input
+            type="range"
+            min={VERSUS_BPM_MIN}
+            max={VERSUS_BPM_MAX}
+            value={bpm}
+            onChange={(e) => onBpmChange(Number(e.target.value))}
+            aria-label="Your beat's tempo in BPM"
+          />
+          <b>{bpm} BPM</b>
+        </label>
 
         <div className="transport">
           <button

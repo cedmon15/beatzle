@@ -1,7 +1,4 @@
-import { randomInt } from "node:crypto";
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import type { Genre } from "../src/types.js";
-import { GENRE_PROFILE } from "../src/game/levels.js";
 import {
   VERSUS_KIT_MAX,
   VERSUS_KIT_MIN,
@@ -9,7 +6,7 @@ import {
 } from "../src/game/versusKit.js";
 import {
   BUILD_SECONDS_OPTIONS,
-  VERSUS_GENRES,
+  VERSUS_DEFAULT_BPM,
   VERSUS_STEPS,
   type BuildSeconds,
   type JudgeMode,
@@ -75,15 +72,6 @@ async function create(req: VercelRequest, res: VercelResponse): Promise<void> {
     fail(res, 400, "Invalid build timer");
     return;
   }
-  let genre: Genre;
-  if (body.genre === "random") {
-    genre = VERSUS_GENRES[randomInt(VERSUS_GENRES.length)];
-  } else if (VERSUS_GENRES.includes(body.genre as Genre)) {
-    genre = body.genre as Genre;
-  } else {
-    fail(res, 400, "Invalid genre");
-    return;
-  }
   const kitSize = Math.min(
     VERSUS_KIT_MAX,
     Math.max(VERSUS_KIT_MIN, Math.floor(Number(body.kitSize) || 5))
@@ -100,14 +88,11 @@ async function create(req: VercelRequest, res: VercelResponse): Promise<void> {
       seed,
       matchMode,
       judge,
-      genre,
-      bpm: GENRE_PROFILE[genre].bpm,
+      // Room-level default tempo; each player picks their own on the build grid.
+      bpm: VERSUS_DEFAULT_BPM,
       steps: VERSUS_STEPS,
       buildSeconds,
-      kit:
-        matchMode === "standard"
-          ? pickVersusKit(genre, kitSize, seed)
-          : undefined,
+      kit: matchMode === "standard" ? pickVersusKit(kitSize, seed) : undefined,
       players: [{ token: body.token, name }],
       isQueueMatch: false,
       now,

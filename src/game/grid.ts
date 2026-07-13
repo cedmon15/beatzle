@@ -15,3 +15,12 @@ export function barSlotsFor(steps: number): number {
     ? SLOTS_PER_BAR
     : steps;
 }
+
+/**
+ * How many 4-beat bars a `steps`-grid spans. A grid up to one bar (≤16 steps)
+ * is a single bar; the 32-step versus grid is two bars. Used by the Sequencer so
+ * a longer grid plays as more musical time, not just a faster subdivision.
+ */
+export function barsForSteps(steps: number): number {
+  return Math.max(1, Math.round(steps / SLOTS_PER_BAR));
+}

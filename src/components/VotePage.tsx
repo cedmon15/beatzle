@@ -5,9 +5,8 @@ import { audioEngine, AUDIO_WAKE_EVENT } from "../audio/AudioEngine";
 import { Sequencer } from "../audio/Sequencer";
 import { getDeviceToken } from "../game/deviceToken";
 import { makeMelody } from "../game/melody";
-import { GENRE_LABEL } from "../game/share";
 import { decodeVersusPattern } from "../game/versusCodec";
-import type { VoteInfo } from "../game/versusTypes";
+import { VERSUS_MELODY_GENRE, type VoteInfo } from "../game/versusTypes";
 import { usePoll } from "../hooks/usePoll";
 import { ApiError, castVote, getVoteInfo } from "../lib/versusApi";
 import { useEffect } from "react";
@@ -59,8 +58,8 @@ export function VotePage({ roomId, onHome }: VotePageProps) {
   usePoll(roomId && !error ? pollVote : null, vote?.open === false ? 0 : 4_000);
 
   const melody = useMemo(
-    () => (vote ? makeMelody(vote.genre, vote.steps, vote.seed) : undefined),
-    [vote?.genre, vote?.steps, vote?.seed] // eslint-disable-line react-hooks/exhaustive-deps
+    () => (vote ? makeMelody(VERSUS_MELODY_GENRE, vote.steps, vote.seed) : undefined),
+    [vote?.steps, vote?.seed] // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   const beatFor = useCallback(
@@ -87,7 +86,8 @@ export function VotePage({ roomId, onHome }: VotePageProps) {
       await audioEngine.resume(); // the tap that unlocks audio on mobile
       seqRef.current?.stop();
       setPlaying(side);
-      seqRef.current?.start(beat.pattern, vote.steps, vote.bpm, {
+      // Each beat plays at the tempo its creator chose.
+      seqRef.current?.start(beat.pattern, vote.steps, vote.bpms[side], {
         loop: true,
         onStep: setPlayhead,
         melody,
@@ -152,8 +152,8 @@ export function VotePage({ roomId, onHome }: VotePageProps) {
             <div className="build-prompt">
               <b>{vote.open ? "Which beat is better?" : "Voting closed."}</b>
               <span>
-                Two {GENRE_LABEL[vote.genre]} beats, same rules — listen to
-                both{vote.open ? ", then pick a winner." : "."}
+                Two beats, same rules — listen to both
+                {vote.open ? ", then pick a winner." : "."}
               </span>
             </div>
 

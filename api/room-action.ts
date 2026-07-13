@@ -6,6 +6,8 @@ import {
   BUILD_GRACE_MS,
   DRAFT_ORDER,
   PICK_SECONDS,
+  VERSUS_BPM_MAX,
+  VERSUS_BPM_MIN,
   type Room,
 } from "../src/game/versusTypes.js";
 import { fail, isValidToken, ok, sanitizeName } from "./_lib/http.js";
@@ -35,7 +37,15 @@ type ActionBody = {
   name?: unknown;
   sound?: unknown;
   pattern?: unknown;
+  bpm?: unknown;
 };
+
+/** Clamp a submitted tempo into the versus range; fall back to the room default. */
+function clampBpm(raw: unknown, fallback: number): number {
+  const n = Math.round(Number(raw));
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(VERSUS_BPM_MAX, Math.max(VERSUS_BPM_MIN, n));
+}
 
 const err = (
   status: number,
@@ -183,6 +193,7 @@ function buildMutator(
         }
         touch(room, token, now);
         player.pattern = pattern;
+        player.bpm = clampBpm(body.bpm, room.bpm);
         player.submittedAt = now;
         if (room.players.every((p) => p.pattern)) {
           settleSubmissions(room, now);

@@ -1,4 +1,3 @@
-import type { Genre } from "../types";
 import type {
   BuildSeconds,
   JudgeMode,
@@ -82,7 +81,6 @@ export interface CreateRoomOpts {
   name: string;
   matchMode: MatchMode;
   judge: JudgeMode;
-  genre: Genre | "random";
   buildSeconds: BuildSeconds;
   kitSize?: number;
 }
@@ -106,7 +104,7 @@ export type RoomAction =
   | { action: "join"; name: string }
   | { action: "ready" }
   | { action: "pick"; sound: string }
-  | { action: "submit"; pattern: string }
+  | { action: "submit"; pattern: string; bpm: number }
   | { action: "closeVoting" }
   | { action: "leave" };
 
@@ -123,9 +121,10 @@ export function roomAction(
 export function queueAction(
   action: "join" | "poll" | "cancel",
   token: string,
-  name: string
+  name: string,
+  mode: MatchMode = "standard"
 ): Promise<{ matched: boolean; roomId?: string }> {
-  return post("queue", { action, token, name });
+  return post("queue", { action, token, name, mode });
 }
 
 // ---------- voting ----------

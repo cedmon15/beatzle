@@ -6,7 +6,14 @@ import { Sequencer } from "../audio/Sequencer";
 import { getDeviceToken, loadPlayerName, savePlayerName } from "../game/deviceToken";
 import { makeMelody } from "../game/melody";
 import { decodeVersusPattern, encodeVersusPattern } from "../game/versusCodec";
-import type { RedactedRoom } from "../game/versusTypes";
+import {
+  VERSUS_BPM_MAX,
+  VERSUS_BPM_MIN,
+  VERSUS_DEFAULT_BPM,
+  VERSUS_MELODY_GENRE,
+  type MatchMode,
+  type RedactedRoom,
+} from "../game/versusTypes";
 import {
   ApiError,
   createRoom as apiCreateRoom,
@@ -42,6 +49,28 @@ export type VersusScreen =
 export type VersusPlaying = "mine" | 0 | 1 | null;
 
 const gridKey = (roomId: string) => `groovle-versus-grid-${roomId}`;
+const bpmKey = (roomId: string) => `groovle-versus-bpm-${roomId}`;
+
+function clampBpm(v: number): number {
+  return Math.min(VERSUS_BPM_MAX, Math.max(VERSUS_BPM_MIN, Math.round(v)));
+}
+
+function loadLocalBpm(roomId: string): number | null {
+  try {
+    const raw = localStorage.getItem(bpmKey(roomId));
+    return raw ? clampBpm(Number(raw)) : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveLocalBpm(roomId: string, bpm: number): void {
+  try {
+    localStorage.setItem(bpmKey(roomId), String(bpm));
+  } catch {
+    /* private mode: rejoin just loses the tempo */
+  }
+}
 
 function emptyPattern(kit: SoundId[], steps: number): Pattern {
   const p: Pattern = {};
@@ -105,6 +134,8 @@ export function useVersus(roomId: string | undefined) {
   /** Join was refused because both seats are taken (spectator fallback). */
   const [roomFull, setRoomFull] = useState(false);
   const [queueing, setQueueing] = useState(false);
+  /** Which mode we're queued for, so cancel targets the right queue list. */
+  const queueModeRef = useRef<MatchMode>("standard");
   const [busy, setBusy] = useState(false);
   /** Shown on the home/queue screens when create or matchmaking fails. */
   const [homeError, setHomeError] = useState<string | null>(null);
@@ -113,6 +144,11 @@ export function useVersus(roomId: string | undefined) {
   const patternRef = useRef(pattern);
   patternRef.current = pattern;
   const gridReadyRef = useRef(false);
+  // Per-player tempo: each player sets their own beat's BPM on the build grid.
+  const [bpm, setBpmState] = useState<number>(VERSUS_DEFAULT_BPM);
+  const bpmRef = useRef(bpm);
+  bpmRef.current = bpm;
+  const bpmReadyRef = useRef(false);
   const [selected, setSelected] = useState<SoundId>("bass");
   // Feature: phone result grid should match the build layout used at submit time.
   const [submittedPhoneLayout, setSubmittedPhoneLayout] = useState<
@@ -124,7 +160,17 @@ export function useVersus(roomId: string | undefined) {
     // Clear stale layout snapshots when switching rooms/remounting flows.
     setSubmittedPhoneLayout(undefined);
     buildPhoneLayoutRef.current = undefined;
+    bpmReadyRef.current = false;
   }, [roomId]);
+
+  // Seed my tempo once the room is known: a refresh-mirror wins, else the room
+  // default. Later polls must not clobber a tempo I'm actively dragging.
+  useEffect(() => {
+    if (!room || !roomId || bpmReadyRef.current) return;
+    bpmReadyRef.current = true;
+    const initial = loadLocalBpm(roomId) ?? room.bpm ?? VERSUS_DEFAULT_BPM;
+    setBpmState(clampBpm(initial));
+  }, [room, roomId]);
 
   const [playing, setPlaying] = useState<VersusPlaying>(null);
   const playingRef = useRef<VersusPlaying>(playing);
@@ -146,9 +192,11 @@ export function useVersus(roomId: string | undefined) {
     return room.draft?.picks[you] ?? [];
   }, [room, you]);
 
+  // Versus is genre-free; the melodic voices use one fixed consonant key so
+  // every client and every voter hears the same notes.
   const melody = useMemo(
-    () => (room ? makeMelody(room.genre, room.steps, room.seed) : undefined),
-    [room?.genre, room?.steps, room?.seed] // eslint-disable-line react-hooks/exhaustive-deps
+    () => (room ? makeMelody(VERSUS_MELODY_GENRE, room.steps, room.seed) : undefined),
+    [room?.steps, room?.seed] // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   // ---------- polling ----------
@@ -241,7 +289,11 @@ export function useVersus(roomId: string | undefined) {
     const code = encodeVersusPattern(patternRef.current, kit, room.steps);
     setBusy(true);
     try {
-      const res = await roomAction(roomId, token, { action: "submit", pattern: code });
+      const res = await roomAction(roomId, token, {
+        action: "submit",
+        pattern: code,
+        bpm: bpmRef.current,
+      });
       track("versus_submit", { matchMode: room.matchMode, judge: room.judge });
       setRoom(res.room);
       clearLocalGrid(roomId);
@@ -284,7 +336,7 @@ export function useVersus(roomId: string | undefined) {
     await audioEngine.resume();
     seqRef.current?.stop();
     setPlaying("mine");
-    seqRef.current?.start(patternRef.current, room.steps, room.bpm, {
+    seqRef.current?.start(patternRef.current, room.steps, bpmRef.current, {
       loop: true,
       onStep: setPlayhead,
       melody,
@@ -315,7 +367,9 @@ export function useVersus(roomId: string | undefined) {
       await audioEngine.resume();
       seqRef.current?.stop();
       setPlaying(idx);
-      seqRef.current?.start(beat.pattern, room.steps, room.bpm, {
+      // Each revealed beat plays at the tempo its creator chose.
+      const beatBpm = room.players[idx]?.bpm ?? room.bpm;
+      seqRef.current?.start(beat.pattern, room.steps, beatBpm, {
         loop: true,
         onStep: setPlayhead,
         melody,
@@ -364,6 +418,16 @@ export function useVersus(roomId: string | undefined) {
   }, [room, roomId, kit]);
 
   const selectSound = useCallback((id: SoundId) => setSelected(id), []);
+  const setBpm = useCallback(
+    (v: number) => {
+      const clamped = clampBpm(v);
+      bpmRef.current = clamped;
+      setBpmState(clamped);
+      seqRef.current?.setBpm(clamped);
+      if (roomId) saveLocalBpm(roomId, clamped);
+    },
+    [roomId]
+  );
   const setBuildPhoneLayout = useCallback((layout?: PhoneGridLayout) => {
     // Auto-submit uses this latest build value when no explicit click payload exists.
     buildPhoneLayoutRef.current = layout;
@@ -448,13 +512,14 @@ export function useVersus(roomId: string | undefined) {
   // ---------- random queue ----------
 
   const joinQueue = useCallback(
-    async (name: string) => {
+    async (name: string, mode: MatchMode = "standard") => {
       savePlayerName(name);
+      queueModeRef.current = mode;
       setHomeError(null);
-      track("versus_queue");
+      track("versus_queue", { matchMode: mode });
       setBusy(true);
       try {
-        const res = await queueAction("join", token, name);
+        const res = await queueAction("join", token, name, mode);
         if (res.matched && res.roomId) {
           window.location.hash = formatHash({ mode: "versus", room: res.roomId });
         } else {
@@ -472,7 +537,12 @@ export function useVersus(roomId: string | undefined) {
   const cancelQueue = useCallback(async () => {
     setQueueing(false);
     try {
-      await queueAction("cancel", token, loadPlayerName() || "Challenger");
+      await queueAction(
+        "cancel",
+        token,
+        loadPlayerName() || "Challenger",
+        queueModeRef.current
+      );
     } catch {
       /* heartbeat expiry cleans up regardless */
     }
@@ -534,6 +604,7 @@ export function useVersus(roomId: string | undefined) {
     kit,
     pattern,
     selected,
+    bpm,
     playhead,
     playing,
     submittedPhoneLayout,
@@ -549,6 +620,7 @@ export function useVersus(roomId: string | undefined) {
       toggleCell,
       clearGrid,
       selectSound,
+      setBpm,
       setBuildPhoneLayout,
       auditionSound,
       playMine,

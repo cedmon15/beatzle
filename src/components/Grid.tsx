@@ -400,6 +400,10 @@ export function Grid({
   const barSlots = mini ? steps : barSlotsFor(steps);
   const slotSpan = barSlots / steps; // 1 (16-step), 2 (8-step), 4 (4-step)
   const splitLanes = !mini && barSlots >= 16;
+  // A "wide" grid spans more than one 16-slot bar (the 32-step versus grid): it
+  // overflows even on desktop, so its scroll/stacked modes need to scroll rather
+  // than clip, and stacked splits into 16-step bars (barSlots/2) not 8+8.
+  const wide = !mini && barSlots > 16;
   const [isWrapped, setIsWrapped] = useState(false);
 
   // Probe unwrapped width on resize; when a 16-step row would scroll, render two
@@ -697,7 +701,7 @@ export function Grid({
   return (
     <div
       ref={gridRef}
-      className={`grid${mini ? " grid--mini" : ""}${splitLanes ? " grid--split-16" : ""}`}
+      className={`grid${mini ? " grid--mini" : ""}${splitLanes ? " grid--split-16" : ""}${wide ? " grid--wide" : ""}`}
       style={mini ? undefined : laneVars}
     >
       {showWrappedHalves ? (

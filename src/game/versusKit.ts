@@ -1,16 +1,19 @@
-import type { Genre, SoundId } from "../types.js";
+import type { Role, SoundId } from "../types.js";
 import { ALL_SOUND_IDS } from "./soundIds.js";
-import { GENRE_PROFILE } from "./levels.js";
 import { SOUND_ROLE } from "./generator.js";
 import { mulberry32 } from "./rng.js";
 
-// Kit builder for standard versus matches. Bigger than practice kits (KIT_CAP
-// is a practice-difficulty constraint, not reused here) but with the same
-// "tools to succeed" guarantee: the genre core always supplies a kick, a
-// backbeat, and a timekeeper, so no shared kit can be musically unviable.
+// Kit builder for standard versus matches. Versus is genre-free, so the kit is
+// drawn from the whole catalog rather than a genre profile — but it keeps the
+// same "tools to succeed" guarantee: every kit ships with a kick, a backbeat,
+// and a timekeeper, so no shared kit can be musically unviable. Extras favour
+// unused roles so the kit stays varied.
 
 export const VERSUS_KIT_MIN = 4;
 export const VERSUS_KIT_MAX = 8;
+
+/** Roles that can hold the pulse — a kit needs at least one. */
+const TIMEKEEPER_ROLES: readonly Role[] = ["keepTime", "ride", "accent"];
 
 type Rng = () => number;
 
@@ -21,33 +24,40 @@ function shuffle<T>(items: T[], rng: Rng): void {
   }
 }
 
+/** First sound (in seeded order) whose role satisfies `match`, or undefined. */
+function pickRole(
+  pool: SoundId[],
+  match: (role: Role) => boolean,
+  rng: Rng
+): SoundId | undefined {
+  const candidates = pool.filter((id) => match(SOUND_ROLE[id]));
+  shuffle(candidates, rng);
+  return candidates[0];
+}
+
 /**
- * Deterministically pick a versus kit of `size` sounds (clamped to 4–8):
- * the genre core (kick + backbeat + timekeeper), then seeded extras from the
- * genre's own pool, then — only if that pool runs dry — a cross-genre top-up
- * that prefers sounds whose role isn't in the kit yet. All randomness flows
- * through mulberry32(seed); the caller stores both the seed and the resulting
- * kit, so clients never need to recompute this.
+ * Deterministically pick a genre-free versus kit of `size` sounds (clamped to
+ * 4–8): guarantee a kick, a backbeat, and a timekeeper, then fill with seeded
+ * extras from the full catalog, preferring roles the kit doesn't have yet. All
+ * randomness flows through mulberry32(seed); the caller stores both the seed and
+ * the resulting kit, so clients never need to recompute this.
  */
-export function pickVersusKit(
-  genre: Genre,
-  size: number,
-  seed: number
-): SoundId[] {
+export function pickVersusKit(size: number, seed: number): SoundId[] {
   const target = Math.min(
     VERSUS_KIT_MAX,
     Math.max(VERSUS_KIT_MIN, Math.floor(size))
   );
   const rng = mulberry32(seed);
-  const profile = GENRE_PROFILE[genre];
-  const chosen = new Set<SoundId>(profile.core);
+  const chosen = new Set<SoundId>();
 
-  const extras = profile.extras.slice();
-  shuffle(extras, rng);
-  for (const id of extras) {
-    if (chosen.size >= target) break;
-    chosen.add(id);
-  }
+  const guarantee = (match: (role: Role) => boolean) => {
+    const remaining = ALL_SOUND_IDS.filter((id) => !chosen.has(id));
+    const id = pickRole(remaining, match, rng);
+    if (id) chosen.add(id);
+  };
+  guarantee((r) => r === "kick");
+  guarantee((r) => r === "backbeat");
+  guarantee((r) => TIMEKEEPER_ROLES.includes(r));
 
   if (chosen.size < target) {
     const rolesInKit = new Set([...chosen].map((id) => SOUND_ROLE[id]));

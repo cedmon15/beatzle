@@ -46,14 +46,20 @@ export function Versus({ roomId, onHome }: VersusProps) {
   const { screen, room, error, homeError, unreachable, you, opponent, actions } =
     versus;
   const isMobile = useMobileLayout();
-  const { mode: phoneGridLayout, toggle: togglePhoneGridLayout } = usePhoneGridLayout();
-  const showPhoneGridToggle =
-    isMobile && screen === "build" && room != null && barSlotsFor(room.steps) >= 16;
-  const buildPhoneLayout = showPhoneGridToggle ? phoneGridLayout : undefined;
+  const { mode: gridLayout, toggle: toggleGridLayout } = usePhoneGridLayout();
+  // A "wide" grid (the 32-step versus grid) overflows even on desktop, so the
+  // scroll/stacked toggle is offered on every viewport; a plain 16-step grid
+  // only needs it on phones. Default layout is scroll (usePhoneGridLayout).
+  const wideGrid = room != null && barSlotsFor(room.steps) > 16;
+  const showGridToggle =
+    screen === "build" &&
+    room != null &&
+    (wideGrid || (isMobile && barSlotsFor(room.steps) >= 16));
+  const buildLayout = showGridToggle ? gridLayout : undefined;
 
   useEffect(() => {
-    actions.setBuildPhoneLayout(buildPhoneLayout);
-  }, [actions, buildPhoneLayout]);
+    actions.setBuildPhoneLayout(buildLayout);
+  }, [actions, buildLayout]);
 
   const newMatch = () => {
     window.location.hash = formatHash({ mode: "versus" });
@@ -79,7 +85,7 @@ export function Versus({ roomId, onHome }: VersusProps) {
           <VersusHome
             busy={versus.busy}
             onCreate={(opts) => void actions.create(opts)}
-            onQuickMatch={(name) => void actions.joinQueue(name)}
+            onQuickMatch={(name, mode) => void actions.joinQueue(name, mode)}
           />
         )}
 
@@ -153,12 +159,13 @@ export function Versus({ roomId, onHome }: VersusProps) {
             playing={versus.playing}
             countdown={versus.countdown}
             busy={versus.busy}
-            phoneLayout={buildPhoneLayout}
+            bpm={versus.bpm}
+            phoneLayout={buildLayout}
             layoutToggle={
-              showPhoneGridToggle ? (
+              showGridToggle ? (
                 <GridLayoutToggle
-                  mode={phoneGridLayout}
-                  onToggle={togglePhoneGridLayout}
+                  mode={gridLayout}
+                  onToggle={toggleGridLayout}
                   className="build-prompt__layout-toggle"
                 />
               ) : undefined
@@ -166,10 +173,11 @@ export function Versus({ roomId, onHome }: VersusProps) {
             onToggle={actions.toggleCell}
             onSelect={actions.selectSound}
             onAudition={actions.auditionSound}
+            onBpmChange={actions.setBpm}
             onPlayMine={() => void actions.playMine()}
             onStop={actions.stopPlayback}
             onClear={actions.clearGrid}
-            onSubmit={() => void actions.submit(buildPhoneLayout)}
+            onSubmit={() => void actions.submit(buildLayout)}
           />
         )}
 

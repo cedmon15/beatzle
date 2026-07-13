@@ -17,7 +17,19 @@ export type RoomPhase =
 export type MatchMode = "standard" | "draft";
 export type JudgeMode = "algo" | "vote";
 
-export const VERSUS_STEPS = 16;
+/** Two bars of sixteenth notes — the versus grid is deliberately longer than the
+ * single-player 16-step bar so players can build fuller, 2-bar grooves. */
+export const VERSUS_STEPS = 32;
+
+/** Tempo is player-chosen in versus (no genre to fix it). Room.bpm seeds the
+ * slider; each player can nudge their own beat's tempo within these bounds. */
+export const VERSUS_DEFAULT_BPM = 110;
+export const VERSUS_BPM_MIN = 70;
+export const VERSUS_BPM_MAX = 180;
+
+/** Versus has no genre, but the melodic voices still need a key. This fixes one
+ * consonant key (dusty minor pentatonic) for every versus beat and vote page. */
+export const VERSUS_MELODY_GENRE: Genre = "boombap";
 
 /** Snake-ish draft order: B's double pick repays A going first, then strict
  * alternation. Six picks each. */
@@ -29,17 +41,6 @@ export const PICK_SECONDS = 25;
 
 export const BUILD_SECONDS_OPTIONS = [60, 120, 180, 300] as const;
 export type BuildSeconds = (typeof BUILD_SECONDS_OPTIONS)[number];
-
-/** Genres a versus room can be created with (same set the generator knows). */
-export const VERSUS_GENRES: Genre[] = [
-  "boombap",
-  "trap",
-  "disco",
-  "house",
-  "techno",
-  "dnb",
-  "drill",
-];
 
 /** How long past the build deadline a submit is still honored. */
 export const BUILD_GRACE_MS = 30_000;
@@ -78,6 +79,8 @@ export interface RoomPlayer {
   lastSeen: number;
   /** versusCodec-encoded submission. */
   pattern?: string;
+  /** The tempo this player chose for their own beat (set at submit). */
+  bpm?: number;
   submittedAt?: number;
   closedVoting?: boolean;
 }
@@ -91,7 +94,7 @@ export interface Room {
   phase: RoomPhase;
   matchMode: MatchMode;
   judge: JudgeMode;
-  genre: Genre;
+  /** Default tempo both players' sliders start from; each may override it. */
   bpm: number;
   steps: number;
   buildSeconds: BuildSeconds;
@@ -119,6 +122,8 @@ export interface RedactedPlayer {
   closedVoting: boolean;
   /** Polled within CONNECTED_WINDOW_MS. */
   connected: boolean;
+  /** This player's chosen tempo (falls back to the room default until submit). */
+  bpm: number;
 }
 
 export interface RedactedRoom {
@@ -126,7 +131,6 @@ export interface RedactedRoom {
   phase: RoomPhase;
   matchMode: MatchMode;
   judge: JudgeMode;
-  genre: Genre;
   bpm: number;
   steps: number;
   buildSeconds: BuildSeconds;
@@ -148,8 +152,8 @@ export interface RedactedRoom {
 
 /** Payload of GET /api/vote — beats anonymized as A/B for public listeners. */
 export interface VoteInfo {
-  genre: Genre;
-  bpm: number;
+  /** Each beat plays at the tempo its creator chose. */
+  bpms: { a: number; b: number };
   steps: number;
   seed: number;
   beats: { a: string; b: string };

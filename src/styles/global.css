@@ -1072,6 +1072,26 @@ button {
 .grid-wrap:has(.grid--wrap-8) {
   overflow-x: hidden;
 }
+/* Wide grid (32-step versus): stacked mode is two 16-step bars. On desktop the
+   16 cells fit; on a phone they exceed the width, so the whole stacked block
+   scrolls horizontally (both bars together) instead of clipping. */
+.grid--wide.grid--split-16.grid--wrap-8:not(.grid--mini) {
+  min-width: max-content;
+}
+.grid-wrap:has(.grid--wrap-8.grid--wide) {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.grid-wrap:has(.grid--wrap-8.grid--wide) .grid__label {
+  position: sticky;
+  left: 0;
+}
+.grid-wrap:has(.grid--wrap-8.grid--wide) .grid__label:not(.grid__label--btn) {
+  background: var(--paper-2);
+}
+.grid-wrap:has(.grid--wrap-8.grid--wide) .grid__label--btn {
+  background: var(--card);
+}
 /* Phone scroll mode: one row + horizontal scroll; ink track when overflowing. */
 .grid-wrap--phone-scroll {
   overflow-x: auto;
@@ -1083,6 +1103,25 @@ button {
 .grid-wrap--phone-scroll .grid:not(.grid--mini) {
   --cell-size: clamp(38px, 10.5vw, 44px);
   --row-steps: 16;
+  width: auto;
+  min-width: max-content;
+}
+/* Wide grid (32-step versus) in scroll mode on tablet/desktop: fill as many
+   columns as fit at a comfortable size (floor 30px) and scroll for the rest, so
+   a roomy monitor shows well over the single-player 16 before the scroll starts.
+   Phones keep the fixed touch size (their 640px media rule re-fixes .grid). */
+.grid-wrap--phone-scroll .grid--wide:not(.grid--mini) {
+  --cell-size: clamp(
+    30px,
+    calc(
+      (
+          100cqw - var(--label-w) - var(--s-3) -
+            (var(--row-steps) - 1) * var(--cell-gap)
+        ) / var(--row-steps)
+    ),
+    44px
+  );
+  --row-steps: var(--steps);
   width: auto;
   min-width: max-content;
 }
@@ -3273,16 +3312,31 @@ button[data-tour].grid-layout-btn--scroll.tour-target--active {
 .versus-kit-size {
   margin-left: 0;
 }
+/* Per-player tempo slider on the build grid. Full-width row of its own. */
+.versus-tempo {
+  margin-left: 0;
+  width: 100%;
+  padding: 0 var(--s-3) var(--s-3);
+}
+.versus-tempo input[type="range"] {
+  flex: 1;
+  width: auto;
+}
 
-/* Lobby */
-.versus-code {
+/* Lobby: the invite link is the hero — the creator just wants a link to share. */
+.versus-invite {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
   padding: var(--s-3);
-  text-align: center;
-  font-family: var(--font-display);
-  font-size: 2.3rem;
-  font-weight: 800;
-  letter-spacing: 0.28em;
-  text-indent: 0.28em; /* recenter: letter-spacing trails the last glyph */
+  border-bottom: var(--border);
+}
+.versus-invite__btn {
+  width: 100%;
+  justify-content: center;
+}
+.versus-invite .share-btn-wrap {
+  display: block;
 }
 .versus-seats {
   border-top: var(--border);
@@ -3516,6 +3570,38 @@ button[data-tour].grid-layout-btn--scroll.tour-target--active {
   font-size: 0.72rem;
   text-align: right;
   font-variant-numeric: tabular-nums;
+}
+
+/* Collapsible legend explaining each robo-judge category (shown once, below the
+   duel). Keeps the per-player bars compact while still teaching the scoring. */
+.versus-legend {
+  padding: 0;
+}
+.versus-legend__summary {
+  padding: var(--s-3);
+  cursor: pointer;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+.versus-legend__list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0 var(--s-3) var(--s-3);
+}
+.versus-legend__item dt {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ink);
+}
+.versus-legend__item dd {
+  margin: 2px 0 0;
+  font-size: 0.82rem;
+  color: var(--ink-soft);
 }
 
 .versus-result__actions {

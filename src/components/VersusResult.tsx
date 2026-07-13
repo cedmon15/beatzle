@@ -1,12 +1,12 @@
 import { useCallback, useState } from "react";
 import type { Pattern, SoundId } from "../types";
 import {
+  COMPONENT_HELP,
   COMPONENT_LABELS,
   type QualityBreakdown,
   type QualityComponentKey,
 } from "../game/quality";
 import { hashString } from "../game/rng";
-import { GENRE_LABEL } from "../game/share";
 import type { RedactedRoom } from "../game/versusTypes";
 import type { PhoneGridLayout } from "../hooks/usePhoneGridLayout";
 import type { VersusPlaying } from "../hooks/useVersus";
@@ -34,11 +34,10 @@ interface VersusResultProps {
 
 const COMPONENT_ORDER: QualityComponentKey[] = [
   "foundation",
-  "genreFit",
   "timekeeping",
+  "groove",
   "density",
   "coverage",
-  "variety",
 ];
 
 function BreakdownBars({ breakdown }: { breakdown: QualityBreakdown }) {
@@ -50,7 +49,7 @@ function BreakdownBars({ breakdown }: { breakdown: QualityBreakdown }) {
         const value = breakdown.components[key];
         return (
           <div className="versus-breakdown__row" key={key}>
-            <span className="versus-breakdown__label">
+            <span className="versus-breakdown__label" title={COMPONENT_HELP[key]}>
               {COMPONENT_LABELS[key]}
             </span>
             <span className="versus-breakdown__bar" aria-hidden="true">
@@ -63,6 +62,23 @@ function BreakdownBars({ breakdown }: { breakdown: QualityBreakdown }) {
         );
       })}
     </div>
+  );
+}
+
+/** One-time legend explaining what each robo-judge category rewards. */
+function ScoringLegend() {
+  return (
+    <details className="panel versus-legend">
+      <summary className="versus-legend__summary">How the robo-judge scores</summary>
+      <dl className="versus-legend__list">
+        {COMPONENT_ORDER.map((key) => (
+          <div className="versus-legend__item" key={key}>
+            <dt>{COMPONENT_LABELS[key]}</dt>
+            <dd>{COMPONENT_HELP[key]}</dd>
+          </div>
+        ))}
+      </dl>
+    </details>
   );
 }
 
@@ -103,7 +119,7 @@ export function VersusResult({
     ? "Won by walkover — the other player never submitted."
     : result?.votes
       ? `The crowd has spoken: ${result.votes.a + result.votes.b} votes.`
-      : `Robo-judged ${GENRE_LABEL[room.genre]} at ${room.bpm} BPM.`;
+      : "Robo-judged on pure groove.";
 
   return (
     <>
@@ -186,6 +202,8 @@ export function VersusResult({
           );
         })}
       </div>
+
+      {result?.breakdown && <ScoringLegend />}
 
       <div className="versus-result__actions">
         <button type="button" className="btn" onClick={onHome}>

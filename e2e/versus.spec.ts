@@ -34,19 +34,21 @@ function encodeBeat(
 
 const KIT = ["bass", "hat", "clap", "openHat", "sub"];
 const ROOM_ID = "BATTLE";
+const STEPS = 32; // versus is a two-bar, 32-step grid
 
-const BEAT_A = encodeBeat(KIT, 16, {
-  bass: [0, 4, 8, 12],
-  hat: [0, 2, 4, 6, 8, 10, 12, 14],
-  clap: [4, 12],
+// Two-bar beats (bar 2 left sparse — hits fit within one bar of the fixture).
+const BEAT_A = encodeBeat(KIT, STEPS, {
+  bass: [0, 4, 8, 12, 16, 20, 24, 28],
+  hat: [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30],
+  clap: [4, 12, 20, 28],
   openHat: [2, 6, 10, 14],
-  sub: [0, 8],
+  sub: [0, 8, 16, 24],
 });
-const BEAT_B = encodeBeat(KIT, 16, {
-  bass: [0, 8],
-  hat: [0, 4, 8, 12],
-  clap: [4, 12],
-  sub: [0],
+const BEAT_B = encodeBeat(KIT, STEPS, {
+  bass: [0, 8, 16, 24],
+  hat: [0, 4, 8, 12, 16, 20, 24, 28],
+  clap: [4, 12, 20, 28],
+  sub: [0, 16],
 });
 
 interface PlayerFix {
@@ -56,6 +58,7 @@ interface PlayerFix {
   submitted: boolean;
   closedVoting: boolean;
   connected: boolean;
+  bpm: number;
 }
 
 const player = (over: Partial<PlayerFix> = {}): PlayerFix => ({
@@ -65,6 +68,7 @@ const player = (over: Partial<PlayerFix> = {}): PlayerFix => ({
   submitted: false,
   closedVoting: false,
   connected: true,
+  bpm: 110,
   ...over,
 });
 
@@ -74,9 +78,8 @@ function roomFix(over: Record<string, unknown> = {}) {
     phase: "lobby",
     matchMode: "standard",
     judge: "algo",
-    genre: "house",
-    bpm: 124,
-    steps: 16,
+    bpm: 110,
+    steps: STEPS,
     buildSeconds: 180,
     seed: 12345,
     kit: KIT,
@@ -93,20 +96,18 @@ const breakdown = (
 ): Record<string, unknown> => ({
   total,
   components: {
-    foundation: 22 * scale,
-    genreFit: 19.5 * scale,
-    timekeeping: 13 * scale,
+    foundation: 26 * scale,
+    timekeeping: 17 * scale,
+    groove: 15 * scale,
     density: 12 * scale,
-    coverage: 10 * scale,
-    variety: 7 * scale,
+    coverage: 13 * scale,
   },
   max: {
-    foundation: 25,
-    genreFit: 25,
-    timekeeping: 15,
+    foundation: 30,
+    timekeeping: 20,
+    groove: 20,
     density: 15,
-    coverage: 10,
-    variety: 10,
+    coverage: 15,
   },
 });
 
@@ -168,10 +169,11 @@ test("versus home: config form and quick match", async ({ page }) => {
   await expect(page.getByText(/beat battle/i).first()).toBeVisible();
   await expect(page.getByRole("button", { name: /create challenge/i })).toBeVisible();
   await expect(page.getByRole("button", { name: /find a rival/i })).toBeVisible();
-  // Draft mode swaps the kit-size row for a draft blurb.
-  await page.getByRole("button", { name: /^draft$/i }).click();
+  // Draft mode swaps the kit-size row for a draft blurb (first Mode segment is
+  // the friend-challenge form; Quick match has its own Mode toggle too).
+  await page.getByRole("button", { name: /^draft$/i }).first().click();
   await expect(page.getByText(/take turns drafting/i)).toBeVisible();
-  await page.getByRole("button", { name: /^standard$/i }).click();
+  await page.getByRole("button", { name: /^standard$/i }).first().click();
   await page.screenshot({ path: shot("00-home.png"), fullPage: true });
 });
 
@@ -200,7 +202,6 @@ test("lobby: waiting for challenger, then both seated", async ({ page }) => {
       ),
   });
   await page.goto(`/#/versus?room=${ROOM_ID}`);
-  await expect(page.getByLabel(`Room code ${ROOM_ID}`)).toBeVisible();
   await expect(page.getByText(/waiting for a challenger/i)).toBeVisible();
   await expect(page.getByRole("button", { name: /copy invite link/i })).toBeVisible();
   await page.screenshot({ path: shot("02-lobby-waiting.png"), fullPage: true });
@@ -299,7 +300,7 @@ test("result: robo-judge breakdown with winner", async ({ page }) => {
   await page.goto(`/#/versus?room=${ROOM_ID}`);
   await expect(page.getByText(/you win/i)).toBeVisible();
   await expect(page.getByText("87")).toBeVisible();
-  await expect(page.getByText(/genre feel/i).first()).toBeVisible();
+  await expect(page.getByText(/foundation/i).first()).toBeVisible();
   await expect(page.getByRole("button", { name: /new battle/i })).toBeVisible();
   await page.screenshot({ path: shot("08-result-algo.png"), fullPage: true });
 });
@@ -337,9 +338,8 @@ test("voting: player-side share, tallies and close button", async ({ page }) => 
         patterns: [BEAT_A, BEAT_B],
       }),
     getVote: () => ({
-      genre: "house",
-      bpm: 124,
-      steps: 16,
+      bpms: { a: 124, b: 110 },
+      steps: STEPS,
       seed: 12345,
       beats: { a: BEAT_A, b: BEAT_B },
       kits: { a: KIT, b: KIT },
@@ -361,9 +361,8 @@ test("vote page: open ballot, cast vote, closed with winner", async ({ page }) =
   let closed = false;
   await serveVersus(page, {
     getVote: () => ({
-      genre: "house",
-      bpm: 124,
-      steps: 16,
+      bpms: { a: 124, b: 110 },
+      steps: STEPS,
       seed: 12345,
       beats: { a: BEAT_A, b: BEAT_B },
       kits: { a: KIT, b: KIT },

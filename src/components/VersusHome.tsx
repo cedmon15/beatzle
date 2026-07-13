@@ -1,10 +1,7 @@
 import { useState } from "react";
-import type { Genre } from "../types";
-import { GENRE_LABEL } from "../game/share";
 import { loadPlayerName, MAX_PLAYER_NAME } from "../game/deviceToken";
 import {
   BUILD_SECONDS_OPTIONS,
-  VERSUS_GENRES,
   type BuildSeconds,
   type JudgeMode,
   type MatchMode,
@@ -13,12 +10,13 @@ import { VERSUS_KIT_MAX, VERSUS_KIT_MIN } from "../game/versusKit";
 import type { CreateRoomOpts } from "../lib/versusApi";
 
 // Versus landing: name yourself, then either configure a friend challenge
-// (mode / judge / genre / timer / kit size) or hop into the random queue.
+// (mode / judge / timer / kit size) or hop into the random queue (standard or
+// draft). Versus is genre-free — tempo is chosen per player on the build grid.
 
 interface VersusHomeProps {
   busy: boolean;
   onCreate: (opts: Omit<CreateRoomOpts, "token">) => void;
-  onQuickMatch: (name: string) => void;
+  onQuickMatch: (name: string, mode: MatchMode) => void;
 }
 
 const TIMER_LABEL: Record<BuildSeconds, string> = {
@@ -32,9 +30,9 @@ export function VersusHome({ busy, onCreate, onQuickMatch }: VersusHomeProps) {
   const [name, setName] = useState(loadPlayerName);
   const [matchMode, setMatchMode] = useState<MatchMode>("standard");
   const [judge, setJudge] = useState<JudgeMode>("algo");
-  const [genre, setGenre] = useState<Genre | "random">("random");
   const [buildSeconds, setBuildSeconds] = useState<BuildSeconds>(180);
   const [kitSize, setKitSize] = useState(5);
+  const [quickMode, setQuickMode] = useState<MatchMode>("standard");
 
   const playerName = name.trim() || "Player 1";
 
@@ -118,23 +116,6 @@ export function VersusHome({ busy, onCreate, onQuickMatch }: VersusHomeProps) {
           </p>
 
           <div className="versus-form__row">
-            <span className="label">Genre</span>
-            <select
-              className="versus-select"
-              value={genre}
-              onChange={(e) => setGenre(e.target.value as Genre | "random")}
-              aria-label="Genre"
-            >
-              <option value="random">Surprise us</option>
-              {VERSUS_GENRES.map((g) => (
-                <option key={g} value={g}>
-                  {GENRE_LABEL[g]}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="versus-form__row">
             <span className="label">Timer</span>
             {segment(BUILD_SECONDS_OPTIONS, buildSeconds, setBuildSeconds, (s) => TIMER_LABEL[s])}
           </div>
@@ -165,7 +146,6 @@ export function VersusHome({ busy, onCreate, onQuickMatch }: VersusHomeProps) {
                 name: playerName,
                 matchMode,
                 judge,
-                genre,
                 buildSeconds,
                 kitSize,
               })
@@ -180,15 +160,26 @@ export function VersusHome({ busy, onCreate, onQuickMatch }: VersusHomeProps) {
         <div className="panel__head">
           <span className="label">Quick match</span>
         </div>
+
+        <div className="versus-form__row">
+          <span className="label">Mode</span>
+          {segment(
+            ["standard", "draft"] as const,
+            quickMode,
+            setQuickMode,
+            (m) => (m === "standard" ? "Standard" : "Draft")
+          )}
+        </div>
         <p className="versus-form__hint">
-          Get paired with the next player in line. Standard kit, robo-judged,
-          3-minute build.
+          {quickMode === "standard"
+            ? "Get paired with the next player in line — same kit, robo-judged, 3-minute build."
+            : "Get paired for a draft battle — take turns picking sounds, then build. Robo-judged, 3-minute build."}
         </p>
         <button
           type="button"
           className="btn versus-form__cta"
           disabled={busy}
-          onClick={() => onQuickMatch(playerName)}
+          onClick={() => onQuickMatch(playerName, quickMode)}
         >
           Find a rival ▸
         </button>
