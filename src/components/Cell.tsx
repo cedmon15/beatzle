@@ -1,6 +1,14 @@
+import { useRef } from "react";
 import type { CSSProperties, MouseEvent, PointerEvent } from "react";
 import type { ShapeKind } from "../types";
 import { Shape } from "./Shape";
+
+// Max distance (px) a pointer may travel between down and up and still count as a
+// tap. Beyond this the gesture is a scroll/swipe and must not place a shape. ~10px
+// matches the platform "touch slop" so a deliberate tap with a little finger
+// wobble still registers, but a drag to scroll the grid does not.
+const TAP_SLOP = 10;
+const TAP_SLOP_SQ = TAP_SLOP * TAP_SLOP;
 
 // A single step cell in the sequencer grid. When "on" it shows the row's shape.
 // Clicking toggles the step (handled by parent). The playhead/beat flags are
@@ -61,9 +69,31 @@ export function Cell({
   // under the finger, so each tap lands where it should. The click handler is kept
   // for keyboard activation only (Enter/Space arrive as a click with detail 0 and
   // no preceding pointer event).
+  //
+  // Guard against scroll gestures: a swipe to scroll the grid (or page) often
+  // starts on a cell and still delivers pointerup here. Record the pointer-down
+  // position and only toggle if the finger stayed within TAP_SLOP — otherwise the
+  // user was scrolling, not tapping.
+  const downPos = useRef<{ x: number; y: number } | null>(null);
+  const handlePointerDown = (e: PointerEvent<HTMLButtonElement>) => {
+    if (e.button !== 0) return;
+    downPos.current = { x: e.clientX, y: e.clientY };
+  };
   const handlePointerUp = (e: PointerEvent<HTMLButtonElement>) => {
     if (!onClick || e.button !== 0) return;
+    const start = downPos.current;
+    downPos.current = null;
+    if (start) {
+      const dx = e.clientX - start.x;
+      const dy = e.clientY - start.y;
+      if (dx * dx + dy * dy > TAP_SLOP_SQ) return; // moved too far — a swipe
+    }
     onClick();
+  };
+  // Scroll takes over the gesture: the browser fires pointercancel (no pointerup),
+  // so just drop the recorded start and place nothing.
+  const handlePointerCancel = () => {
+    downPos.current = null;
   };
   const handleClick = (e: MouseEvent<HTMLButtonElement>) => {
     if (onClick && e.detail === 0) onClick();
@@ -75,7 +105,9 @@ export function Cell({
       className={cls}
       /* Feeds the placement-flash animation (cell-pop) the row's shape color. */
       style={{ "--cell-color": color } as CSSProperties}
+      onPointerDown={readOnly ? undefined : handlePointerDown}
       onPointerUp={readOnly ? undefined : handlePointerUp}
+      onPointerCancel={readOnly ? undefined : handlePointerCancel}
       onClick={readOnly ? undefined : handleClick}
       disabled={readOnly}
       aria-pressed={on}

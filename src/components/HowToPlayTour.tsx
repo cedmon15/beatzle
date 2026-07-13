@@ -29,7 +29,7 @@ export type TourTarget =
   | "grid-body"
   | "grid-layout-toggle"
   | "loop"
-  // The grid column where two target sounds stack — spotlit on the level-2
+  // The grid column where two target sounds stack — spotlit on the level-3
   // isolation lesson. Resolved from the live `overlapStep`, not a data-tour tag.
   | "overlap-column"
   // First-column cells at step 0 — loop-repeat orange flash lesson on level 2.
@@ -88,8 +88,13 @@ interface TourStep {
   waitForLayerPeek?: boolean;
   /** Layer-peek gate: only this kit shape is spotlit and tappable until armed. */
   requireIsolateSound?: SoundId;
+  /** Clear-focus gate (L3): Next stays locked until the required (or any) layer is unfocused. */
+  waitForClearIsolate?: boolean;
   /** Extra elements to spotlight alongside the primary target (not measured for callout placement). */
   alsoHighlight?: TourTarget[];
+  /** Message shown in a tooltip above the footer when the player taps a disabled Next
+   *  (e.g. the submit gate: "Get 100% to continue"). Applies to any forced step. */
+  gateHint?: string;
   /** Shown on the layer-peek step once a layer is armed but playback hasn't started. */
   bodyArmed?: ReactNode;
   /** Shown on the final layer-peek step after the player hears a focused layer. */
@@ -220,8 +225,126 @@ function layerPeekStep(): TourStep {
   };
 }
 
-// Guided tutorial, level 1: the basics, on a single-sound 4-step grid. Includes
-// the "we start you slow, the grid unlocks finer steps later" idea (req 4).
+/**
+ * Final step of every guided level: the player must reach a 100% match before they
+ * can submit. The card's own Next ("Check it") is the submit trigger — it stays
+ * disabled until the grid matches the target exactly, and a disabled tap pops the
+ * "Get 100% to continue" tooltip. While locked, the grid + both play buttons (and,
+ * on L3/L4, the kit palette for isolation) are lit so the player can compare and fix.
+ */
+function guidedSubmitStep(alsoHighlight: TourTarget[]): TourStep {
+  return {
+    target: "grid-body",
+    title: "Match it",
+    requireMatch: true,
+    pinArrow: true,
+    gateHint: "Get 100% to continue",
+    alsoHighlight,
+    body: (
+      <>
+        That&apos;s the beat! Get every shape in the right spot, then press{" "}
+        <strong>Check it</strong> to lock in your 100% match.
+      </>
+    ),
+  };
+}
+
+/** Match-it coaching from live cell diffs (missing = empty target hits; extra =
+ *  player hits off-target). Paired missing+extra reads as "wrong spot" so a
+ *  full grid with one misplaced Boom isn't misread as "missing 1". */
+function matchGateFeedback(missing: number, extra: number): ReactNode {
+  const n = (count: number, one: string, many: string) =>
+    count === 1 ? one : many;
+  // Each paired miss+extra is one shape sitting on the wrong step.
+  const wrongSpots = Math.min(missing, extra);
+  const stillMissing = missing - wrongSpots;
+  const stillExtra = extra - wrongSpots;
+
+  let diagnosis: ReactNode;
+  if (wrongSpots > 0 && stillMissing === 0 && stillExtra === 0) {
+    diagnosis = (
+      <>
+        You have{" "}
+        <strong>
+          {wrongSpots} {n(wrongSpots, "shape", "shapes")} in the wrong{" "}
+          {n(wrongSpots, "spot", "spots")}
+        </strong>
+      </>
+    );
+  } else if (stillExtra > 0 && wrongSpots === 0 && stillMissing === 0) {
+    diagnosis = (
+      <>
+        You have{" "}
+        <strong>
+          {stillExtra} too many
+        </strong>
+      </>
+    );
+  } else if (stillMissing > 0 && wrongSpots === 0 && stillExtra === 0) {
+    diagnosis = (
+      <>
+        You&apos;re missing{" "}
+        <strong>
+          {stillMissing} {n(stillMissing, "shape", "shapes")}
+        </strong>
+      </>
+    );
+  } else {
+    // Mixed: e.g. one misplaced and still short, or misplaced plus extras.
+    const bits: ReactNode[] = [];
+    if (wrongSpots > 0) {
+      bits.push(
+        <strong key="wrong">
+          {wrongSpots} in the wrong {n(wrongSpots, "spot", "spots")}
+        </strong>
+      );
+    }
+    if (stillMissing > 0) {
+      bits.push(
+        <strong key="miss">
+          {stillMissing} missing
+        </strong>
+      );
+    }
+    if (stillExtra > 0) {
+      bits.push(
+        <strong key="extra">
+          {stillExtra} too many
+        </strong>
+      );
+    }
+    const joined =
+      bits.length === 2 ? (
+        <>
+          {bits[0]} and {bits[1]}
+        </>
+      ) : (
+        <>
+          {bits[0]}, {bits[1]}, and {bits[2]}
+        </>
+      );
+    diagnosis = <>You have {joined}</>;
+  }
+
+  let tip = "Compare with the play buttons, then fix it.";
+  if (wrongSpots > 0 && stillMissing === 0 && stillExtra === 0) {
+    tip = "Compare with the play buttons, then move the misplaced one.";
+  } else if (stillExtra > 0 && wrongSpots === 0 && stillMissing === 0) {
+    tip = "Compare with the play buttons, then clear the extras.";
+  } else if (stillMissing > 0 && wrongSpots === 0 && stillExtra === 0) {
+    tip = "Compare with the play buttons, then fill the gaps.";
+  }
+
+  return (
+    <>
+      Hmm — that doesn&apos;t sound quite right. {diagnosis}. {tip}
+    </>
+  );
+}
+
+// Guided tutorial, level 1 — bare bones: hear the beat, place/remove shapes, hear
+// yours, then match the 3-Boom target (last cell on) to 100%. No isolation, no loop,
+// no layout toggle.
 const GUIDED_L1_STEPS: TourStep[] = [
   {
     target: "stage",
@@ -239,12 +362,13 @@ const GUIDED_L1_STEPS: TourStep[] = [
     target: "play-target",
     title: "Hear the beat",
     waitForPlaySource: "target",
-    // L1 coaching: hear the beat as many times as they want, then Next (gated on first play).
+    // Hear the beat as many times as they want, then Next (gated on first play).
     advanceOnNextAfterPlay: "target",
+    pinArrow: true,
+    gateHint: "Play the beat first",
     body: (
       <>
-        Press <strong>Play the beat</strong> to hear what you&apos;re copying — it
-        plays the bar once.
+        Press <strong>Play the beat</strong> to hear what you&apos;re copying.
       </>
     ),
     bodyPlaying: (
@@ -259,41 +383,19 @@ const GUIDED_L1_STEPS: TourStep[] = [
     ),
   },
   {
-    target: "grid-labels",
-    title: "Hear the sound",
-    advanceOnNextAfterLabelPreview: true,
-    // L1 coaching: preview row shapes only — placements unlock on the next step.
-    blockGridPlacement: true,
-    body: (
-      <>
-        Tap the <strong>row label</strong> on the step grid to hear that
-        shape. Each row is one sound in the beat.
-      </>
-    ),
-  },
-  {
     target: "grid-body",
-    title: "Tap to place",
+    title: "Place & remove",
     manualAdvance: true,
-    // L1 onboarding (step 4): keep Next disabled until two placements are made so
-    // players prove they can edit the grid before moving into pace/explanation steps.
-    requirePlacements: 2,
+    // Gate on three placements so players practice editing toward the 3-Boom target
+    // (and learn that tapping again removes a shape).
+    requirePlacements: 3,
     showScrollHint: true,
+    pinArrow: true,
+    gateHint: "Place three shapes",
     body: (
       <>
-        Tap cells on the <strong>Step grid</strong> to drop or remove a shape.
-        Each column is one moment in time. Place some shapes to get started!
-      </>
-    ),
-  },
-  {
-    target: "grid",
-    title: "We start you slow",
-    manualAdvance: true,
-    body: (
-      <>
-        We&apos;ll start with <strong>slower, more spaced-out notes</strong> to
-        practice — faster ones unlock as you go.
+        Tap a cell to <strong>place</strong> a shape. Tap it again to{" "}
+        <strong>remove</strong> it. Each column is one moment in time — place at least three shapes to continue.
       </>
     ),
   },
@@ -302,12 +404,13 @@ const GUIDED_L1_STEPS: TourStep[] = [
     title: "Hear yours",
     waitForPlaySource: "player",
     advanceOnNextAfterPlay: "player",
-    requirePlacements: 2,
+    requirePlacements: 3,
     alsoHighlight: ["grid-body"],
+    pinArrow: true,
+    gateHint: "Play yours first",
     body: (
       <>
-        Press <strong>Play yours</strong> to compare your version with the beat —
-        it'll play one time.
+        Press <strong>Play yours</strong> to hear your version next to the beat.
       </>
     ),
     bodyPlaying: (
@@ -321,31 +424,12 @@ const GUIDED_L1_STEPS: TourStep[] = [
       </>
     ),
   },
-  {
-    // Level-1 hand-holding: the submit (Check) stays locked behind the scrim
-    // until the player's grid exactly matches the target. While locked the grid
-    // and both play buttons are lit so they can A/B compare and fill the gaps.
-    // Once it matches, the spotlight moves to Check, which bridges into level 2.
-    target: "check",
-    title: "Match it",
-    requireMatch: true,
-    body: (
-      <>
-        That&apos;s the beat! Press <strong>Check it</strong> to lock in your
-        perfect match, then <strong>Next ▸</strong> for level 2.
-      </>
-    ),
-  },
+  guidedSubmitStep(["play-target", "play-player"]),
 ];
 
-/** Level-2 guided flow segments — intro ends with free build; isolation runs post-submit. */
-export type GuidedSegment = "l2-intro" | "l2-isolation";
-
-/** Post-submit isolation lesson copy depends on how the player did on their first try. */
-export type IsolationVariant = "missed" | "perfectNoPeek" | "perfectWithPeek";
-
-// Guided tutorial, level 2 intro: two sounds + loop, then free build before isolation.
-const GUIDED_L2_INTRO_STEPS: TourStep[] = [
+// Guided tutorial, level 2 — bare bones with two sounds. No isolation, no loop
+// lesson, no overlap: the authored target keeps Boom and Crack on separate steps.
+const GUIDED_L2_STEPS: TourStep[] = [
   {
     target: "stage",
     title: "Two sounds now",
@@ -353,137 +437,114 @@ const GUIDED_L2_INTRO_STEPS: TourStep[] = [
     manualAdvance: true,
     body: (
       <>
-        Your kit has <strong>two</strong> shapes now: Boom and Crack. Same idea —
-        but you have to pick the layers apart.
+        The grid has <strong>two</strong> rows now: Boom and Crack.
+        Listen for where each one lands, then place both.
       </>
     ),
   },
+  guidedSubmitStep(["play-target", "play-player"]),
+];
+
+// Guided tutorial, level 3 — introduces (and forces) layer isolation. The authored
+// target stacks Boom + Crack on one step, so the player must hear the overlap first,
+// then focus a layer to pick the stacked sounds apart before matching.
+const GUIDED_L3_STEPS: TourStep[] = [
   {
-    target: "loop",
-    title: "Loop it",
-    advanceOnNextAfterLoop: true,
-    body: (
-      <>
-        Level 1 played each pass once. Tap <strong>Loop</strong> to turn it on —
-        the beat will repeat while you work.
-      </>
-    ),
-    bodyAfterLoop: (
-      <>
-        Loop is on — press <strong>Next</strong> when you&apos;re ready to hear it
-        repeat.
-      </>
-    ),
-  },
-  {
-    target: "loop-anchor-column",
-    title: "Looping the beat",
+    target: "overlap-column",
+    title: "Two on one step",
+    // Hear the stacked column before isolating — Next unlocks after first play.
     waitForPlaySource: "target",
-    // Level-2 loop-marker lesson: hear the beat once before advancing.
     advanceOnNextAfterPlay: "target",
     alsoHighlight: ["play-target"],
     blockGridPlacement: true,
-    // Arrow must stay on the first column while the player hears the loop marker.
     pinArrow: true,
     arrowAtTarget: true,
+    gateHint: "Play the beat first",
     body: (
       <>
-        Press <strong>Play the beat</strong> and watch the <strong>first column</strong>{" "}
-        flash <strong>orange</strong> each time the beat starts over.
+        On this column, <strong>Boom and Crack play together.</strong> It can be
+        hard to pick them apart when they play at the same time. Press{" "}
+        <strong>Play the beat</strong> and try to hear both of them.
       </>
     ),
     bodyPlaying: (
       <>
-        The orange flash marks when and where the beat restarts. Press <strong>Stop</strong> when
-        you&apos;re done listening.
+        Listen for Boom and Crack on the lit column — they land on the same step.
       </>
     ),
     bodyAfterPlay: (
       <>
-        Press <strong>Next</strong> when you&apos;re ready — or play again to watch the
-        marker.
+        Hard to tell them apart? Press <strong>Continue</strong> — you&apos;ll
+        isolate one layer to hear it alone.
       </>
     ),
   },
   {
-    target: "stage",
-    title: "Your turn",
-    centered: true,
-    manualAdvance: true,
-    body: (
-      <>
-        Listen on loop, place shapes on the grid, then press{" "}
-        <strong>Check it</strong> when you think you&apos;ve got it.
-      </>
-    ),
-  },
-];
-
-/** Interactive isolation step — shared across post-submit variants. */
-function guidedL2IsolationStep(): TourStep {
-  return {
     target: "palette",
     title: "Isolate a layer",
     waitForLayerPeek: true,
-    // Level-2 coaching: the overlap lesson always starts by focusing Boom.
     requireIsolateSound: "bass",
+    pinArrow: true,
+    gateHint: "Focus Boom, then play the beat",
     body: (
       <>
-        Tap <strong>Boom</strong> in <strong>Your kit</strong> to focus that layer,
+        Tap <strong>Boom</strong> in <strong>Your kit</strong> to focus that sound,
         then press <strong>Play the beat</strong> to hear it on its own.
       </>
     ),
     bodyArmed: (
       <>
-        Layer focused — now press <strong>Play the beat</strong> to hear just
-        that instrument.
+        Layer focused — now press <strong>Play the beat</strong> to hear just that
+        instrument.
       </>
     ),
     bodyDone: (
       <>
-        You&apos;re currently hearing <strong>only the Booms</strong> in the target beat. try counting
-        how many booms you hear in one loop of the beat.
+        Now you&apos;re hearing <strong>only the Booms</strong>. Try counting how many you hear to help you!
       </>
     ),
-  };
-}
+  },
+  {
+    // L3: teach clearing focus before Match it — Next locked until Boom is unfocused.
+    target: "palette",
+    title: "Clear the focus",
+    waitForClearIsolate: true,
+    requireIsolateSound: "bass",
+    pinArrow: true,
+    gateHint: "Tap Boom again to unfocus",
+    body: (
+      <>
+        Tap <strong>Boom</strong> again in <strong>Your kit</strong> to clear the
+        focus — you&apos;ll hear the full beat again when you play.
+      </>
+    ),
+    bodyDone: (
+      <>
+        Focus cleared. Press <strong>Next</strong> when you&apos;re ready to match
+        the beat.
+      </>
+    ),
+  },
+  guidedSubmitStep(["play-target", "play-player", "palette"]),
+];
 
-/** Preamble copy for the post-submit isolation lesson (variant-specific). */
-function guidedL2IsolationPreamble(variant: IsolationVariant): TourStep {
-  const bodies: Record<IsolationVariant, ReactNode> = {
-    missed: (
-      <>
-        Not quite — when Boom and Crack land on the <strong>same step</strong>,
-        it&apos;s easy to miss one. Try <strong>focusing a layer</strong> to hear
-        each sound separately.
-      </>
-    ),
-    perfectNoPeek: (
-      <>
-        Perfect match! Here&apos;s a pro tip for tougher beats: you can{" "}
-        <strong>focus a layer</strong> to hear one shape at a time while the beat
-        plays.
-      </>
-    ),
-    perfectWithPeek: (
-      <>
-        You nailed it — and you already figured out layer focus. Let&apos;s walk
-        through what that does so you can use it on harder levels.
-      </>
-    ),
-  };
-  return {
+// Guided tutorial, level 4 — the last guided level. Notes the faster tempo and, on
+// phone, teaches the grid layout toggle (which first appears here). No Match-it
+// gate — after the wrap lesson (or the intro on desktop) they're free to play.
+const GUIDED_L4_STEPS: TourStep[] = [
+  {
     target: "stage",
-    title: variant === "missed" ? "Catch what you missed" : "Focus a layer",
+    title: "Picking up speed",
     centered: true,
     manualAdvance: true,
-    body: bodies[variant],
-  };
-}
-
-function guidedL2IsolationSteps(variant: IsolationVariant): TourStep[] {
-  return [guidedL2IsolationPreamble(variant), guidedL2IsolationStep()];
-}
+    body: (
+      <>
+        Beats get <strong>faster and busier</strong> from here. Same game — listen,
+        focus a layer when sounds overlap, and match it.
+      </>
+    ),
+  },
+];
 
 /** Phone-only explainer: tap the layout toggle, then spotlight the grid in stacked mode. */
 const MOBILE_SCROLL_VIEW_STEP: TourStep = {
@@ -493,6 +554,7 @@ const MOBILE_SCROLL_VIEW_STEP: TourStep = {
   blockGridPlacement: true,
   pinArrow: true,
   calloutBelow: true,
+  gateHint: "Tap the layout button",
   body: (
     <>
       The grid can scroll sideways on a small screen. Tap this button to switch to{" "}
@@ -507,9 +569,20 @@ const MOBILE_SCROLL_VIEW_STEP: TourStep = {
   ),
 };
 
-/** Insert the scroll-view lesson before Loop it on level-2 intro (phone only). */
-function injectL2MobileScrollStep(steps: TourStep[]): TourStep[] {
-  return [...steps.slice(0, 1), MOBILE_SCROLL_VIEW_STEP, ...steps.slice(1)];
+/** L4 phone finale: same wrap lesson, but it&apos;s the last card — Got it frees them. */
+const MOBILE_L4_LAYOUT_STEP: TourStep = {
+  ...MOBILE_SCROLL_VIEW_STEP,
+  bodyAfterLayoutToggle: (
+    <>
+      That&apos;s the stacked view — both rows visible without scrolling. The top row plays first, then the bottom row. Press{" "}
+      <strong>Got it</strong> when you&apos;re ready to play.
+    </>
+  ),
+};
+
+/** L4 phone: intro + layout-toggle lesson (last step — no Match it after). */
+function injectL4MobileScrollStep(steps: TourStep[]): TourStep[] {
+  return [...steps, MOBILE_L4_LAYOUT_STEP];
 }
 
 /** Non-guided daily tour: scroll lesson after row-label preview, before tap-to-place. */
@@ -522,8 +595,6 @@ interface TourStepOptions {
   level: number;
   canPeek: boolean;
   isMobile: boolean;
-  guidedSegment?: GuidedSegment;
-  isolationVariant?: IsolationVariant;
 }
 
 function getTourSteps({
@@ -531,17 +602,13 @@ function getTourSteps({
   level,
   canPeek,
   isMobile,
-  guidedSegment,
-  isolationVariant = "missed",
 }: TourStepOptions): TourStep[] {
   if (guided) {
-    if (level <= 1) {
-      return GUIDED_L1_STEPS;
-    }
-    if (guidedSegment === "l2-isolation") {
-      return guidedL2IsolationSteps(isolationVariant);
-    }
-    return isMobile ? injectL2MobileScrollStep(GUIDED_L2_INTRO_STEPS) : GUIDED_L2_INTRO_STEPS;
+    if (level <= 1) return GUIDED_L1_STEPS;
+    if (level === 2) return GUIDED_L2_STEPS;
+    if (level === 3) return GUIDED_L3_STEPS;
+    // Level 4 (and any later guided launch): teach the layout toggle on phone, then end.
+    return isMobile ? injectL4MobileScrollStep(GUIDED_L4_STEPS) : GUIDED_L4_STEPS;
   }
   // Non-guided (daily "Try isolating a layer →" link): in-place tour on the puzzle screen.
   const base = isMobile ? injectMobileScrollStep(BASE_TOUR_STEPS) : BASE_TOUR_STEPS;
@@ -651,26 +718,29 @@ function deriveArrow(
   return null;
 }
 
-/** Fallback arrow when placeCallout overlap logic would hide it — keeps the loop-marker
- *  column pointed at while Play/Stop text reflows during the level-2 beat-1 lesson. */
+/** Fallback when deriveArrow can't sit on a clear callout edge (callout overlaps the
+ *  hole). Pin to the target itself — never park on the card top pointing into empty
+ *  sky (Place & remove / Hear yours regressions on tall desktop callouts). */
 function fallbackArrow(
   rect: TargetRect,
   vw: number,
   vh: number,
   arrowSize = ARROW_SIZE,
-  calloutTop?: number
+  calloutTop?: number,
+  calloutH?: number
 ): ArrowSpec {
+  if (calloutTop != null && calloutH != null) {
+    return targetPinnedArrow(rect, calloutTop, calloutH, vw, vh, arrowSize);
+  }
   const half = arrowSize / 2;
   const m = 8;
   const tCx = rect.left + rect.width / 2;
-  const tBottom = rect.top + rect.height;
+  const tTop = rect.top;
   const clampX = (x: number) => clamp(x, m, vw - arrowSize - m);
   const clampY = (y: number) => clamp(y, m, vh - arrowSize - m);
   return {
-    dir: "up",
-    top: clampY(
-      calloutTop != null ? calloutTop - arrowSize - ARROW_NUDGE : tBottom + ARROW_NUDGE
-    ),
+    dir: "down",
+    top: clampY(tTop - arrowSize - ARROW_NUDGE),
     left: clampX(tCx - half),
   };
 }
@@ -734,7 +804,7 @@ function resolveTourArrow(
   }
   return (
     deriveArrow(calloutTop, calloutLeft, cw, calloutH, rect, vw, vh, arrowSize) ??
-    fallbackArrow(rect, vw, vh, arrowSize, calloutTop)
+    fallbackArrow(rect, vw, vh, arrowSize, calloutTop, calloutH)
   );
 }
 
@@ -773,19 +843,34 @@ function placeCallout(
     : Math.min(CALLOUT_W, vw - margin * 2);
 
   if (opts.forceTop) {
+    const top = minTop;
+    const left = clampCalloutLeft((vw - cw) / 2, cw, vw, margin);
+    // Desktop Match-it still wants a pointer at the grid (pinArrow) even when
+    // top-docked — forceTop used to drop the arrow entirely.
+    const arrow = rect
+      ? resolveTourArrow(rect, top, left, cw, calloutH, vw, vh, arrowSize, opts)
+      : null;
     return {
-      top: minTop,
-      left: clampCalloutLeft((vw - cw) / 2, cw, vw, margin),
+      top,
+      left,
       maxWidth: cw,
-      arrow: null,
+      arrow,
     };
   }
 
-  // L1 Match-it / L2 loop-marker on phone: park over the step grid so Play the
-  // beat stays visible and tappable while the first column stays in view.
+  // Match-it / column+Play: prefer sitting *under* the measured hole so grid cells
+  // stay tappable; only overlap the hole when the viewport is too short (phone) —
+  // Play the beat stays clear either way.
   if (opts.forceBottom) {
-    const top = Math.max(minTop, vh - calloutH - safeBottom);
     const left = clampCalloutLeft((vw - cw) / 2, cw, vw, margin);
+    const arrowPad =
+      opts.calloutBelow || opts.pinArrow ? arrowSize + ARROW_NUDGE : 0;
+    const underTop =
+      rect != null ? rect.top + rect.height + gap + arrowPad : null;
+    const top =
+      underTop != null && underTop + calloutH <= vh - safeBottom
+        ? underTop
+        : Math.max(minTop, vh - calloutH - safeBottom);
     const arrow = rect
       ? resolveTourArrow(rect, top, left, cw, calloutH, vw, vh, arrowSize, opts)
       : null;
@@ -1133,29 +1218,23 @@ interface HowToPlayTourProps {
   canPeek: boolean;
   /** Guided practice tutorial (launched from "How to play"): level-scripted steps. */
   guided?: boolean;
-  /** Current practice level — selects the level-1 vs level-2 guided step set. */
+  /** Current practice level — selects the guided L1–L4 step set. */
   level?: number;
-  /** Grid step where two target sounds stack, for the level-2 isolation spotlight (-1 = none). */
+  /** Grid step where two target sounds stack, for the level-3 isolation spotlight (-1 = none). */
   overlapStep?: number;
   /** Open directly on the final "Focus a layer" step (used by the daily feedback link). */
   startAtFocusStep?: boolean;
-  /** Level-2 guided segment — intro (pre-build) vs isolation (post-submit). */
-  guidedSegment?: GuidedSegment;
-  /** Drives post-submit isolation preamble copy on level 2. */
-  isolationVariant?: IsolationVariant;
-  /** Fired when a level-2 guided segment finishes via Got it (not early dismiss). */
-  onGuidedSegmentComplete?: (segment: GuidedSegment) => void;
+  /** Submit the current grid — the guided Submit step's Next calls this once the grid is 100%. */
+  onSubmitCheck?: () => void;
+  /** Guided non-submit last step ("Got it") — clears the guided arm without dismissing via ×. */
+  onGuidedComplete?: () => void;
   onStopPlayback: () => void;
   /** Cosmetic grid column index — grid re-renders clobber imperative tour classes. */
   playhead: number;
-  /** Loop toggle state — drives the level-2 "Loop it" interactive step. */
+  /** Loop toggle state (drives the non-guided daily "Loop it" copy swaps). */
   loopPlayback: boolean;
   /** Bumps when the player taps a grid row label — gates the label-preview step. */
   soundPreviewNonce?: number;
-  /** Level-2 guided tour: loop was turned on during the Loop-it step — Puzzle pins it until isolation ends. */
-  onLoopPinned?: () => void;
-  /** True while the active step is the Loop-it step (loop toggle must stay tappable). */
-  onLoopStepActive?: (active: boolean) => void;
   /** Bumps when the player taps the phone layout toggle — gates the scroll-view step. */
   layoutToggleNonce?: number;
   /** Puzzle forces scroll vs stacked while the tour runs (null = player preference). */
@@ -1188,15 +1267,12 @@ export function HowToPlayTour({
   level = 1,
   overlapStep = -1,
   startAtFocusStep,
-  guidedSegment,
-  isolationVariant = "missed",
-  onGuidedSegmentComplete,
+  onSubmitCheck,
+  onGuidedComplete,
   onStopPlayback,
   playhead,
   loopPlayback,
   soundPreviewNonce = 0,
-  onLoopPinned,
-  onLoopStepActive,
   onGridPlacementBlocked,
   onGridDimCells,
   onGridGhostCells,
@@ -1209,12 +1285,16 @@ export function HowToPlayTour({
   const [playPhase, setPlayPhase] = useState<PlayPhase>("idle");
   /** advanceOnNextAfterPlay steps: Next stays disabled until the first play tap. */
   const [hasPlayedOnStep, setHasPlayedOnStep] = useState(false);
+  /** waitForLayerPeek: sticky once they've heard a focused layer (survives one-shot stop). */
+  const [hasHeardLayerPeekOnStep, setHasHeardLayerPeekOnStep] = useState(false);
   /** advanceOnNextAfterLoop steps: Next stays disabled until loop flips on. */
   const [hasLoopedOnStep, setHasLoopedOnStep] = useState(false);
   /** advanceOnNextAfterLabelPreview steps: Next stays disabled until a label tap. */
   const [hasPreviewedLabel, setHasPreviewedLabel] = useState(false);
   /** advanceOnNextAfterLayoutToggle steps: Next stays disabled until wrap is tapped. */
   const [hasToggledLayoutOnStep, setHasToggledLayoutOnStep] = useState(false);
+  /** Tooltip above the footer when the player taps a gated (disabled) Next. */
+  const [gateTip, setGateTip] = useState<string | null>(null);
   const labelPreviewBaseline = useRef(0);
   const layoutToggleBaseline = useRef(0);
   /** Tour layout override applies once per step — don't fight a manual wrap toggle. */
@@ -1248,10 +1328,8 @@ export function HowToPlayTour({
         level,
         canPeek,
         isMobile,
-        guidedSegment,
-        isolationVariant,
       }),
-    [guided, level, canPeek, isMobile, guidedSegment, isolationVariant]
+    [guided, level, canPeek, isMobile]
   );
 
   const current = steps[step] ?? steps[0];
@@ -1272,6 +1350,11 @@ export function HowToPlayTour({
   const layerPeekArmed = current.requireIsolateSound
     ? isolatedSounds.has(current.requireIsolateSound)
     : isolatedSounds.size > 0;
+  // Clear-focus step: done once the required (or any) layer is no longer isolated.
+  const clearIsolateDone = Boolean(current.waitForClearIsolate) &&
+    (current.requireIsolateSound
+      ? !isolatedSounds.has(current.requireIsolateSound)
+      : isolatedSounds.size === 0);
   const layoutToggleLit = Boolean(current.advanceOnNextAfterLayoutToggle);
 
   // Layer peek: palette to arm, then transport to play with the filter active.
@@ -1282,9 +1365,14 @@ export function HowToPlayTour({
       return hasToggledLayoutOnStep ? "grid" : "grid-layout-toggle";
     }
     if (current.waitForLayerPeek) {
-      if (layerPeekArmed && source !== "target") return "play-target";
+      // Kit stays primary so the callout doesn't jump when playback starts/stops;
+      // Play is also-lit once armed (see effectiveAlsoHighlight) so they can re-listen.
+      if (layerPeekArmed && source !== "target" && !hasHeardLayerPeekOnStep) {
+        return "play-target";
+      }
       return "palette";
     }
+    // Clear-focus and other palette steps keep the kit spotlit.
     return current.target;
   }, [
     placementsLocked,
@@ -1295,6 +1383,7 @@ export function HowToPlayTour({
     current.target,
     source,
     layerPeekArmed,
+    hasHeardLayerPeekOnStep,
   ]);
 
   // Stacked-view / loop-marker steps: block grid taps. useLayoutEffect so Puzzle
@@ -1318,13 +1407,23 @@ export function HowToPlayTour({
   ]);
 
   // While gated, spotlight only the grid (don't also-light the inert control). On
-  // the match gate, also light both play buttons so they can A/B compare freely.
-  // Memoized so the highlight effect doesn't thrash on every grid edit.
+  // the match gate, keep the submit step's alsoHighlight (play buttons ± palette).
+  // Layer-peek: once Boom is focused, also light Play so they can hear (and re-hear)
+  // without the callout leaving the kit.
   const effectiveAlsoHighlight: TourTarget[] | undefined = useMemo(() => {
     if (placementsLocked) return undefined;
-    if (matchLocked) return ["play-target", "play-player"];
+    if (current.waitForLayerPeek && layerPeekArmed) {
+      const extra = new Set<TourTarget>(current.alsoHighlight ?? []);
+      extra.add("play-target");
+      return [...extra];
+    }
     return current.alsoHighlight;
-  }, [placementsLocked, matchLocked, current.alsoHighlight]);
+  }, [
+    placementsLocked,
+    current.alsoHighlight,
+    current.waitForLayerPeek,
+    layerPeekArmed,
+  ]);
 
   // Callout placement must clear every lit control, not just the primary target
   // (e.g. Match it on phone also spotlights Play the beat + Play yours).
@@ -1345,41 +1444,79 @@ export function HowToPlayTour({
     const centered = Boolean(current.centered);
     const tourCompact = tourCompactLayout;
     const layoutTogglePhase = layoutToggleLit && !hasToggledLayoutOnStep;
-    // Level-2 loop-marker lesson also spotlights Play the beat — bottom-dock on
-    // phone so the card cannot top-dock over the transport row.
-    const loopMarkerLesson =
-      effectiveTarget === "loop-anchor-column" &&
+    // Column + Play lessons (L2 loop-marker / L3 overlap hear): also spotlight Play
+    // the beat — bottom-dock on phone so the card cannot top-dock over transport.
+    // The column is view-only (blockGridPlacement); Play is the interactive control.
+    const columnWithPlayLesson =
+      (effectiveTarget === "loop-anchor-column" ||
+        effectiveTarget === "overlap-column") &&
       Boolean(effectiveAlsoHighlight?.includes("play-target"));
-    const compactBottomDock =
-      tourCompact && (matchLocked || loopMarkerLesson);
-    // Match-it / loop-marker bottom-dock: measure the grid band only, not play buttons.
-    const rect = centered
-      ? null
-      : compactBottomDock
-        ? measureTarget(
-            loopMarkerLesson ? "loop-anchor-column" : "grid-body",
-            overlapStep,
-            requiredIsolateSound
-          )
-        : matchLocked
-          ? measureTargetUnion(spotlightTargets, overlapStep, requiredIsolateSound) ??
-            measureTarget(effectiveTarget, overlapStep, requiredIsolateSound)
-          : effectiveAlsoHighlight?.length
-            ? measureTargetUnion(spotlightTargets, overlapStep, requiredIsolateSound) ??
-              measureTarget(effectiveTarget, overlapStep, requiredIsolateSound)
-            : measureTarget(effectiveTarget, overlapStep, requiredIsolateSound);
+    // Isolate step: kit is primary, Play also-lit for re-listen — measure kit only
+    // so the callout stays put when they press Play again.
+    const layerPeekWithPlay =
+      effectiveTarget === "palette" &&
+      Boolean(effectiveAlsoHighlight?.includes("play-target"));
 
     if (!calloutRef.current) return;
     const calloutEl = calloutRef.current;
     const vw = window.innerWidth;
     const vh = window.innerHeight;
     const ch = calloutEl.offsetHeight || (tourCompact ? 130 : 180);
+    const gap = tourCompact ? 10 : CALLOUT_GAP;
+    const minTop = tourCompact ? compactMinTop(gap) : 16;
+
+    // Desktop Match-it: top-dock only while the card fits above Play the beat /
+    // Play yours. Tall coaching copy ("missing N shapes") must flip to bottom-dock
+    // or it buries those buttons (L1 Match audit).
+    const playBand =
+      matchLocked && !tourCompactLayout
+        ? measureTargetUnion(
+            (effectiveAlsoHighlight ?? []).filter(
+              (t) => t === "play-target" || t === "play-player"
+            ),
+            overlapStep,
+            requiredIsolateSound
+          )
+        : null;
+    const spaceAbovePlay = playBand
+      ? playBand.top - minTop - gap
+      : Number.POSITIVE_INFINITY;
+    const matchTopDock =
+      matchLocked && !tourCompactLayout && ch <= spaceAbovePlay;
+    const matchBottomDock =
+      (matchLocked && tourCompactLayout) ||
+      (matchLocked && !tourCompactLayout && !matchTopDock);
+    const compactBottomDock =
+      matchBottomDock || (tourCompactLayout && columnWithPlayLesson);
+    // Measure the primary control only when also-lit regions are decorative spotlights
+    // (Hear yours lights the grid too — unioning it aimed the arrow at empty cells).
+    const measurePrimaryOnly =
+      columnWithPlayLesson ||
+      layerPeekWithPlay ||
+      Boolean(current.pinArrow && !matchLocked && effectiveAlsoHighlight?.length);
+    const rect = centered
+      ? null
+      : compactBottomDock
+        ? measureTarget(
+            columnWithPlayLesson ? effectiveTarget : "grid-body",
+            overlapStep,
+            requiredIsolateSound
+          )
+        : matchLocked
+          ? measureTarget("grid-body", overlapStep, requiredIsolateSound)
+          : measurePrimaryOnly
+            ? measureTarget(effectiveTarget, overlapStep, requiredIsolateSound)
+            : effectiveAlsoHighlight?.length
+              ? measureTargetUnion(spotlightTargets, overlapStep, requiredIsolateSound) ??
+                measureTarget(effectiveTarget, overlapStep, requiredIsolateSound)
+              : measureTarget(effectiveTarget, overlapStep, requiredIsolateSound);
+
     setCalloutStyle(
       placeCallout(rect, ch, vw, vh, centered, {
         compact: tourCompact,
-        // Row-label step: top-dock — the grid sits low and side-docking clips the card.
-        forceTop: effectiveTarget === "grid-labels",
-        // Phone: bottom-dock over the grid — play buttons must stay clear.
+        // Row-label step + short desktop Match-it: pin under the header.
+        forceTop: effectiveTarget === "grid-labels" || matchTopDock,
+        // Phone Match-it / tall desktop Match-it / phone column+Play: bottom-dock.
         forceBottom: compactBottomDock,
         // Layout-toggle pins only before wrap; loop-marker pins for the whole step.
         pinArrow:
@@ -1411,8 +1548,63 @@ export function HowToPlayTour({
     if (current.centered) return;
     // Row-label step: don't scroll the grid — scrollIntoView disturbs phone scroll layout.
     if (effectiveTarget === "grid-labels") return;
-    const els = resolveTourElements(effectiveTarget, overlapStep, requiredIsolateSound);
-    els[0]?.scrollIntoView({ block: "nearest", behavior: "auto" });
+    // Kit / play / layout-toggle: center so a bottom-docked card can't leave the
+    // press target only barely on-screen (phone L3 Isolate: Boom sat 1px under the fold).
+    const centerBlock =
+      effectiveTarget === "palette" ||
+      effectiveTarget === "play-target" ||
+      effectiveTarget === "play-player" ||
+      effectiveTarget === "grid-layout-toggle";
+
+    const ensureVisible = () => {
+      // Re-query each pass — phone scroll layout remounts cells after the tour
+      // forces scroll on L1–L3, so a captured node goes stale and won't pan.
+      const el = resolveTourElements(
+        effectiveTarget,
+        overlapStep,
+        requiredIsolateSound
+      )[0];
+      if (!el) return;
+
+      // Phone scroll-mode how-to: L3 overlap column can sit past the right edge —
+      // pan the grid wrap horizontally before measuring document scroll.
+      const gridWrap = el.closest<HTMLElement>(".grid-wrap--scroll");
+      if (gridWrap && gridWrap.scrollWidth > gridWrap.clientWidth + 2) {
+        const cellRect = el.getBoundingClientRect();
+        const wrapRect = gridWrap.getBoundingClientRect();
+        const pad = 12;
+        if (cellRect.left < wrapRect.left + pad) {
+          gridWrap.scrollLeft += cellRect.left - wrapRect.left - pad;
+        } else if (cellRect.right > wrapRect.right - pad) {
+          gridWrap.scrollLeft += cellRect.right - wrapRect.right + pad;
+        }
+      }
+
+      const r = el.getBoundingClientRect();
+      const vh = window.innerHeight;
+      const margin = centerBlock ? 72 : 16;
+      if (r.top >= margin && r.bottom <= vh - margin) return;
+      // Document scroll is unlocked while .tour-callout is mounted (see global.css
+      // :has rule). Prefer scrollingElement.scrollBy — window.scrollBy is a no-op
+      // when height:100% leaves no scrollport (phone L3 Isolate: Boom at y=840/839).
+      const scroller = document.scrollingElement ?? document.documentElement;
+      const targetMid = centerBlock
+        ? vh * 0.42
+        : Math.min(Math.max(r.top, margin), vh - margin);
+      const delta = r.top + r.height / 2 - targetMid;
+      if (Math.abs(delta) > 4) {
+        scroller.scrollBy({ top: delta, left: 0, behavior: "auto" });
+      } else {
+        el.scrollIntoView({
+          block: centerBlock ? "center" : "nearest",
+          behavior: "auto",
+        });
+      }
+    };
+
+    ensureVisible();
+    // Second pass after callout/palette layout settles.
+    requestAnimationFrame(() => requestAnimationFrame(ensureVisible));
   }, [current.centered, effectiveTarget, overlapStep, requiredIsolateSound]);
 
   // Reset tour state and silence audio on open (not on every render while open).
@@ -1422,9 +1614,11 @@ export function HowToPlayTour({
       setStep(startAtFocusStep && canPeek ? steps.length - 1 : 0);
       setPlayPhase("idle");
       setHasPlayedOnStep(false);
+      setHasHeardLayerPeekOnStep(false);
       setHasLoopedOnStep(false);
       setHasPreviewedLabel(false);
       setHasToggledLayoutOnStep(false);
+      setGateTip(null);
       labelPreviewBaseline.current = soundPreviewNonce;
       layoutToggleBaseline.current = layoutToggleNonce;
       scrollHintStepRequested.current = -1;
@@ -1432,9 +1626,23 @@ export function HowToPlayTour({
     prevOpen.current = open;
   }, [open, onStopPlayback, startAtFocusStep, canPeek, steps.length, soundPreviewNonce, layoutToggleNonce]);
 
-  // Phone grid: level-2 intro stacks rows (sticky scroll labels break tour
-  // hit-testing). Level 1 keeps horizontal scroll for the whole walkthrough so
-  // the layout toggle stays lit and the 4-step bar does not duplicate rows.
+  // Clear the disabled-Next tip whenever the player moves between steps.
+  useEffect(() => {
+    setGateTip(null);
+  }, [step]);
+
+  // Layer-peek lesson needs Focus → Play in order. Stop any carry-over from the
+  // prior "hear the beat" step so arming mid-playback can't unlock Next early.
+  useEffect(() => {
+    if (!open || !current.waitForLayerPeek) return;
+    onStopPlayback();
+    setPlayPhase("idle");
+  }, [open, step, current.waitForLayerPeek, onStopPlayback]);
+
+  // Phone grid during how-to: L1–L3 force scroll so the bar reads as one timeline
+  // (auto-wrap 8+8 is harder to learn). Do not gate on isMobile — landscape /
+  // mid-width viewports still auto-wrap without this. Layout-toggle lesson still
+  // drives scroll → stacked; after that, clear the override so preference/toggle win.
   useEffect(() => {
     if (!open) {
       onTourPhoneLayout?.(null);
@@ -1443,7 +1651,7 @@ export function HowToPlayTour({
     }
     const layoutKey = layoutToggleLit
       ? `${step}:layout-toggle:${hasToggledLayoutOnStep}`
-      : `${step}`;
+      : `${step}:guided-${guided}-l${level}`;
     if (tourLayoutKeyApplied.current === layoutKey) return;
     tourLayoutKeyApplied.current = layoutKey;
 
@@ -1452,12 +1660,9 @@ export function HowToPlayTour({
       onTourPhoneLayout?.(decided);
       return;
     }
-    if (isMobile && guided && level === 1) {
+    // Feature: how-to L1–L3 — scrollable step grid (no layout toggle yet).
+    if (guided && level <= 3) {
       onTourPhoneLayout?.("scroll");
-      return;
-    }
-    if (isMobile && guided && level > 1) {
-      onTourPhoneLayout?.("stacked");
       return;
     }
     onTourPhoneLayout?.(null);
@@ -1465,7 +1670,7 @@ export function HowToPlayTour({
     open,
     layoutToggleLit,
     hasToggledLayoutOnStep,
-    isMobile,
+    step,
     guided,
     level,
     onTourPhoneLayout,
@@ -1492,6 +1697,21 @@ export function HowToPlayTour({
     setPlayPhase("idle");
     setHasPlayedOnStep(false);
   }, [open, step, current.waitForPlaySource]);
+
+  // Layer-peek gate: clear the sticky "heard it" flag when entering the step.
+  useEffect(() => {
+    if (!open || !current.waitForLayerPeek) return;
+    setHasHeardLayerPeekOnStep(false);
+  }, [open, step, current.waitForLayerPeek]);
+
+  // Latch once they've heard a focused layer during target playback — stays true
+  // after one-shot stop so bodyDone + Next don't bounce back to the arm/play copy.
+  useEffect(() => {
+    if (!open || !current.waitForLayerPeek) return;
+    if (source === "target" && layerPeekArmed) {
+      setHasHeardLayerPeekOnStep(true);
+    }
+  }, [open, step, current.waitForLayerPeek, source, layerPeekArmed]);
 
   // Reset loop gate when entering the Loop-it step.
   useEffect(() => {
@@ -1547,7 +1767,7 @@ export function HowToPlayTour({
     playPhase,
   ]);
 
-  // Level-2 loop lesson: record loop-on for the Next gate and pin loop in Puzzle.
+  // Loop-it step: record loop-on for the Next gate (non-guided daily tour).
   const prevLoopPlayback = useRef(loopPlayback);
   useEffect(() => {
     if (!open || !current.advanceOnNextAfterLoop) {
@@ -1556,14 +1776,9 @@ export function HowToPlayTour({
     }
     if (loopPlayback && !prevLoopPlayback.current) {
       setHasLoopedOnStep(true);
-      onLoopPinned?.();
     }
     prevLoopPlayback.current = loopPlayback;
-  }, [open, step, current.advanceOnNextAfterLoop, loopPlayback, onLoopPinned]);
-
-  useLayoutEffect(() => {
-    onLoopStepActive?.(open && Boolean(current.advanceOnNextAfterLoop));
-  }, [open, step, current.advanceOnNextAfterLoop, onLoopStepActive]);
+  }, [open, step, current.advanceOnNextAfterLoop, loopPlayback]);
 
   // Leaving a play/loop/label step must clear playPhase so later play steps start clean.
   useEffect(() => {
@@ -1627,6 +1842,14 @@ export function HowToPlayTour({
   useLayoutEffect(() => {
     if (!open) return;
     scrollTargetIntoView();
+    // Phone L1–L3 how-to forces scroll after first paint (cells remount) — a later
+    // pass pans the overlap column into the horizontal viewport.
+    const t1 = window.setTimeout(() => scrollTargetIntoView(), 120);
+    const t2 = window.setTimeout(() => scrollTargetIntoView(), 280);
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+    };
   }, [open, step, scrollTargetIntoView]);
 
   // Keep the callout + arrow glued to the target on scroll/resize/placement, but
@@ -1712,12 +1935,19 @@ export function HowToPlayTour({
     };
   }, [open, step]);
 
+  // Auto-hide the gate tip after a short beat so it doesn't stick around.
+  useEffect(() => {
+    if (!gateTip) return;
+    const t = window.setTimeout(() => setGateTip(null), 2500);
+    return () => window.clearTimeout(t);
+  }, [gateTip]);
+
   if (!open) return null;
 
+  // Live while focused-target is playing; sticky after so one-shot stop keeps bodyDone + Next.
   const layerPeekDone =
     Boolean(current.waitForLayerPeek) &&
-    source === "target" &&
-    layerPeekArmed;
+    (hasHeardLayerPeekOnStep || (source === "target" && layerPeekArmed));
 
   const body = (() => {
     // Placement-gate helper copy is for transport steps (Hear yours). Step 4
@@ -1730,21 +1960,17 @@ export function HowToPlayTour({
       );
     }
     if (matchLocked) {
-      return (
-        <>
-          Hmm — that doesn&apos;t sound quite right. You&apos;re missing{" "}
-          <strong>
-            {missingCount} shape{missingCount === 1 ? "" : "s"}
-          </strong>
-          . Compare with the play buttons, then fill the gaps.
-        </>
-      );
+      return matchGateFeedback(missingCount, extraCount);
     }
     if (current.waitForLayerPeek) {
       if (layerPeekDone && current.bodyDone) return current.bodyDone;
       if (layerPeekArmed && source !== "target") {
         return current.bodyArmed ?? current.body;
       }
+      return current.body;
+    }
+    if (current.waitForClearIsolate) {
+      if (clearIsolateDone && current.bodyDone) return current.bodyDone;
       return current.body;
     }
     if (current.waitForPlaySource && playPhase === "playing" && current.bodyPlaying) {
@@ -1780,23 +2006,41 @@ export function HowToPlayTour({
   // until the player performs the highlighted action.
   const nextGateLocked =
     placementsLocked ||
+    matchLocked ||
     (Boolean(current.advanceOnNextAfterPlay) && !hasPlayedOnStep) ||
     (Boolean(current.advanceOnNextAfterLoop) && !hasLoopedOnStep) ||
     (Boolean(current.advanceOnNextAfterLabelPreview) && !hasPreviewedLabel) ||
     (Boolean(current.advanceOnNextAfterLayoutToggle) && !hasToggledLayoutOnStep) ||
-    (Boolean(current.waitForLayerPeek) && !layerPeekDone);
+    (Boolean(current.waitForLayerPeek) && !layerPeekDone) ||
+    (Boolean(current.waitForClearIsolate) && !clearIsolateDone);
 
-  const showGotIt = isLast && !current.requireMatch;
-  const showNext = !isLast;
-  const nextDisabled = nextGateLocked;
-  const gotItDisabled = nextGateLocked;
+  // Submit (Match it) is the last step on guided levels — keep Next as the submit
+  // trigger instead of swapping to Got it (which used to leave Match it with no footer).
+  const submitStep = Boolean(current.requireMatch);
+  const showGotIt = isLast && !submitStep;
+  const showNext = !isLast || submitStep;
 
   const handleComplete = () => {
-    if (guided && guidedSegment && onGuidedSegmentComplete) {
-      onGuidedSegmentComplete(guidedSegment);
+    if (guided && onGuidedComplete) {
+      onGuidedComplete();
     } else {
       onClose();
     }
+  };
+
+  // Disabled Next still receives clicks (aria-disabled + class, not native disabled)
+  // so we can pop the gate tip; unlocked Next advances or submits.
+  const handleNextClick = () => {
+    if (nextGateLocked) {
+      setGateTip(current.gateHint ?? "Finish this step to continue");
+      return;
+    }
+    setGateTip(null);
+    if (submitStep) {
+      onSubmitCheck?.();
+      return;
+    }
+    setStep((s) => s + 1);
   };
 
   // Render inside Puzzle's <main> (not as an .app sibling) so spotlight targets
@@ -1807,7 +2051,9 @@ export function HowToPlayTour({
 
       <div
         ref={calloutRef}
-        className={`tour-callout howto${tourCompactLayout ? " tour-callout--compact" : ""}`}
+        className={`tour-callout howto${tourCompactLayout ? " tour-callout--compact" : ""}${
+          matchLocked ? " howto--match-gate" : ""
+        }`}
         role="dialog"
         aria-modal="true"
         aria-label="How to play"
@@ -1842,6 +2088,11 @@ export function HowToPlayTour({
         </div>
 
         <div className="howto__footer">
+          {gateTip && (
+            <div className="howto__gate-tip" role="status">
+              {gateTip}
+            </div>
+          )}
           {!isFirst && (
             <button
               type="button"
@@ -1855,7 +2106,7 @@ export function HowToPlayTour({
             <button
               type="button"
               className="btn btn--primary"
-              disabled={gotItDisabled}
+              disabled={nextGateLocked}
               onClick={handleComplete}
             >
               Got it
@@ -1864,11 +2115,11 @@ export function HowToPlayTour({
           {showNext && (
             <button
               type="button"
-              className="btn btn--primary"
-              disabled={nextDisabled}
-              onClick={() => setStep((s) => s + 1)}
+              className={`btn btn--primary${nextGateLocked ? " btn--disabled" : ""}`}
+              aria-disabled={nextGateLocked || undefined}
+              onClick={handleNextClick}
             >
-              {isFirst ? "Continue" : "Next"}
+              {submitStep ? "Check it" : isFirst ? "Continue" : "Next"}
             </button>
           )}
         </div>

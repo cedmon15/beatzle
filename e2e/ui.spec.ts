@@ -26,11 +26,12 @@ test("practice intro screen renders and is captured", async ({ page }) => {
   await page.screenshot({ path: shot("01-intro.png"), fullPage: true });
 });
 
-test("building screen renders grid, transport and palette", async ({ page }) => {
+test("building screen renders grid and transport", async ({ page }) => {
   await startPracticeBuilding(page);
 
   await expect(page.getByRole("button", { name: /play the beat/i })).toBeVisible();
-  await expect(page.getByText(/your kit/i).first()).toBeVisible();
+  // Practice L1–L2 hide Your kit (isolation palette starts at L3).
+  await expect(page.locator('[data-tour="palette"]')).toHaveCount(0);
 
   // Place a couple of hits so the grid shows shapes in the screenshot.
   const cells = page.getByRole("button", { name: /step/i });

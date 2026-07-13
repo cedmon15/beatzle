@@ -7,8 +7,6 @@ interface GridLayoutToggleProps {
   mode: PhoneGridLayout;
   onToggle: () => void;
   className?: string;
-  /** L1 how-to tour: show scroll lit and ignore taps. */
-  locked?: boolean;
 }
 
 function ScrollIcon({ className }: { className?: string }) {
@@ -45,10 +43,9 @@ function StackedIcon({ className }: { className?: string }) {
   );
 }
 
-export function GridLayoutToggle({ mode, onToggle, className, locked = false }: GridLayoutToggleProps) {
-  const isScroll = locked || mode === "scroll";
+export function GridLayoutToggle({ mode, onToggle, className }: GridLayoutToggleProps) {
+  const isScroll = mode === "scroll";
   const handleClick = (e: MouseEvent<HTMLButtonElement>) => {
-    if (locked) return;
     onToggle();
     // Drop focus after tap so the accent ring does not look "stuck" on phone.
     e.currentTarget.blur();
@@ -59,16 +56,12 @@ export function GridLayoutToggle({ mode, onToggle, className, locked = false }: 
       className={`grid-layout-btn${isScroll ? " grid-layout-btn--scroll" : ""}${className ? ` ${className}` : ""}`}
       data-tour="grid-layout-toggle"
       aria-pressed={isScroll}
-      aria-disabled={locked || undefined}
-      disabled={locked}
       aria-label={
-        locked
-          ? "Horizontal grid (locked during tutorial)"
-          : isScroll
-            ? "Horizontal grid. Tap for stacked rows."
-            : "Stacked grid. Tap for horizontal scroll."
+        isScroll
+          ? "Horizontal grid. Tap for stacked rows."
+          : "Stacked grid. Tap for horizontal scroll."
       }
-      title={locked ? "Horizontal scroll (tutorial)" : isScroll ? "Horizontal scroll" : "Stacked rows"}
+      title={isScroll ? "Horizontal scroll" : "Stacked rows"}
       onClick={handleClick}
     >
       {isScroll ? (

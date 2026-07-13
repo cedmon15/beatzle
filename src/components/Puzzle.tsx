@@ -18,7 +18,7 @@ import { Palette } from "./Palette";
 import { TransportControls } from "./TransportControls";
 import { LoopIcon } from "./LoopIcon";
 import { ClearIcon } from "./ClearIcon";
-import { HowToPlayTour, type GuidedSegment, type IsolationVariant } from "./HowToPlayTour";
+import { HowToPlayTour } from "./HowToPlayTour";
 import { ResultModal } from "./ResultModal";
 
 // One puzzle screen for both the Daily and Practice modes. Owns game state via
@@ -63,9 +63,6 @@ export function Puzzle({
   const [tourBlocksGridPlacement, setTourBlocksGridPlacement] = useState(false);
   const [tourDimGridCells, setTourDimGridCells] = useState(false);
   const [tourGhostGridCells, setTourGhostGridCells] = useState(false);
-  // Level-2 guided tour: loop stays pinned on after the Loop-it step until isolation ends.
-  const [guidedLoopPinned, setGuidedLoopPinned] = useState(false);
-  const [tourOnLoopStep, setTourOnLoopStep] = useState(false);
   const [soundPreviewNonce, setSoundPreviewNonce] = useState(0);
   const [layoutToggleNonce, setLayoutToggleNonce] = useState(0);
   const [gridScrollHintNonce, setGridScrollHintNonce] = useState(0);
@@ -81,14 +78,9 @@ export function Puzzle({
   const [submittedPhoneLayout, setSubmittedPhoneLayout] =
     useState<PhoneGridLayout | undefined>(undefined);
   // Guided practice tutorial (How to play): the level whose scripted overlay is
-  // armed. Advances 1 → 2 → null so each level's tour shows exactly once — a
-  // Retry back into the same level must NOT replay the walkthrough.
+  // armed. Advances 1 → 2 → 3 → 4 → null so each level's tour shows exactly once —
+  // a Retry back into the same level must NOT replay the walkthrough.
   const [guidedLevel, setGuidedLevel] = useState<number | null>(null);
-  // Level-2 guided flow: intro → free build → isolation lesson → free retry.
-  type GuidedL2Phase = "intro" | "freebuild" | "isolation" | "postIsolation" | null;
-  const [guidedL2Phase, setGuidedL2Phase] = useState<GuidedL2Phase>(null);
-  const [isolationVariant, setIsolationVariant] =
-    useState<IsolationVariant>("missed");
   const lastNonceRef = useRef<number>();
   const {
     config,
@@ -117,7 +109,15 @@ export function Puzzle({
   } = useGame(puzzle);
   const isMobile = useMobileLayout();
   const { mode: phoneGridLayout, setMode: setPhoneGridLayout } = usePhoneGridLayout();
-  const showPhoneGridToggle = isMobile && barSlotsFor(config.steps) >= 16;
+  // Layout toggle is taught on L4: hidden on L1–L3 (those levels always use the
+  // scrollable one-row bar on phone), shown from L4 and on the daily.
+  const showPhoneGridToggle =
+    isMobile &&
+    barSlotsFor(config.steps) >= 16 &&
+    (isDaily || config.level >= 4);
+  // How-to L1–L2: no Your kit panel — placement is per grid row; isolation (and the
+  // palette that teaches it) arrives on L3 with canPeek.
+  const showKitPalette = isDaily || config.level >= 3;
   // Phone: How to play lives in the build row (above transport), same as Daily.
   const helpInBuildRow = isDaily || isMobile;
 
@@ -170,20 +170,22 @@ export function Puzzle({
     lastNonceRef.current = tutorialNonce;
     if (tutorialNonce === 0) return; // initial render, nothing requested yet
     actions.startTutorial(tutorialLevel);
+    // Home/Daily "How to play" arms L1–L4 guided scripts; L5+ falls through to the
+    // generic overlay via launchHowToPlay, so the nonce path stays L1–L4 only.
     setGuidedLevel(tutorialLevel);
-    setGuidedL2Phase(tutorialLevel === 2 ? "intro" : null);
   }, [tutorialNonce, tutorialLevel, actions]);
 
-  // Level 1 hands off to level 2 when the player submits (Score it → result).
-  // Arming level 2 here also disarms level 1, so a Retry on level 1 won't replay.
+  // Guided chain 1→2→3→4→null: arm the next level while the result modal is up so
+  // the tour opens when the player taps "Next ▸". A Retry keeps config.level !==
+  // guidedLevel, so it won't replay. No guidedTourDone flag — submit flips phase
+  // to result, which closes guidedTourOpen on its own.
   useEffect(() => {
-    if (phase === "result" && guidedLevel === 1 && config.level === 1) {
-      setGuidedLevel(2);
-      setGuidedL2Phase("intro");
+    if (phase === "result" && guidedLevel !== null && config.level === guidedLevel) {
+      setGuidedLevel(guidedLevel < 4 ? guidedLevel + 1 : null);
     }
   }, [phase, guidedLevel, config.level]);
 
-  // Step where two target sounds stack — spotlit on the level-2 isolation lesson.
+  // Step where two target sounds stack — spotlit on the level-3 isolation lesson.
   const overlapStep = useMemo(() => {
     for (let s = 0; s < config.steps; s++) {
       let n = 0;
@@ -209,50 +211,38 @@ export function Puzzle({
     return { missingCount: missing, extraCount: extra };
   }, [target, player, config.sounds, config.steps]);
 
-  // Guided overlay: active during L1 and the L2 intro/isolation lessons only.
-  const guidedL2TourActive =
-    guidedLevel === 2 &&
-    (guidedL2Phase === "intro" || guidedL2Phase === "isolation");
+  // Guided overlay: open only while building the armed guided level (L1–L4).
   const guidedTourOpen =
     guidedLevel !== null &&
     phase === "building" &&
-    config.level === guidedLevel &&
-    (guidedLevel !== 2 || guidedL2TourActive);
+    config.level === guidedLevel;
   const tourOpen = showHowToPlay || guidedTourOpen;
-  // L1 guided walkthrough: keep scroll mode and the toggle lit for the whole tour.
-  const lockPhoneLayoutToggle = guidedTourOpen && guidedLevel === 1;
-  const effectivePhoneLayout = showPhoneGridToggle
-    ? lockPhoneLayoutToggle
+  // L1–L3: always the horizontal scroll bar (never auto-wrap 8+8). Phone always;
+  // how-to also forces it on wider viewports so landscape/tablet match. Feature:
+  // early how-to teaches one timeline before L4 introduces the layout toggle.
+  const forceEarlyScroll =
+    config.level <= 3 &&
+    barSlotsFor(config.steps) >= 16 &&
+    (isMobile || guidedTourOpen || tourOpen);
+  const effectivePhoneLayout =
+    tourPhoneLayoutOverride ??
+    (forceEarlyScroll
       ? "scroll"
-      : (tourPhoneLayoutOverride ?? phoneGridLayout)
-    : undefined;
-  // Pin loop only during the L2 intro overlay (after Loop-it) so players can't flip
-  // it off mid-lesson; free build unlocks when they hit Got it on "Your turn".
-  const loopToggleBlocked =
-    guidedLoopPinned &&
-    guidedLevel === 2 &&
-    guidedL2Phase === "intro" &&
-    !tourOnLoopStep;
-  // L1 guided uses the scrim/match gate to block submit — keep Check enabled.
-  // L2 intro/isolation and non-guided overlays disable the button outright.
-  const blockCheck =
-    showHowToPlay ||
-    (guidedLevel === 2 &&
-      (guidedL2Phase === "intro" || guidedL2Phase === "isolation"));
+      : showPhoneGridToggle
+        ? phoneGridLayout
+        : undefined);
+  // Single submit path during guided levels: the tour's Match-it Next calls handleCheck.
+  const blockCheck = showHowToPlay || guidedTourOpen;
 
   const launchHowToPlay = useCallback(() => {
     if (isDaily) {
       onStartTutorial?.();
       return;
     }
-    if (config.level === 1) {
-      actions.startTutorial(1);
-      setGuidedLevel(1);
-      setGuidedL2Phase(null);
-    } else if (config.level === 2) {
-      actions.startTutorial(2);
-      setGuidedLevel(2);
-      setGuidedL2Phase("intro");
+    // Practice L1–L4: arm the guided script for this level. L5+ uses the generic overlay.
+    if (config.level >= 1 && config.level <= 4) {
+      actions.startTutorial(config.level);
+      setGuidedLevel(config.level);
     } else {
       setTourStartAtFocus(false);
       setShowHowToPlay(true);
@@ -266,22 +256,6 @@ export function Puzzle({
     setShowHowToPlay(true);
   }, [actions]);
 
-  const handleGuidedSegmentComplete = useCallback(
-    (segment: GuidedSegment) => {
-      if (segment === "l2-intro") {
-        setGuidedLoopPinned(false);
-        setGuidedL2Phase("freebuild");
-        return;
-      }
-      setGuidedL2Phase("postIsolation");
-    },
-    []
-  );
-
-  const handleLoopPinned = useCallback(() => {
-    setGuidedLoopPinned(true);
-  }, []);
-
   const handleSoundPreview = useCallback(
     (sound: SoundId) => {
       actions.auditionSound(sound);
@@ -291,7 +265,6 @@ export function Puzzle({
   );
 
   const handlePhoneGridLayoutToggle = useCallback(() => {
-    if (lockPhoneLayoutToggle) return;
     const current = tourPhoneLayoutOverride ?? phoneGridLayout;
     const next = current === "scroll" ? "stacked" : "scroll";
     setPhoneGridLayout(next);
@@ -300,46 +273,23 @@ export function Puzzle({
       setTourPhoneLayoutOverride(next);
       setLayoutToggleNonce((n) => n + 1);
     }
-  }, [lockPhoneLayoutToggle, tourPhoneLayoutOverride, phoneGridLayout, setPhoneGridLayout, tourOpen]);
-
-  useEffect(() => {
-    if (guidedLevel === null) setGuidedLoopPinned(false);
-  }, [guidedLevel]);
+  }, [tourPhoneLayoutOverride, phoneGridLayout, setPhoneGridLayout, tourOpen]);
 
   const handleTourClose = useCallback(() => {
     setShowHowToPlay(false);
     setTourStartAtFocus(false);
     setTourPhoneLayoutOverride(null);
-    if (guidedL2Phase === "isolation") {
-      setGuidedLoopPinned(false);
-      setGuidedL2Phase("postIsolation");
-      return;
-    }
     setGuidedLevel(null);
-    setGuidedL2Phase(null);
-    setGuidedLoopPinned(false);
-  }, [guidedL2Phase]);
+  }, []);
+
+  // Non-submit guided endings (Got it) — L4 ends on the intro / wrap lesson;
+  // L1–L3 still end on Match-it submit.
+  const handleGuidedComplete = useCallback(() => {
+    setGuidedLevel(null);
+    setTourPhoneLayoutOverride(null);
+  }, []);
 
   const handleCheck = useCallback(() => {
-    // Level-2 guided free build: defer the result until the isolation lesson runs.
-    if (guidedLevel === 2 && guidedL2Phase === "freebuild") {
-      const perfect = missingCount === 0 && extraCount === 0;
-      const usedPeek = peekedSounds.size > 0;
-      setIsolationVariant(
-        !perfect ? "missed" : usedPeek ? "perfectWithPeek" : "perfectNoPeek"
-      );
-      // Isolation lesson plays the beat on loop; restore loop if they turned it off.
-      if (loopEnabled && !loopPlayback) {
-        actions.toggleLoop();
-      }
-      setGuidedL2Phase("isolation");
-      return;
-    }
-    if (guidedLevel === 2 && guidedL2Phase === "postIsolation") {
-      setGuidedLevel(null);
-      setGuidedL2Phase(null);
-      setGuidedLoopPinned(false);
-    }
     setShowHowToPlay(false);
     // Submit celebration: snapshot the placed shapes BEFORE check() flips the
     // phase, then launch them skyward over the result reveal — scaled back for
@@ -359,19 +309,7 @@ export function Puzzle({
             : [];
       spawnLaunch(scaled);
     }
-  }, [
-    guidedLevel,
-    guidedL2Phase,
-    missingCount,
-    extraCount,
-    peekedSounds.size,
-    loopEnabled,
-    loopPlayback,
-    actions,
-    collectLaunch,
-    spawnLaunch,
-    effectivePhoneLayout,
-  ]);
+  }, [actions, collectLaunch, spawnLaunch, effectivePhoneLayout]);
 
   // Daily post-exhaustion Remix: encode the grid shown as "Your beat" into sandbox.
   const handleRemix = useCallback(() => {
@@ -441,13 +379,6 @@ export function Puzzle({
                 >
                   How to play
                 </button>
-                {showPhoneGridToggle && (
-                  <GridLayoutToggle
-                    mode={effectivePhoneLayout ?? phoneGridLayout}
-                    onToggle={handlePhoneGridLayoutToggle}
-                    locked={lockPhoneLayoutToggle}
-                  />
-                )}
               </div>
             ) : (
               <>
@@ -515,15 +446,13 @@ export function Puzzle({
                   className={`loop-btn${loopPlayback && loopEnabled ? " loop-btn--on" : ""}`}
                   data-tour="loop"
                   aria-pressed={loopEnabled && loopPlayback}
-                  disabled={!loopEnabled || loopToggleBlocked}
+                  disabled={!loopEnabled}
                   aria-label={
                     !loopEnabled
                       ? "Loop unlocks on level 2"
-                      : loopToggleBlocked
-                        ? "Loop locked during tutorial"
-                        : loopPlayback
-                          ? "Loop on. Tap to play once."
-                          : "Loop off. Tap to loop playback."
+                      : loopPlayback
+                        ? "Loop on. Tap to play once."
+                        : "Loop off. Tap to loop playback."
                   }
                   onClick={actions.toggleLoop}
                 >
@@ -537,6 +466,12 @@ export function Puzzle({
                   <span className="build-prompt__tries">
                     {triesRemaining} of {DAILY_MAX_TRIES} tries left
                   </span>
+                )}
+                {showPhoneGridToggle && (
+                  <GridLayoutToggle
+                    mode={effectivePhoneLayout ?? phoneGridLayout}
+                    onToggle={handlePhoneGridLayoutToggle}
+                  />
                 )}
                 <button
                   type="button"
@@ -553,6 +488,7 @@ export function Puzzle({
             <GridWrap
               ref={gridRef}
               data-tour="grid-body"
+              data-phone-layout={effectivePhoneLayout ?? "auto"}
               className={
                 [
                   tourDimGridCells && "grid-wrap--placement-blocked",
@@ -570,7 +506,9 @@ export function Puzzle({
                 phoneLayout={effectivePhoneLayout}
                 scrollHintNonce={gridScrollHintNonce}
                 placementBlocked={tourDimGridCells}
-                deferAutoSwipeHint={tourOpen && showPhoneGridToggle}
+                // Let the load-time bounce run so L1–L3 scroll mode is obvious;
+                // place-step showScrollHint still re-triggers via scrollHintNonce.
+                deferAutoSwipeHint={false}
                 onToggle={
                   phase === "result" || tourBlocksGridPlacement
                     ? undefined
@@ -583,37 +521,39 @@ export function Puzzle({
             </GridWrap>
           </div>
 
-          <div className="panel" data-tour="palette">
-            <div className="panel__head">
-              <span className="label">Your kit</span>
-              <span className="label palette-hint">
-                {paletteHint}
-                {canPeek && (
-                  <span className="peek-pips" aria-hidden="true">
-                    {Array.from({ length: maxPeeks }, (_, i) => (
-                      <span
-                        key={i}
-                        className={
-                          i < peeksRemaining
-                            ? "peek-pip peek-pip--full"
-                            : "peek-pip peek-pip--spent"
-                        }
-                      />
-                    ))}
-                  </span>
-                )}
-              </span>
+          {showKitPalette && (
+            <div className="panel" data-tour="palette">
+              <div className="panel__head">
+                <span className="label">Your kit</span>
+                <span className="label palette-hint">
+                  {paletteHint}
+                  {canPeek && (
+                    <span className="peek-pips" aria-hidden="true">
+                      {Array.from({ length: maxPeeks }, (_, i) => (
+                        <span
+                          key={i}
+                          className={
+                            i < peeksRemaining
+                              ? "peek-pip peek-pip--full"
+                              : "peek-pip peek-pip--spent"
+                          }
+                        />
+                      ))}
+                    </span>
+                  )}
+                </span>
+              </div>
+              <Palette
+                sounds={config.sounds}
+                selected={selected}
+                onSelect={actions.selectSound}
+                peekedSounds={peekedSounds}
+                isolatedSounds={isolatedSounds}
+                canArmMore={canArmMore}
+                onIsolate={canPeek ? actions.isolateLayer : undefined}
+              />
             </div>
-            <Palette
-              sounds={config.sounds}
-              selected={selected}
-              onSelect={actions.selectSound}
-              peekedSounds={peekedSounds}
-              isolatedSounds={isolatedSounds}
-              canArmMore={canArmMore}
-              onIsolate={canPeek ? actions.isolateLayer : undefined}
-            />
-          </div>
+          )}
           {/* Tour scrim + callout must live inside main so spotlight z-index (11)
               stacks above the scrim (10) within the same context — .app > main
               z-index 1 would trap targets below a sibling scrim (beat-dot stacking). */}
@@ -630,15 +570,8 @@ export function Puzzle({
             level={config.level}
             overlapStep={overlapStep}
             startAtFocusStep={tourStartAtFocus}
-            guidedSegment={
-              guidedLevel === 2 && guidedL2Phase === "intro"
-                ? "l2-intro"
-                : guidedLevel === 2 && guidedL2Phase === "isolation"
-                  ? "l2-isolation"
-                  : undefined
-            }
-            isolationVariant={isolationVariant}
-            onGuidedSegmentComplete={handleGuidedSegmentComplete}
+            onSubmitCheck={handleCheck}
+            onGuidedComplete={handleGuidedComplete}
             onStopPlayback={actions.stop}
             playhead={playhead}
             loopPlayback={loopPlayback}
@@ -646,8 +579,6 @@ export function Puzzle({
             layoutToggleNonce={layoutToggleNonce}
             onTourPhoneLayout={setTourPhoneLayoutOverride}
             onRequestScrollHint={requestGridScrollHint}
-            onLoopPinned={handleLoopPinned}
-            onLoopStepActive={setTourOnLoopStep}
             onGridPlacementBlocked={setTourBlocksGridPlacement}
             onGridDimCells={setTourDimGridCells}
             onGridGhostCells={setTourGhostGridCells}

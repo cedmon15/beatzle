@@ -15,6 +15,8 @@ interface LevelIntroProps {
 export function LevelIntro({ config, onStart }: LevelIntroProps) {
   // config.level === 0 is the date-seeded daily puzzle (see getDailyLevel).
   const isDaily = config.level === 0;
+  // Practice L1–L2 hide Your kit — same as the building screen until isolation at L3.
+  const showKit = isDaily || config.level >= 3;
   const eyebrow = isDaily
     ? `Daily · ${new Date().toLocaleDateString()}`
     : `Level ${config.level}`;
@@ -31,20 +33,24 @@ export function LevelIntro({ config, onStart }: LevelIntroProps) {
       </div>
 
       <div className="intro__side">
-        <span className="intro__footnote">Your kit</span>
-        <div className="chip-row">
-          {config.sounds.map((id) => {
-            const s = SOUNDS[id];
-            return (
-              <span className="shape-tag" key={id}>
-                <span className="glyph">
-                  <Shape kind={s.shape} color={`var(${s.colorVar})`} />
-                </span>
-                {s.label}
-              </span>
-            );
-          })}
-        </div>
+        {showKit && (
+          <>
+            <span className="intro__footnote">Your kit</span>
+            <div className="chip-row">
+              {config.sounds.map((id) => {
+                const s = SOUNDS[id];
+                return (
+                  <span className="shape-tag" key={id}>
+                    <span className="glyph">
+                      <Shape kind={s.shape} color={`var(${s.colorVar})`} />
+                    </span>
+                    {s.label}
+                  </span>
+                );
+              })}
+            </div>
+          </>
+        )}
         <button className="btn btn--primary btn--lg" onClick={onStart}>
           Start ▸
         </button>

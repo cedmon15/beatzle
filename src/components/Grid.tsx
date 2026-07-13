@@ -389,6 +389,9 @@ export function Grid({
   const swipeHintTimerRef = useRef(0);
   const playheadScrollRef = useRef<PlayheadScrollDriver | null>(null);
   const playheadPanningRef = useRef(false);
+  // Survives effect cleanup that strips grid-wrap--scroll — tour pans must not
+  // be wiped when placementBlocked / deferAutoSwipeHint re-run this layout effect.
+  const scrollModeArmedRef = useRef(false);
   if (!playheadScrollRef.current) {
     playheadScrollRef.current = createPlayheadScrollDriver();
   }
@@ -421,6 +424,7 @@ export function Grid({
       clearScrollClasses();
       wrap.scrollLeft = 0;
       setIsWrapped(false);
+      scrollModeArmedRef.current = false;
       return;
     }
 
@@ -429,6 +433,7 @@ export function Grid({
       grid.classList.add("grid--wrap-8");
       clearScrollClasses();
       wrap.scrollLeft = 0;
+      scrollModeArmedRef.current = false;
       return;
     }
 
@@ -453,10 +458,14 @@ export function Grid({
         }, SWIPE_HINT_DELAY_MS);
       };
 
+      // Only reset scroll when first entering scroll mode — effect re-runs from
+      // tour placement gates must not wipe a pan that brought a column into view.
+      const enteringScroll = !scrollModeArmedRef.current;
+      scrollModeArmedRef.current = true;
       flushSync(() => setIsWrapped(false));
       grid.classList.remove("grid--wrap-8");
       wrap.classList.add("grid-wrap--scroll", "grid-wrap--phone-scroll");
-      wrap.scrollLeft = 0;
+      if (enteringScroll) wrap.scrollLeft = 0;
       if (!hidePhoneScrollChrome) syncScrollEdges(wrap);
       // Tour tap-to-place (step 4) schedules its own bounce — avoid a double jiggle.
       if (!hidePhoneScrollChrome && !deferAutoSwipeHint) {
@@ -491,6 +500,7 @@ export function Grid({
     }
 
     // Auto-wrap: phone stacked preference or desktop/tablet default.
+    scrollModeArmedRef.current = false;
     const sync = () => {
       grid.classList.remove("grid--wrap-8");
       clearScrollClasses();
@@ -590,7 +600,9 @@ export function Grid({
 
   // The row is sized in slots, not steps. When stacked 8+8, the visible half is
   // half the bar (8 slots) so cells fit; otherwise the full bar's worth of slots.
-  const rowSteps = splitLanes && isWrapped ? barSlots / 2 : barSlots;
+  // phoneLayout === "scroll" wins over stale isWrapped so how-to never flashes 8+8.
+  const showWrappedHalves = splitLanes && isWrapped && phoneLayout !== "scroll";
+  const rowSteps = showWrappedHalves ? barSlots / 2 : barSlots;
   const laneVars = {
     "--steps": barSlots,
     "--row-steps": rowSteps,
@@ -688,7 +700,7 @@ export function Grid({
       className={`grid${mini ? " grid--mini" : ""}${splitLanes ? " grid--split-16" : ""}`}
       style={mini ? undefined : laneVars}
     >
-      {splitLanes && isWrapped ? (
+      {showWrappedHalves ? (
         <>
           <div className="grid__half">
             {sounds.map((id) => renderSoundRow(id, 0, barSlots / 2))}
@@ -698,27 +710,21 @@ export function Grid({
           </div>
         </>
       ) : (
+        // Flat row (no grid__lane wrappers) — scroll mode and desktop unwrapped.
+        // Lane+display:contents used to collapse two halves; on some mobile
+        // browsers that failed open and painted as stacked strips.
         sounds.map((id) => {
           const row = pattern[id] ?? [];
           return (
             <div className="grid__row" key={id}>
               {renderLabel(id)}
               <div
-                className={`grid__cells${splitLanes ? " grid__cells--split" : ""}`}
-                style={mini ? ({ "--steps": barSlots } as CSSProperties) : undefined}
+                className="grid__cells"
+                style={
+                  mini ? ({ "--steps": barSlots } as CSSProperties) : undefined
+                }
               >
-                {splitLanes ? (
-                  <>
-                    <div className="grid__lane">
-                      {renderCells(id, row, 0, barSlots / 2)}
-                    </div>
-                    <div className="grid__lane">
-                      {renderCells(id, row, barSlots / 2, barSlots)}
-                    </div>
-                  </>
-                ) : (
-                  renderCells(id, row, 0, barSlots)
-                )}
+                {renderCells(id, row, 0, barSlots)}
               </div>
             </div>
           );

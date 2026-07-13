@@ -59,9 +59,9 @@ function emptyPattern(sounds: SoundId[], steps: number): Pattern {
   for (const id of sounds) p[id] = new Array(steps).fill(false);
   return p;
 }
-/** L1 = one-shot. L2 unlocks loop but starts off (tutorial teaches toggling). L3+ loops by default. */
+/** L1 = one-shot. L2–L3 unlock loop but start off (isolation lesson needs one-shot). L4+ loops by default. */
 function defaultLoopPlayback(level: number): boolean {
-  return level > 2;
+  return level > 3;
 }
 /**
  * Central game state machine driving the "Hear It, Recreate It" loop.
@@ -175,7 +175,10 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
     () =>
       isDaily
         ? generateDailyPattern(seed, config.genre, config.steps, config.sounds)
-        : generatePattern(seed, config.genre, config.steps, config.sounds),
+        : // Early guided levels ship a hand-authored target (teaching overlap + a
+          // fair 100% gate); everything else generates deterministically from the seed.
+          config.target ??
+          generatePattern(seed, config.genre, config.steps, config.sounds),
     [isDaily, seed, config]
   );
   const targetRef = useRef(target);
@@ -188,7 +191,9 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
   );
   const maxPeeks = maxPeeksForSoundCount(config.sounds.length);
   const peeksRemaining = maxPeeks - peekedSounds.size;
-  const canPeek = config.sounds.length > 1;
+  // Isolation (layer-peek) is introduced on level 3: hidden on the bare-bones L1/L2
+  // (where it confused players), always available on the daily.
+  const canPeek = config.sounds.length > 1 && (isDaily || config.level >= 3);
   // A layer counts against the budget once it's revealed (heard in isolation) or
   // armed (toggled on, awaiting playback). You can arm another only under the cap.
   const revealedOrArmed = (() => {
@@ -232,7 +237,7 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
     setAttemptFeedback(null);
     resetPeeks();
   }, [config, resetPeeks, isDaily]);
-  // Sync loop mode to the level: L1 one-shot; L2 off until the player toggles; L3+ on.
+  // Sync loop mode to the level: L1 one-shot; L2–L3 off until the player toggles; L4+ on.
   useEffect(() => {
     if (isDaily) return;
     setLoopPlayback(defaultLoopPlayback(config.level));

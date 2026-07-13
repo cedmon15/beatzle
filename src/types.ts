@@ -113,6 +113,13 @@ export interface LevelConfig {
   bpm: number;
   /** Short onboarding hint shown on the intro screen. */
   hint: string;
+  /**
+   * Optional hand-authored target for the early guided/teaching levels. When set,
+   * useGame uses it verbatim instead of generating from the seed — this keeps the
+   * tutorial's overlap (or absence of one) and the 100%-match gate deterministic.
+   * Procedural levels leave this undefined and generate as usual.
+   */
+  target?: Pattern;
 }
 
 /** High-level phases of the gameplay loop. */

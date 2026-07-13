@@ -19,20 +19,35 @@ const CURATED: Omit<LevelConfig, "level">[] = [
     genre: "disco",
     bpm: 90,
     hint: "Tap a step to drop a Boom. Match every beat you hear.",
+    // Hand-authored so the guided L1 walkthrough (and its 100% gate) is deterministic.
+    // Three Booms: steps 0, 2, and the last cell (3).
+    target: { bass: [true, false, true, true] },
   },
   {
     steps: 4,
     sounds: ["bass", "snare"],
     genre: "boombap",
     bpm: 92,
-    hint: "Two shapes now. The Crack lands on the off-beats. Stuck? Tap a shape in Your kit to focus that layer, then play the beat (1 peek).",
+    hint: "Two shapes now — Boom and Crack trade off. Match every beat you hear.",
+    // Interleaved with NO overlap: the two sounds never share a step, so L2 stays
+    // bare-bones (isolation isn't needed and isn't shown until L3).
+    target: {
+      bass: [true, false, true, false],
+      snare: [false, true, false, true],
+    },
   },
   {
-    steps: 8,
+    steps: 4,
     sounds: ["bass", "snare"],
     genre: "boombap",
     bpm: 95,
-    hint: "The grid just doubled. Listen for the spacing.",
+    hint: "Two sounds can land on the same step. Focus a layer to hear them apart.",
+    // Deliberate overlap on step 3 (Boom + Crack together). The guided L3
+    // walkthrough forces isolating the Boom to hear what's stacked there.
+    target: {
+      bass: [true, false, true, true],
+      snare: [false, true, false, true],
+    },
   },
   {
     steps: 8,
@@ -40,6 +55,12 @@ const CURATED: Omit<LevelConfig, "level">[] = [
     genre: "disco",
     bpm: 112,
     hint: "Ticks keep time. They usually repeat steadily.",
+    // Clean, regular four-on-the-floor so the faster L4 100% gate stays achievable.
+    target: {
+      bass: [true, false, true, false, true, false, true, false],
+      snare: [false, false, true, false, false, false, true, false],
+      hat: [false, true, false, true, false, true, false, true],
+    },
   },
   {
     steps: 8,

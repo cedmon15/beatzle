@@ -195,6 +195,10 @@ test.describe("mobile step grid audit", () => {
   test("result feedback grid fits on phone with aligned labels", async ({
     page,
   }) => {
+    // Pin stacked so the result card uses fit-to-width 8+8 (scroll mode overflows).
+    await page.addInitScript(() => {
+      localStorage.setItem("groovle-phone-grid-layout", "stacked");
+    });
     await openPracticeGrid(page);
 
     // Reach level 6 (first 16-step grid), then submit for the result overlay.
