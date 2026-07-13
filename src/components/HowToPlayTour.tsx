@@ -74,6 +74,9 @@ interface TourStep {
   /** Phone layout-toggle lesson: dock the card under the button with the arrow
    *  on the card's top edge (avoids side-docking over the small square control). */
   calloutBelow?: boolean;
+  /** Mobile Hear yours: sit over Play the beat (just above Play yours) so focus
+   *  stays on Play yours + the grid playhead. Desktop keeps normal docking. */
+  coverPlayTarget?: boolean;
   /** Loop step: Next stays disabled until the player turns loop on. */
   advanceOnNextAfterLoop?: boolean;
   /** Copy after loop is on (idle, advanceOnNextAfterLoop). */
@@ -168,6 +171,10 @@ const BASE_TOUR_STEPS: TourStep[] = [
     advanceOnNextAfterPlay: "player",
     requirePlacements: 3,
     alsoHighlight: ["grid-body"],
+    // Mobile: card covers Play the beat so only Play yours + the playhead compete.
+    coverPlayTarget: true,
+    arrowAtTarget: true,
+    pinArrow: true,
     body: (
       <>
         Press <strong>Play yours</strong> to compare your version.
@@ -237,13 +244,12 @@ function guidedSubmitStep(alsoHighlight: TourTarget[]): TourStep {
     target: "grid-body",
     title: "Match it",
     requireMatch: true,
-    pinArrow: true,
+    // No floating arrow — the whole grid + play buttons are already lit.
     gateHint: "Get 100% to continue",
     alsoHighlight,
     body: (
       <>
-        That&apos;s the beat! Get every shape in the right spot, then press{" "}
-        <strong>Check it</strong> to lock in your 100% match.
+        That's the beat! Press <strong>Check it</strong> to see your score!
       </>
     ),
   };
@@ -274,10 +280,7 @@ function matchGateFeedback(missing: number, extra: number): ReactNode {
   } else if (stillExtra > 0 && wrongSpots === 0 && stillMissing === 0) {
     diagnosis = (
       <>
-        You have{" "}
-        <strong>
-          {stillExtra} too many
-        </strong>
+        You have <strong>{stillExtra} too many</strong>
       </>
     );
   } else if (stillMissing > 0 && wrongSpots === 0 && stillExtra === 0) {
@@ -301,16 +304,12 @@ function matchGateFeedback(missing: number, extra: number): ReactNode {
     }
     if (stillMissing > 0) {
       bits.push(
-        <strong key="miss">
-          {stillMissing} missing
-        </strong>
+        <strong key="miss">{stillMissing} missing</strong>
       );
     }
     if (stillExtra > 0) {
       bits.push(
-        <strong key="extra">
-          {stillExtra} too many
-        </strong>
+        <strong key="extra">{stillExtra} too many</strong>
       );
     }
     const joined =
@@ -407,6 +406,9 @@ const GUIDED_L1_STEPS: TourStep[] = [
     requirePlacements: 3,
     alsoHighlight: ["grid-body"],
     pinArrow: true,
+    // Mobile: cover Play the beat so focus is Play yours + playhead (desktop unchanged).
+    coverPlayTarget: true,
+    arrowAtTarget: true,
     gateHint: "Play yours first",
     body: (
       <>
@@ -622,6 +624,8 @@ const CALLOUT_GAP = 16;
 const CALLOUT_W = 440;
 /** Must match `.tour-callout--compact.howto` width cap in global.css. */
 const CALLOUT_W_COMPACT = 320;
+/** Mobile Hear yours: a bit wider than the default compact card. */
+const CALLOUT_W_COMPACT_WIDE = 380;
 const TOUR_TARGET_CLASS = "tour-target--active";
 
 interface TargetRect {
@@ -811,16 +815,24 @@ function resolveTourArrow(
 interface PlaceCalloutOpts {
   /** Phone layout: narrower card, tighter margins (matches .tour-callout--compact CSS). */
   compact?: boolean;
+  /** Slightly wider compact card (mobile Hear yours). */
+  wide?: boolean;
   /** Pin under the status bar — row-label step on phone. */
   forceTop?: boolean;
   /** Pin over the bottom band — L1 Match-it gate on phone keeps play buttons clear. */
   forceBottom?: boolean;
+  /** Sit just above the target (mobile Hear yours covers Play the beat). */
+  forceAbove?: boolean;
+  /** Cover the measured rect (L3+ Match it sits on Check it / Loop / Clear so the kit stays free). */
+  forceCover?: boolean;
   /** Keep the bounce arrow on the target when overlap logic would drop it. */
   pinArrow?: boolean;
   /** Pin the bounce arrow on the spotlight rect instead of the callout edge. */
   arrowAtTarget?: boolean;
   /** Force below-dock (layout-toggle lesson on phone). */
   calloutBelow?: boolean;
+  /** Extra space under the measured hole (Match it ↔ grid breathing room on phone). */
+  extraBottomGap?: number;
 }
 
 /** Pick a callout position that stays clear of the highlighted target. */
@@ -838,8 +850,9 @@ function placeCallout(
   const minTop = compact ? compactMinTop(gap) : margin;
   const safeBottom = margin + 8;
   const arrowSize = compact ? ARROW_SIZE_COMPACT : ARROW_SIZE;
+  const widthCap = opts.wide ? CALLOUT_W_COMPACT_WIDE : CALLOUT_W_COMPACT;
   const cw = compact
-    ? Math.min(CALLOUT_W_COMPACT, vw - margin * 2)
+    ? Math.min(widthCap, vw - margin * 2)
     : Math.min(CALLOUT_W, vw - margin * 2);
 
   if (opts.forceTop) {
@@ -858,28 +871,85 @@ function placeCallout(
     };
   }
 
+  // L3+ Match it: park on Check it / Loop / Clear so Your kit stays tappable
+  // (bottom-dock under the grid used to bury the palette).
+  if (opts.forceCover && rect) {
+    const left = clampCalloutLeft((vw - cw) / 2, cw, vw, margin);
+    const top = clamp(rect.top, minTop, vh - calloutH - safeBottom);
+    return { top, left, maxWidth: cw, arrow: null };
+  }
+
   // Match-it / column+Play: prefer sitting *under* the measured hole so grid cells
   // stay tappable; only overlap the hole when the viewport is too short (phone) —
   // Play the beat stays clear either way.
   if (opts.forceBottom) {
     const left = clampCalloutLeft((vw - cw) / 2, cw, vw, margin);
+    const dockGap = opts.extraBottomGap ?? 0;
+    // Match it (dockGap): skip the arrow band — reserving it made the card miss the
+    // fold and fall back to viewport-bottom, flush against the grid on L2/L3 phone.
     const arrowPad =
-      opts.calloutBelow || opts.pinArrow ? arrowSize + ARROW_NUDGE : 0;
-    const underTop =
-      rect != null ? rect.top + rect.height + gap + arrowPad : null;
-    const top =
-      underTop != null && underTop + calloutH <= vh - safeBottom
-        ? underTop
-        : Math.max(minTop, vh - calloutH - safeBottom);
-    const arrow = rect
-      ? resolveTourArrow(rect, top, left, cw, calloutH, vw, vh, arrowSize, opts)
-      : null;
+      dockGap > 0
+        ? 0
+        : opts.calloutBelow || opts.pinArrow
+          ? arrowSize + ARROW_NUDGE
+          : 0;
+    // Match it: keep air under the grid AND above the screen edge (not flush either way).
+    const bottomPad = dockGap > 0 ? Math.max(safeBottom, 20) : safeBottom;
+    // Always keep air under the grid (gap + dockGap) — L2 Match-it used to park
+    // flush when the tight-space fallback centered from rect.bottom with 0 inset.
+    const minFromGrid = gap + arrowPad + dockGap;
+    const gridClearTop =
+      rect != null ? rect.top + rect.height + minFromGrid : null;
+    const maxTop = Math.max(minTop, vh - calloutH - bottomPad);
+    let top: number;
+    if (gridClearTop == null) {
+      top = maxTop;
+    } else if (gridClearTop <= maxTop) {
+      // Fits with both margins — hug the grid clearance, leftover sits above the fold.
+      top = gridClearTop;
+    } else if (rect != null) {
+      // Too tall for both: still clear the grid; eat bottom inset rather than go flush.
+      const bandTop = rect.top + rect.height + minFromGrid;
+      const band = vh - bottomPad - bandTop;
+      top =
+        band >= calloutH
+          ? bandTop + (band - calloutH) / 2
+          : Math.min(bandTop, Math.max(minTop, vh - calloutH - margin));
+    } else {
+      top = maxTop;
+    }
+    const arrow =
+      rect && opts.pinArrow
+        ? resolveTourArrow(rect, top, left, cw, calloutH, vw, vh, arrowSize, opts)
+        : null;
     return {
       top,
       left,
       maxWidth: cw,
       arrow,
     };
+  }
+
+  // Mobile Hear yours: pin just above Play yours — covers Play the beat on purpose
+  // so the stacked transport reads as one focus (Play yours) + the grid playhead.
+  if (opts.forceAbove && rect) {
+    const left = clampCalloutLeft((vw - cw) / 2, cw, vw, margin);
+    const arrowReserve =
+      opts.pinArrow || opts.arrowAtTarget ? arrowSize + ARROW_NUDGE : 0;
+    const aboveTop = rect.top - gap - calloutH - arrowReserve;
+    const top = aboveTop >= minTop ? aboveTop : minTop;
+    const arrow = resolveTourArrow(
+      rect,
+      top,
+      left,
+      cw,
+      calloutH,
+      vw,
+      vh,
+      arrowSize,
+      opts
+    );
+    return { top, left, maxWidth: cw, arrow };
   }
 
   if (centered || !rect) {
@@ -951,7 +1021,7 @@ function placeCallout(
     });
   }
 
-  const aboveTop = hole.top - gap - calloutH;
+  const aboveTop = hole.top - gap - calloutH - arrowReserve;
   if (aboveTop >= minTop) {
     candidates.push({
       top: aboveTop,
@@ -1468,8 +1538,10 @@ export function HowToPlayTour({
     // Desktop Match-it: top-dock only while the card fits above Play the beat /
     // Play yours. Tall coaching copy ("missing N shapes") must flip to bottom-dock
     // or it buries those buttons (L1 Match audit).
+    // L3+: cover Check it / Loop / Clear instead — kit must stay free for isolation.
+    const matchCoverChrome = matchLocked && level >= 3;
     const playBand =
-      matchLocked && !tourCompactLayout
+      matchLocked && !matchCoverChrome && !tourCompactLayout
         ? measureTargetUnion(
             (effectiveAlsoHighlight ?? []).filter(
               (t) => t === "play-target" || t === "play-player"
@@ -1482,10 +1554,18 @@ export function HowToPlayTour({
       ? playBand.top - minTop - gap
       : Number.POSITIVE_INFINITY;
     const matchTopDock =
-      matchLocked && !tourCompactLayout && ch <= spaceAbovePlay;
+      matchLocked &&
+      !matchCoverChrome &&
+      !tourCompactLayout &&
+      ch <= spaceAbovePlay;
     const matchBottomDock =
-      (matchLocked && tourCompactLayout) ||
-      (matchLocked && !tourCompactLayout && !matchTopDock);
+      !matchCoverChrome &&
+      ((matchLocked && tourCompactLayout) ||
+        (matchLocked && !tourCompactLayout && !matchTopDock));
+    // Mobile Hear yours / Match-it: wider card so coaching copy fits without scroll.
+    const useWideCallout =
+      (Boolean(current.coverPlayTarget) || matchLocked) && isMobile;
+    const coverPlayTarget = Boolean(current.coverPlayTarget) && isMobile;
     const compactBottomDock =
       matchBottomDock || (tourCompactLayout && columnWithPlayLesson);
     // Measure the primary control only when also-lit regions are decorative spotlights
@@ -1493,10 +1573,17 @@ export function HowToPlayTour({
     const measurePrimaryOnly =
       columnWithPlayLesson ||
       layerPeekWithPlay ||
+      coverPlayTarget ||
       Boolean(current.pinArrow && !matchLocked && effectiveAlsoHighlight?.length);
     const rect = centered
       ? null
-      : compactBottomDock
+      : matchCoverChrome
+        ? measureTargetUnion(
+            ["check", "loop"],
+            overlapStep,
+            requiredIsolateSound
+          ) ?? measureTarget("check", overlapStep, requiredIsolateSound)
+        : compactBottomDock
         ? measureTarget(
             columnWithPlayLesson ? effectiveTarget : "grid-body",
             overlapStep,
@@ -1514,10 +1601,17 @@ export function HowToPlayTour({
     setCalloutStyle(
       placeCallout(rect, ch, vw, vh, centered, {
         compact: tourCompact,
+        wide: useWideCallout,
         // Row-label step + short desktop Match-it: pin under the header.
         forceTop: effectiveTarget === "grid-labels" || matchTopDock,
         // Phone Match-it / tall desktop Match-it / phone column+Play: bottom-dock.
         forceBottom: compactBottomDock,
+        // Mobile Hear yours: sit over Play the beat, arrow on Play yours.
+        forceAbove: coverPlayTarget,
+        // L3+ Match it: sit on Check it / Loop / Clear — leave Your kit clear.
+        forceCover: matchCoverChrome,
+        // Match it (L1–L2): extra inset under the grid so the card never reads flush.
+        extraBottomGap: matchLocked && !matchCoverChrome ? 20 : 0,
         // Layout-toggle pins only before wrap; loop-marker pins for the whole step.
         pinArrow:
           current.pinArrow && (!layoutToggleLit || layoutTogglePhase),
@@ -1530,11 +1624,13 @@ export function HowToPlayTour({
     current.pinArrow,
     current.arrowAtTarget,
     current.calloutBelow,
+    current.coverPlayTarget,
     layoutToggleLit,
     hasToggledLayoutOnStep,
     effectiveTarget,
     effectiveAlsoHighlight,
     matchLocked,
+    level,
     spotlightTargets,
     overlapStep,
     requiredIsolateSound,
@@ -2043,6 +2139,12 @@ export function HowToPlayTour({
     setStep((s) => s + 1);
   };
 
+  const wideCalloutMobile =
+    isMobile && (Boolean(current.coverPlayTarget) || matchLocked);
+  // L2+ has a Crack row (and L3+ a kit) under the grid — keep Match it short so
+  // bottom-dock doesn't bury the second lane. Feature: L3 Match it clearance.
+  const matchGateMultiRow = matchLocked && level >= 2;
+
   // Render inside Puzzle's <main> (not as an .app sibling) so spotlight targets
   // share main's stacking context and sit above the scrim — see global.css.
   return (
@@ -2052,7 +2154,9 @@ export function HowToPlayTour({
       <div
         ref={calloutRef}
         className={`tour-callout howto${tourCompactLayout ? " tour-callout--compact" : ""}${
-          matchLocked ? " howto--match-gate" : ""
+          wideCalloutMobile ? " tour-callout--wide" : ""
+        }${matchLocked ? " howto--match-gate" : ""}${
+          matchGateMultiRow ? " howto--match-gate-multi" : ""
         }`}
         role="dialog"
         aria-modal="true"
@@ -2083,7 +2187,10 @@ export function HowToPlayTour({
         </div>
 
         <div className="howto__body">
-          <h2 className="howto__step-title">{current.title}</h2>
+          {/* Match-it gate: skip the big "Match it" heading — coaching body is enough. */}
+          {!matchLocked && (
+            <h2 className="howto__step-title">{current.title}</h2>
+          )}
           <p className="howto__step-body">{body}</p>
         </div>
 

@@ -3010,13 +3010,19 @@ button[data-tour].grid-layout-btn--scroll.tour-target--active {
   .howto__footer .btn {
     width: 100%;
   }
-  /* How-to tour: compact floating card on phone — short card so the grid stays visible. */
+  /* How-to tour: compact floating card on phone — roomy enough that step copy
+     fits without an inner scrollbar (Match-it coaching used to clip at 148px). */
   .tour-callout--compact.howto {
     width: min(320px, calc(100vw - 16px));
     max-width: calc(100vw - 16px) !important;
-    max-height: min(36dvh, 210px);
+    max-height: none;
     padding-bottom: 0; /* base .howto adds 22px — wastes vertical space on phone */
     box-shadow: var(--sh-sm);
+    overflow: visible;
+  }
+  /* Hear yours on phone: a bit wider so it reads as covering the Play the beat slot. */
+  .tour-callout--compact.tour-callout--wide.howto {
+    width: min(380px, calc(100vw - 16px));
   }
   .tour-callout--compact .howto__top {
     padding: 6px 10px;
@@ -3040,7 +3046,8 @@ button[data-tour].grid-layout-btn--scroll.tour-target--active {
     gap: 4px;
     flex: 1 1 auto;
     min-height: 0;
-    overflow-y: auto;
+    /* Prefer a taller card over an inner scrollbar — tour copy must stay fully readable. */
+    overflow: visible;
   }
   .tour-callout--compact .howto__step-title {
     font-size: 1.05rem;
@@ -3072,14 +3079,43 @@ button[data-tour].grid-layout-btn--scroll.tour-target--active {
     font-size: 0.7rem;
     white-space: normal;
   }
-  /* Match-it gate: keep the card short so the wrapped kit rows stay tappable
-     above a bottom-docked callout (L2+ on phone). Feature: L1–L4 guided submit. */
+  /* Match-it gate: short positional copy + wider card — no inner scroll.
+     L1 (single Boom row) can grow; L2+ caps height so Crack stays tappable
+     above a bottom-docked card. Feature: L1–L4 guided submit. */
   .tour-callout--compact.howto--match-gate {
-    max-height: min(28dvh, 148px);
+    width: min(380px, calc(100vw - 16px));
+    max-height: none;
+    overflow: visible;
+  }
+  .tour-callout--compact.howto--match-gate-multi {
+    /* Taller card (grow downward) so coaching + footer breathe under Check it (L2+). */
+    max-height: min(38dvh, 200px);
+    overflow: hidden;
+  }
+  /* Match-it: thinner black header so the card sits lighter under the grid (L2+). */
+  .tour-callout--compact.howto--match-gate .howto__top {
+    padding: 1px 8px;
+  }
+  .tour-callout--compact.howto--match-gate .howto__title {
+    font-size: 0.6rem;
+  }
+  .tour-callout--compact.howto--match-gate .howto__top-actions .label {
+    font-size: 0.55rem;
+  }
+  .tour-callout--compact.howto--match-gate .tour-close {
+    width: 18px;
+    height: 18px;
+    font-size: 0.75rem;
   }
   .tour-callout--compact.howto--match-gate .howto__body {
-    padding: 6px 10px 2px;
+    padding: 8px 10px 6px;
     gap: 2px;
+    flex: 0 0 auto;
+    min-height: unset;
+    overflow: visible;
+  }
+  .tour-callout--compact.howto--match-gate .howto__footer {
+    padding-bottom: 14px;
   }
   .tour-callout--compact.howto--match-gate .howto__step-title {
     font-size: 0.95rem;

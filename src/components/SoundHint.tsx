@@ -21,10 +21,11 @@ import { BellIcon } from "./BellIcon";
 // (re-)show it — that confused "should I be hearing something?" flurry usually
 // means they still can't hear. Mounted once in App.
 
-// A confused burst: this many transport taps within the window re-triggers the
-// hint after it was dismissed.
+// A confused spam burst: this many transport taps within the short window
+// re-triggers the hint after it was dismissed. Kept tight so casual play/pause
+// while exploring doesn't re-open it — only frantic jabbing does.
 const RAPID_TAPS = 4;
-const RAPID_WINDOW_MS = 4000;
+const RAPID_WINDOW_MS = 1500;
 
 /** iPhone/iPad — including iPadOS, which reports a Mac platform with touch. */
 function isiOS(): boolean {
