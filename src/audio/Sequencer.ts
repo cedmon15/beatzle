@@ -1,6 +1,7 @@
 import type { Pattern, SoundId } from "../types";
 import type { MelodyResolver } from "../game/melody";
 import { barSlotsFor, barsForSteps } from "../game/grid";
+import { spanOf } from "../game/generator";
 import { audioEngine } from "./AudioEngine";
 
 /**
@@ -146,9 +147,15 @@ export class Sequencer {
 
   private scheduleStep(step: number, time: number): void {
     for (const id of Object.keys(this.pattern) as SoundId[]) {
-      if (this.pattern[id]?.[step]) {
-        audioEngine.trigger(id, time, this.melody?.(id, step));
-      }
+      if (!this.pattern[id]?.[step]) continue;
+      // Multi-cell span sounds (Roll/Riser) sound for `span` steps' worth of time
+      // so the note audibly fills the cells it occupies. A note only starts on a
+      // step multiple of its span, so ignore any stray hit landing mid-span
+      // (guards against dev fill-tool artifacts) and fire once per note.
+      const span = spanOf(id);
+      if (span > 1 && step % span !== 0) continue;
+      const durSec = span > 1 ? this.secondsPerStep * span : undefined;
+      audioEngine.trigger(id, time, this.melody?.(id, step), durSec);
     }
     // Notify UI close to when the hit is heard. setTimeout is coarse but the
     // playhead is purely cosmetic, so slight drift is acceptable. Spread grids tick

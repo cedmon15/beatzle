@@ -2,7 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Genre, Pattern, SoundId } from "../types";
 import { audioEngine, AUDIO_WAKE_EVENT } from "../audio/AudioEngine";
 import { Sequencer } from "../audio/Sequencer";
-import { ALL_SOUND_IDS } from "../game/sounds";
+// Sandbox is single-player, so it uses the original-16 catalog — the
+// versus-expansion voices must not appear in the free-build palette or its
+// Generate/Fill/Variation tools.
+import { SINGLE_PLAYER_SOUND_IDS } from "../game/soundIds";
 import {
   fillLayer,
   generateDailyPattern,
@@ -26,14 +29,14 @@ const STEPS = 16;
 
 function emptyPattern(): Pattern {
   const p: Pattern = {};
-  for (const id of ALL_SOUND_IDS) p[id] = new Array(STEPS).fill(false);
+  for (const id of SINGLE_PLAYER_SOUND_IDS) p[id] = new Array(STEPS).fill(false);
   return p;
 }
 
 /** Force every lane to exactly STEPS (pad/truncate) so the grid stays uniform. */
 function normalize(pattern: Pattern): Pattern {
   const out: Pattern = {};
-  for (const id of ALL_SOUND_IDS) {
+  for (const id of SINGLE_PLAYER_SOUND_IDS) {
     const src = pattern[id] ?? [];
     const row = new Array(STEPS).fill(false);
     for (let i = 0; i < STEPS; i++) row[i] = !!src[i];
@@ -161,7 +164,7 @@ export function useSandbox(remixCode?: string) {
   // Fill the whole grid with a fresh good-sounding beat for the current genre.
   const generate = useCallback(() => {
     setPattern(
-      normalize(generatePattern(nextSeed(), genre, STEPS, ALL_SOUND_IDS))
+      normalize(generatePattern(nextSeed(), genre, STEPS, SINGLE_PLAYER_SOUND_IDS))
     );
   }, [genre, nextSeed]);
 
@@ -176,7 +179,7 @@ export function useSandbox(remixCode?: string) {
   // Small musical tweaks to whatever is currently on the grid.
   const variation = useCallback(() => {
     setPattern((prev) =>
-      normalize(mutatePattern(prev, ALL_SOUND_IDS, STEPS, nextSeed()))
+      normalize(mutatePattern(prev, SINGLE_PLAYER_SOUND_IDS, STEPS, nextSeed()))
     );
   }, [nextSeed]);
 
@@ -219,7 +222,7 @@ export function useSandbox(remixCode?: string) {
     return () => window.removeEventListener(AUDIO_WAKE_EVENT, onWake);
   }, []);
 
-  const sounds = useMemo(() => ALL_SOUND_IDS, []);
+  const sounds = useMemo(() => SINGLE_PLAYER_SOUND_IDS, []);
   const hasHits = sounds.some((id) => pattern[id]?.some(Boolean));
 
   return {

@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useCallback, type ReactNode } from "react";
 import type { Pattern, SoundId } from "../types";
 import {
   VERSUS_BPM_MAX,
@@ -8,6 +8,8 @@ import {
 } from "../game/versusTypes";
 import type { VersusPlaying } from "../hooks/useVersus";
 import type { PhoneGridLayout } from "../hooks/usePhoneGridLayout";
+import { useClearAnimation } from "../hooks/useClearAnimation";
+import { ClearBurst } from "./ClearBurst";
 import { Grid } from "./Grid";
 import { GridWrap } from "./GridWrap";
 import { Palette } from "./Palette";
@@ -71,6 +73,19 @@ export function VersusBuild({
 }: VersusBuildProps) {
   const hasHits = kit.some((id) => pattern[id]?.some(Boolean));
   const urgent = countdown !== null && countdown <= 15;
+
+  // Same tumble-burst as single-player: clearing rains every shape down, and
+  // toggling one cell off detaches just that shape. Snapshot the cell rect
+  // before onToggle's state update removes it from the DOM.
+  const { gridRef, handleClear, spawnCellFall, bursts, dismissBurst } =
+    useClearAnimation(onClear);
+  const handleToggle = useCallback(
+    (sound: SoundId, step: number) => {
+      if (pattern[sound]?.[step]) spawnCellFall(sound, step);
+      onToggle(sound, step);
+    },
+    [pattern, spawnCellFall, onToggle]
+  );
 
   return (
     <>
@@ -139,7 +154,7 @@ export function VersusBuild({
           <button
             type="button"
             className="btn btn--sm btn--clear"
-            onClick={onClear}
+            onClick={handleClear}
             disabled={!hasHits}
             aria-label="Clear grid"
           >
@@ -147,14 +162,14 @@ export function VersusBuild({
             Clear
           </button>
         </div>
-        <GridWrap>
+        <GridWrap ref={gridRef}>
           <Grid
             sounds={kit}
             pattern={pattern}
             steps={room.steps}
             playhead={playing === "mine" ? playhead : -1}
             phoneLayout={phoneLayout}
-            onToggle={onToggle}
+            onToggle={handleToggle}
             onSoundPreview={onAudition}
           />
         </GridWrap>
@@ -167,6 +182,14 @@ export function VersusBuild({
         </div>
         <Palette sounds={kit} selected={selected} onSelect={onSelect} />
       </div>
+
+      {bursts.map((b) => (
+        <ClearBurst
+          key={b.id}
+          particles={b.particles}
+          onDone={() => dismissBurst(b.id)}
+        />
+      ))}
     </>
   );
 }

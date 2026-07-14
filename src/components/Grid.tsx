@@ -1,9 +1,10 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactElement } from "react";
 import type { CellResult, Pattern, SoundId } from "../types";
 import { cellResultAt } from "../game/scoring";
 import { barSlotsFor } from "../game/grid";
+import { spanOf } from "../game/generator";
 import { SOUNDS } from "../game/sounds";
 import { Cell } from "./Cell";
 import { Shape } from "./Shape";
@@ -602,6 +603,86 @@ export function Grid({
 
   useLayoutEffect(() => () => playheadScrollRef.current?.stop(), []);
 
+  // #region agent log
+  // Debug (session 16f4be): cells visible in the left gutter of sticky row labels
+  // on the versus RESULT grid. Probe geometry + paint order of the ::before cover.
+  useLayoutEffect(() => {
+    const grid = gridRef.current;
+    const wrap = grid?.closest<HTMLElement>(".grid-wrap");
+    if (!grid || !wrap || !wrap.classList.contains("versus-result__grid")) return;
+
+    const probe = (reason: string) => {
+      const wrapRect = wrap.getBoundingClientRect();
+      const wrapCs = getComputedStyle(wrap);
+      const row = grid.querySelector<HTMLElement>(".grid__row");
+      const label = row?.querySelector<HTMLElement>(".grid__label");
+      if (!row || !label) return;
+      const labelRect = label.getBoundingClientRect();
+      const padL = parseFloat(wrapCs.paddingLeft || "0");
+      const contentLeft = wrapRect.left + padL;
+      // Cells geometrically in the padding strip left of the sticky label border.
+      const cellsInPadStrip = [
+        ...row.querySelectorAll<HTMLElement>(".cell"),
+      ]
+        .map((c) => c.getBoundingClientRect())
+        .filter(
+          (r) => r.right > wrapRect.left + 0.5 && r.left < contentLeft - 0.5,
+        ).length;
+
+      // External frame mask (frame ::before) covers that strip; it lives outside
+      // overflow:auto so it should paint over the peeking cells.
+      const frame = wrap.closest<HTMLElement>(".versus-result__grid-frame");
+      const frameBefore = frame ? getComputedStyle(frame, "::before") : null;
+      const maskWidth = frameBefore ? frameBefore.width : null;
+      const maskZ = frameBefore ? frameBefore.zIndex : null;
+      const maskBg = frameBefore ? frameBefore.backgroundColor : null;
+      const maskContent = frameBefore ? frameBefore.content : null;
+      // Mask right edge (frame left + width) must reach the label's left border.
+      const maskRight =
+        frame && maskWidth && maskWidth.endsWith("px")
+          ? frame.getBoundingClientRect().left + parseFloat(maskWidth)
+          : null;
+
+      fetch("http://127.0.0.1:7710/ingest/4f558340-869f-48c2-bd68-ac8ec91b0182", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Debug-Session-Id": "16f4be",
+        },
+        body: JSON.stringify({
+          sessionId: "16f4be",
+          runId: "post-fix-v5",
+          hypothesisId: "H",
+          location: "Grid.tsx:resultGutterProbe",
+          message: "result frame-mask gutter probe",
+          data: {
+            reason,
+            scrollLeft: Math.round(wrap.scrollLeft),
+            hasFrame: !!frame,
+            maskContent, // "none" => :has() not matched / mask absent
+            maskWidth,
+            maskZ,
+            maskBg,
+            wrapLeft: Math.round(wrapRect.left),
+            labelLeft: Math.round(labelRect.left),
+            maskRight: maskRight === null ? null : Math.round(maskRight),
+            // Success: mask spans wrapLeft..labelLeft (covers the whole gutter).
+            maskCoversGutter:
+              maskRight !== null && maskRight >= labelRect.left - 1,
+            cellsInPadStrip, // geometry only; mask now paints over these
+          },
+          timestamp: Date.now(),
+        }),
+      }).catch(() => {});
+    };
+
+    probe("mount");
+    const onScroll = () => probe("scroll");
+    wrap.addEventListener("scroll", onScroll, { passive: true });
+    return () => wrap.removeEventListener("scroll", onScroll);
+  }, [pattern, sounds, phoneLayout, isWrapped]);
+  // #endregion
+
   // The row is sized in slots, not steps. When stacked 8+8, the visible half is
   // half the bar (8 slots) so cells fit; otherwise the full bar's worth of slots.
   // phoneLayout === "scroll" wins over stale isWrapped so how-to never flashes 8+8.
@@ -612,34 +693,86 @@ export function Grid({
     "--row-steps": rowSteps,
   } as CSSProperties;
 
-  const renderCells = (id: SoundId, row: boolean[], start: number, end: number) =>
-    Array.from({ length: end - start }).map((_, j) => {
-      const slot = start + j;
+  const renderCells = (id: SoundId, row: boolean[], start: number, end: number) => {
+    const sound = SOUNDS[id];
+    const color = `var(${sound.colorVar})`;
+    // Multi-cell span sounds (Roll/Riser/…) keep one cell per step; onset shows
+    // the glyph and mid/end solid-fill the hold. Only on 1:1 slot grids where
+    // these versus sounds appear; low-res spread grids fall back to span 1.
+    const span = slotSpan === 1 ? spanOf(id) : 1;
+    const cells: ReactElement[] = [];
+    for (let slot = start; slot < end; slot++) {
       // Empty slot between spread cells: a non-interactive placeholder that holds
       // the column so real cells land on their 16th-note positions. The playhead
       // is a display-slot index (0..barSlots-1) advancing one slot at a time, so it
       // sweeps across the ghost slots too — one cell lit at a moment.
       if (slot % slotSpan !== 0) {
-        return (
+        cells.push(
           <div
             key={`gap-${slot}`}
             className={`cell cell--spacer${playhead === slot ? " cell--playhead" : ""}`}
             aria-hidden="true"
           />
         );
+        continue;
       }
       const step = slot / slotSpan;
-      const sound = SOUNDS[id];
-      const color = `var(${sound.colorVar})`;
-      // Flag the four downbeats (slots 0/4/8/12) — reserved for optional styling.
       const isBeatStart = slot % 4 === 0;
+
+      if (span > 1) {
+        // Snap any column in the span block to its onset bit (pattern stores one
+        // true at the start). Mid tiles are visual only — clicks still toggle onset.
+        const onset = Math.floor(step / span) * span;
+        const offset = step - onset;
+        const noteOn = !!row[onset];
+        const spanPart =
+          offset === 0 ? "start" : offset === span - 1 ? "end" : "mid";
+        // Playhead lights only the active column (same chrome as single-cell
+        // keys) — not the whole hold. Span capsule stays for duration read.
+        const raw = cellResults
+          ? cellResultAt(cellResults, sounds, steps, id, onset)
+          : undefined;
+        const feedback =
+          noteOn && raw === "correct"
+            ? "correct"
+            : noteOn && raw === "extra"
+              ? "extra"
+              : undefined;
+        cells.push(
+          <Cell
+            key={step}
+            on={noteOn}
+            shape={sound.shape}
+            color={color}
+            isPlayhead={playhead === slot}
+            isBeatStart={isBeatStart}
+            readOnly={readOnly}
+            onClick={() => onToggle?.(id, onset)}
+            label={
+              offset === 0
+                ? `${sound.label} step ${onset + 1}`
+                : `${sound.label} step ${onset + 1} (hold)`
+            }
+            soundId={id}
+            // Clear-fall / launch look up onsets; all span tiles share the onset step.
+            step={onset}
+            feedback={feedback}
+            // Span footprint always marked (empty + filled) so the hold length
+            // reads before the player places a note.
+            spanPart={spanPart}
+            spanLength={span}
+          />
+        );
+        continue;
+      }
+
       const raw = cellResults
         ? cellResultAt(cellResults, sounds, steps, id, step)
         : undefined;
       // Result screen: only color cells the player filled — no ghost target hits.
       const feedback =
         raw === "correct" ? "correct" : raw === "extra" ? "extra" : undefined;
-      return (
+      cells.push(
         <Cell
           key={step}
           on={!!row[step]}
@@ -655,7 +788,9 @@ export function Grid({
           feedback={feedback}
         />
       );
-    });
+    }
+    return cells;
+  };
 
   const renderLabel = (id: SoundId) => {
     const sound = SOUNDS[id];

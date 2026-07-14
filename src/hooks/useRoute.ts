@@ -21,6 +21,8 @@ const SLUGS: Record<Exclude<Mode, "menu">, string> = {
   sandbox: "sandbox",
   versus: "versus",
   vote: "vote",
+  party: "party",
+  soundlab: "soundlab",
 };
 
 /** Parse a `window.location.hash` string into a Route. */
@@ -33,13 +35,25 @@ export function parseHash(hash: string): Route {
   const body = hash.replace(/^#\/?/, "");
   const [slug, query = ""] = body.split("?");
 
-  for (const mode of ["daily", "practice", "sandbox", "versus", "vote"] as const) {
+  for (const mode of [
+    "daily",
+    "practice",
+    "sandbox",
+    "versus",
+    "vote",
+    "party",
+    "soundlab",
+  ] as const) {
     if (slug === SLUGS[mode]) {
+      // Sound lab is a Vite-dev tooling screen — never resolve in production.
+      if (mode === "soundlab" && !import.meta.env.DEV) {
+        return { mode: "menu" };
+      }
       if (mode === "sandbox") {
         const remix = new URLSearchParams(query).get("remix");
         return remix ? { mode, remix } : { mode };
       }
-      if (mode === "versus" || mode === "vote") {
+      if (mode === "versus" || mode === "vote" || mode === "party") {
         const room = new URLSearchParams(query).get("room");
         return room ? { mode, room } : { mode };
       }
@@ -56,7 +70,10 @@ export function formatHash(route: Route): string {
   if (route.mode === "sandbox" && route.remix) {
     return `#/${slug}?remix=${route.remix}`;
   }
-  if ((route.mode === "versus" || route.mode === "vote") && route.room) {
+  if (
+    (route.mode === "versus" || route.mode === "vote" || route.mode === "party") &&
+    route.room
+  ) {
     return `#/${slug}?room=${route.room}`;
   }
   return `#/${slug}`;

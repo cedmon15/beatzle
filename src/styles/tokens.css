@@ -37,6 +37,41 @@
   --c-sub: #3a2e6b; /* Deep Indigo Octagon (Sub 808) */
   --c-conga: #c2683a; /* Terracotta Semicircle (Conga) */
 
+  /* Versus-expansion palette (one token per versus-only sound). Shapes are all
+     unique, so a couple of neighbouring hues here are disambiguated by shape. */
+  --c-punch: #1f6fe0; /* Cobalt Pentagon (Punch kick) */
+  --c-thud: #8a5a2b; /* Cocoa Egg (Thud kick) */
+  --c-snap: #d92b1c; /* Scarlet Trapezoid (Snap snare) */
+  --c-brush: #b79a5a; /* Sand Wave (Brush snare) */
+  --c-smack: #7b3fd1; /* Violet Quatrefoil (Smack clap) */
+  --c-roll: #f0b400; /* Deep Gold Kite (Roll — span-4 drum-roll fill) */
+  --c-maraca: #e08a1e; /* Amber Capsule (Maraca) */
+  --c-tamb: #b8860b; /* Brass Sun (Jingle/tambourine) */
+  --c-riser: #1fb3c4; /* Aqua Droplet (Riser — span-4 build-up sweep) */
+  --c-cabasa: #7a8b2b; /* Olive Swirl (Sweep/cabasa) */
+  --c-cowbell: #93b53a; /* Lime-Green Shield (Cowbell) */
+  --c-bongo: #b5502a; /* Rust Arch (Bongo) */
+  --c-tabla: #e0561a; /* Deep Orange Lens (Tabla) */
+  --c-block: #b98d4f; /* Tan Parallelogram (Block) */
+  --c-clank: #6b7684; /* Steel Gear (Clank) */
+  --c-china: #d6338c; /* Magenta Hourglass (China cymbal) */
+  --c-gong: #9c6b2e; /* Bronze Crescent (Gong) */
+  --c-bell: #4a6fa5; /* Slate Blue Pinwheel (Bell ride) */
+  --c-reese: #1f7a3d; /* Forest Green Blob (Growl/reese) */
+  --c-keys: #3d3f9e; /* Indigo Spade (Keys) */
+  --c-organ: #7a3f7a; /* Plum Club (Organ) */
+  --c-chime: #3a9bd6; /* Sky Ribbon (Chime) */
+  --c-zap: #14c8d4; /* Electric Cyan Flash (Zap) */
+  /* Versus multi-cell phrase FX (pack 2) — distinct hues from riser/roll/brush. */
+  --c-downer: #c45a1f; /* Burnt Orange Funnel (Downer — span-4 fall) */
+  --c-revHat: #e8c43a; /* Soft Gold Blade (Rev hat — span-2 pickup) */
+  --c-impact: #d42a3a; /* Crimson Crosshair (Impact — span-2 hit) */
+  --c-whoosh: #5a8f9e; /* Dusty Teal Slash (Whoosh — span-2 arc) */
+  --c-subDrop: #2a1f55; /* Midnight Well (Sub drop — span-4 glide) */
+  --c-hatFill: #c4a020; /* Brass Steps (Hat fill — span-2 ticks) */
+  --c-noiseWash: #8a9aa8; /* Mist Haze (Wash — span-4 air bed) */
+  --c-tomRun: #a84828; /* Copper Ladder (Tom run — span-4 fill) */
+
   /* Brand accent: warm vermillion (NOT blue/purple). */
   --accent: #ff5b24;
   --accent-ink: #15120b;

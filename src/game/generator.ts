@@ -36,6 +36,42 @@ const SOUND_ROLE: Record<SoundId, Role> = {
   clave: "clave",
   sub: "sub",
   conga: "perc",
+  // Versus-expansion voices. These never reach the genre generator (they are
+  // not in any GENRE_PROFILE pool), but SOUND_ROLE is a total Record<SoundId>
+  // and the versus quality grader is role-based, so every id still needs a role.
+  punch: "kick",
+  thud: "kick",
+  snap: "backbeat",
+  brush: "backbeat",
+  smack: "backbeat",
+  roll: "perc", // multi-cell snare buzz fill (span 4) — a transitional roll
+  maraca: "keepTime",
+  tamb: "keepTime",
+  riser: "cymbal", // multi-cell build-up sweep (span 4) — a bar/phrase transition
+  cabasa: "accent",
+  cowbell: "perc",
+  bongo: "perc",
+  tabla: "perc",
+  block: "perc",
+  clank: "perc",
+  china: "cymbal",
+  gong: "cymbal",
+  bell: "ride",
+  reese: "bass",
+  keys: "stab",
+  organ: "stab",
+  chime: "lead",
+  zap: "accent",
+  // Multi-cell phrase FX — sparse transitions/fills; density tuned for ~1 onset
+  // per phrase so the versus grader (ROLE_TARGET_FILL × density × steps) stays fair.
+  downer: "cymbal", // span-4 fall (mirror of riser)
+  revHat: "accent", // span-2 reverse-hat pickup
+  impact: "accent", // span-2 section-marker hit
+  whoosh: "accent", // span-2 texture whoosh
+  subDrop: "sub", // span-4 sub glide
+  hatFill: "perc", // span-2 accelerating hat fill
+  noiseWash: "cymbal", // span-4 air bed (not a climb)
+  tomRun: "perc", // span-4 descending tom fill
 };
 
 /**
@@ -61,7 +97,72 @@ const SOUND_DENSITY: Record<SoundId, number> = {
   clave: 0.5,
   sub: 0.7,
   conga: 0.6,
+  // Versus-expansion voices. Density feeds the versus grader's per-role busyness
+  // expectation (ROLE_TARGET_FILL × SOUND_DENSITY), so these are tuned to how
+  // busy each sound wants to be within its role.
+  punch: 1, // a kick — anchors every downbeat
+  thud: 0.9,
+  snap: 1,
+  brush: 0.7, // softer backbeat colour, a touch sparser
+  smack: 0.9,
+  roll: 0.3, // you place ~1 roll per phrase, so its expected onset count is low
+  maraca: 0.6,
+  tamb: 0.5,
+  riser: 0.3, // ~1 riser per phrase (each note spans 4 cells)
+  cabasa: 0.6,
+  cowbell: 0.5,
+  bongo: 0.6,
+  tabla: 0.6,
+  block: 0.55,
+  clank: 0.45,
+  china: 0.4,
+  gong: 0.3, // dramatic, sparse bar-start colour
+  bell: 0.8, // a steady ride-like timekeeper
+  reese: 0.55, // a moving bassline
+  keys: 0.35, // sparse chordal stabs
+  organ: 0.3,
+  chime: 0.5,
+  zap: 0.3, // sparse FX accent
+  // Phrase FX: low density so one placement on a 32-step grid scores near ideal
+  // (e.g. cymbal 0.1 × 0.3 × 32 ≈ 1 onset — same calibration as riser/roll).
+  downer: 0.3,
+  revHat: 0.35,
+  impact: 0.35,
+  whoosh: 0.35,
+  subDrop: 0.3,
+  hatFill: 0.35,
+  noiseWash: 0.25,
+  tomRun: 0.3,
 };
+
+/**
+ * Multi-cell "span" sounds: a note occupies a FIXED number of grid cells instead
+ * of a single step (item 8 — longer sounds like a drum roll or a build-up riser).
+ * A span-N sound is only ever placed on step multiples of N (the grid renders one
+ * wide cell per N columns and the toggle snaps there), so its lane still stores a
+ * single `true` at the note's start. Only listed here for span > 1; everything
+ * else is implicitly span 1. Kept in this DOM-free module (not sounds.ts) because
+ * the Sequencer, grid, codec, and grader all need it and api/ imports it too.
+ */
+export const SOUND_SPAN: Partial<Record<SoundId, number>> = {
+  roll: 4, // beat-long snare buzz roll (fill/build)
+  riser: 4, // beat-long build-up sweep (transition)
+  brush: 2, // half-beat brushed-snare swell (fills its cells)
+  china: 2, // half-beat trashy cymbal wash (rings naturally)
+  // Versus phrase-FX pack 2 — 2- and 4-cell only (no 1-cell replacements).
+  downer: 4, // fall into the downbeat (mirror of riser)
+  revHat: 2, // reverse-hat pickup
+  impact: 2, // short impact / section marker
+  whoosh: 2, // texture whoosh arc
+  subDrop: 4, // sub bass glide down
+  hatFill: 2, // accelerating closed-hat fill
+  noiseWash: 4, // static air wash under a transition
+  tomRun: 4, // descending tom fill
+};
+/** Cells a single note of this sound occupies (1 for ordinary one-step sounds). */
+export function spanOf(id: SoundId): number {
+  return SOUND_SPAN[id] ?? 1;
+}
 
 /** Empty step array of the given length. */
 function row(steps: number): boolean[] {

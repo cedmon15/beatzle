@@ -14,6 +14,9 @@ const TAP_SLOP_SQ = TAP_SLOP * TAP_SLOP;
 // Clicking toggles the step (handled by parent). The playhead/beat flags are
 // cosmetic and driven by the Sequencer's step callback via App.
 
+/** Position inside a multi-cell span group (only set when that note is on). */
+export type SpanPart = "start" | "mid" | "end";
+
 interface CellProps {
   on: boolean;
   shape: ShapeKind;
@@ -28,6 +31,14 @@ interface CellProps {
   step?: number;
   /** Result-screen feedback on player placements: green = correct, red = wrong. */
   feedback?: "correct" | "extra";
+  /**
+   * Multi-cell span role (Riser/Roll/etc.). Always set for span lanes (empty or
+   * filled) so the footprint groups before placement. When on, every tile in the
+   * hold shows the shape (span-4 → 4 stamps). Pattern storage stays one onset bit.
+   */
+  spanPart?: SpanPart;
+  /** Column count for the onset capsule (`--span-n`). */
+  spanLength?: number;
 }
 
 export function Cell({
@@ -42,18 +53,38 @@ export function Cell({
   soundId,
   step,
   feedback,
+  spanPart,
+  spanLength,
 }: CellProps) {
+  // Span holds stamp a shape in every occupied column (item 8 multi-cell notes).
+  const showGlyph = on;
+  // Stamp/sparks on whichever column the playhead is crossing.
+  const hitFx = isPlayhead && showGlyph;
+  // Onset playhead chrome lives on an inner face — lifting the start button
+  // (transform) would stack its overflowing capsule over mid/end stamps.
+  const spanOnsetPlayhead = spanPart === "start" && isPlayhead;
+
   const cls = [
     "cell",
     on && "cell--on",
     isPlayhead && "cell--playhead",
     isBeatStart && "cell--beat",
-    isPlayhead && on && "cell--hit",
+    hitFx && "cell--hit",
     feedback === "correct" && "cell--matched",
     feedback === "extra" && "cell--wrong",
+    spanPart && `cell--span-${spanPart}`,
+    spanPart && on && "cell--span-on",
   ]
     .filter(Boolean)
     .join(" ");
+
+  // --span-n sizes the start-cell capsule across N on-grid columns.
+  const style = {
+    "--cell-color": color,
+    ...(spanPart === "start" && spanLength
+      ? { "--span-n": String(spanLength) }
+      : null),
+  } as CSSProperties;
 
   const ariaLabel =
     feedback === "extra"
@@ -103,8 +134,8 @@ export function Cell({
     <button
       type="button"
       className={cls}
-      /* Feeds the placement-flash animation (cell-pop) the row's shape color. */
-      style={{ "--cell-color": color } as CSSProperties}
+      /* --cell-color / --span-n feed the span capsule on onset cells. */
+      style={style}
       onPointerDown={readOnly ? undefined : handlePointerDown}
       onPointerUp={readOnly ? undefined : handlePointerUp}
       onPointerCancel={readOnly ? undefined : handlePointerCancel}
@@ -116,7 +147,11 @@ export function Cell({
       data-sound={soundId}
       data-step={step}
     >
-      {on && (
+      {/* Span onset: playhead plate above ::before without elevating the capsule. */}
+      {spanOnsetPlayhead && (
+        <span className="cell__playhead-face" aria-hidden="true" />
+      )}
+      {showGlyph && (
         <>
           <Shape className="cell__shape" kind={shape} color={color} />
           {/* Mounted with the shape so they animate once per placement, then
@@ -124,7 +159,7 @@ export function Cell({
           <span
             className="cell__sparks"
             /* Remount on each playhead hit so spark-fly restarts reliably. */
-            key={isPlayhead && on ? "hit" : "rest"}
+            key={hitFx ? "hit" : "rest"}
             aria-hidden="true"
           >
             <i className="cell__spark" />

@@ -1,0 +1,256 @@
+import type { VercelRequest, VercelResponse } from "@vercel/node";
+import type { SoundId } from "../src/types.js";
+import { decodeVersusPattern } from "../src/game/versusCodec.js";
+import {
+  BUILD_GRACE_MS,
+  VERSUS_BPM_MAX,
+  VERSUS_BPM_MIN,
+} from "../src/game/versusTypes.js";
+import {
+  PARTY_MAX_PLAYERS,
+  PARTY_MIN_PLAYERS,
+  type DuelChoice,
+  type PartyRoom,
+} from "../src/game/partyTypes.js";
+import { advancePartyTournament } from "../src/game/partyTournament.js";
+import { fail, isValidToken, ok, sanitizeName } from "./_lib/http.js";
+import { hasRedisEnv } from "./_lib/redis.js";
+import { allowRate } from "./_lib/rateLimit.js";
+import {
+  applyPartyPick,
+  isPartyError,
+  mutatePartyRoom,
+  partyKitForSeat,
+  partySeatOf,
+  redactPartyRoom,
+  settleToVoting,
+  startParty,
+  type MutateError,
+  type PartyMutator,
+} from "./_lib/partyStore.js";
+
+// POST /api/party-action — every in-room mutation for Beat Party, dispatched by
+// `action`: join | start | pick | submit | vote | forceVote | leave. All run
+// under the room CAS, so join races, draft turns, double submits, and
+// concurrent votes across up to nine players resolve deterministically.
+
+type ActionBody = {
+  roomId?: unknown;
+  token?: unknown;
+  action?: unknown;
+  name?: unknown;
+  sound?: unknown;
+  pattern?: unknown;
+  bpm?: unknown;
+  duel?: unknown;
+  choice?: unknown;
+};
+
+function clampBpm(raw: unknown, fallback: number): number {
+  const n = Math.round(Number(raw));
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(VERSUS_BPM_MAX, Math.max(VERSUS_BPM_MIN, n));
+}
+
+const err = (
+  status: number,
+  error: string,
+  extra?: Record<string, unknown>
+): MutateError => ({ status, error, extra });
+
+export default async function handler(
+  req: VercelRequest,
+  res: VercelResponse
+): Promise<void> {
+  if (!hasRedisEnv()) {
+    fail(res, 503, "Multiplayer backend is not configured");
+    return;
+  }
+  if (req.method !== "POST") {
+    fail(res, 405, "Method not allowed");
+    return;
+  }
+  if (!(await allowRate("party-action", req, 120))) {
+    fail(res, 429, "Too many actions, slow down");
+    return;
+  }
+
+  const body = (req.body ?? {}) as ActionBody;
+  const roomId = typeof body.roomId === "string" ? body.roomId : "";
+  const action = typeof body.action === "string" ? body.action : "";
+  if (!roomId || !isValidToken(body.token)) {
+    fail(res, 400, "Missing room id or invalid token");
+    return;
+  }
+  const token = body.token;
+
+  const mutator = buildMutator(action, token, body);
+  if (!mutator) {
+    fail(res, 400, "Unknown action");
+    return;
+  }
+
+  const outcome = await mutatePartyRoom(roomId, mutator);
+  if (isPartyError(outcome)) {
+    fail(res, outcome.status, outcome.error, outcome.extra);
+    return;
+  }
+  ok(res, { room: redactPartyRoom(outcome.room, token, Date.now()) });
+}
+
+function buildMutator(
+  action: string,
+  token: string,
+  body: ActionBody
+): PartyMutator | null {
+  switch (action) {
+    case "join":
+      return (room, now) => {
+        if (partySeatOf(room, token) !== null) {
+          touch(room, token, now); // idempotent rejoin after refresh
+          return;
+        }
+        if (room.phase !== "lobby") {
+          return err(409, "Party already started", { full: true });
+        }
+        if (room.players.length >= PARTY_MAX_PLAYERS) {
+          return err(409, "Party is full", { full: true });
+        }
+        room.players.push({
+          token,
+          name: sanitizeName(body.name, `Player ${room.players.length + 1}`),
+          lastSeen: now,
+        });
+      };
+
+    case "start":
+      return (room, now) => {
+        const seat = requireSeat(room, token);
+        if (typeof seat !== "number") return seat;
+        if (seat !== 0) return err(403, "Only the host can start");
+        if (room.phase !== "lobby") return "unchanged";
+        if (room.players.length < PARTY_MIN_PLAYERS) {
+          return err(409, `Need at least ${PARTY_MIN_PLAYERS} players`);
+        }
+        touch(room, token, now);
+        startParty(room, now);
+      };
+
+    case "pick":
+      return (room, now) => {
+        const seat = requireSeat(room, token);
+        if (typeof seat !== "number") return seat;
+        if (room.phase !== "draft" || !room.draft) {
+          return err(409, "Not in the draft phase");
+        }
+        if (room.draft.order[room.draft.pickIndex] !== seat) {
+          return err(409, "Not your pick");
+        }
+        const sound = body.sound as SoundId;
+        if (!room.draft.pool.includes(sound)) {
+          return err(409, "Sound is not available");
+        }
+        if (room.draft.picks[seat].includes(sound)) {
+          return err(409, "You already drafted that sound");
+        }
+        touch(room, token, now);
+        applyPartyPick(room, sound, now);
+      };
+
+    case "submit":
+      return (room, now) => {
+        const seat = requireSeat(room, token);
+        if (typeof seat !== "number") return seat;
+        const player = room.players[seat];
+        const pattern = typeof body.pattern === "string" ? body.pattern : "";
+
+        if (player.pattern) {
+          if (player.pattern === pattern) return "unchanged";
+          return err(409, "Already submitted");
+        }
+        if (room.phase !== "build") {
+          return err(409, "Match is not accepting submissions");
+        }
+        if (
+          room.buildDeadline !== undefined &&
+          now > room.buildDeadline + BUILD_GRACE_MS
+        ) {
+          return err(409, "Build time expired");
+        }
+        if (!decodeVersusPattern(pattern, partyKitForSeat(room, seat), room.steps)) {
+          return err(400, "Malformed pattern");
+        }
+        touch(room, token, now);
+        player.pattern = pattern;
+        player.bpm = clampBpm(body.bpm, room.bpm);
+        player.submittedAt = now;
+        if (room.players.every((p) => p.pattern)) settleToVoting(room, now);
+      };
+
+    case "vote":
+      return (room, now) => {
+        const seat = requireSeat(room, token);
+        if (typeof seat !== "number") return seat;
+        const t = room.tournament;
+        if (room.phase !== "voting" || !t) return err(409, "Voting is not open");
+        const duelIndex = Number(body.duel);
+        const choice = body.choice as DuelChoice;
+        if (choice !== "a" && choice !== "b") return err(400, "Invalid choice");
+        if (!t.rounds[t.roundIndex]?.includes(duelIndex)) {
+          return err(409, "That duel is not up for voting");
+        }
+        const duel = t.duels[duelIndex];
+        if (duel.winner !== undefined) return err(409, "Duel already decided");
+        if (seat === duel.a || seat === duel.b) {
+          return err(403, "You can't vote on your own duel");
+        }
+        if (duel.votes[seat] !== undefined) {
+          return duel.votes[seat] === choice ? "unchanged" : err(409, "Already voted");
+        }
+        touch(room, token, now);
+        duel.votes[seat] = choice;
+        // Settle the round immediately if everyone eligible has now voted.
+        advancePartyTournament(room, now);
+      };
+
+    case "forceVote":
+      return (room, now) => {
+        const seat = requireSeat(room, token);
+        if (typeof seat !== "number") return seat;
+        if (seat !== 0) return err(403, "Only the host can skip to voting");
+        if (room.phase !== "build") return "unchanged";
+        touch(room, token, now);
+        settleToVoting(room, now);
+      };
+
+    case "leave":
+      return (room, now) => {
+        const seat = requireSeat(room, token);
+        if (typeof seat !== "number") return "unchanged";
+        // Only safe in the lobby — after start, seats are referenced by the
+        // draft order and tournament duels, so a leaver just goes disconnected
+        // (their beat still competes; the vote deadlines cover their silence).
+        if (room.phase !== "lobby") {
+          touch(room, token, now);
+          return;
+        }
+        room.players.splice(seat, 1);
+        if (room.players.length === 0) room.phase = "abandoned";
+      };
+
+    default:
+      return null;
+  }
+}
+
+/** The caller's seat index, or a 403 error object for non-members. */
+function requireSeat(room: PartyRoom, token: string): number | MutateError {
+  const idx = partySeatOf(room, token);
+  if (idx === null) return err(403, "You are not in this party");
+  return idx;
+}
+
+function touch(room: PartyRoom, token: string, now: number): void {
+  const idx = partySeatOf(room, token);
+  if (idx !== null) room.players[idx].lastSeen = now;
+}

@@ -51,10 +51,12 @@ export function Versus({ roomId, onHome }: VersusProps) {
   // scroll/stacked toggle is offered on every viewport; a plain 16-step grid
   // only needs it on phones. Default layout is scroll (usePhoneGridLayout).
   const wideGrid = room != null && barSlotsFor(room.steps) > 16;
-  const showGridToggle =
-    screen === "build" &&
-    room != null &&
-    (wideGrid || (isMobile && barSlotsFor(room.steps) >= 16));
+  // Any grid that overflows its lane needs the scroll/stacked toggle: the 32-step
+  // versus grid on every viewport, or a plain 16-step grid on phones.
+  const gridNeedsToggle =
+    room != null && (wideGrid || (isMobile && barSlotsFor(room.steps) >= 16));
+  // Review/result has no toggle — it mirrors the layout frozen at submit.
+  const showGridToggle = screen === "build" && gridNeedsToggle;
   const buildLayout = showGridToggle ? gridLayout : undefined;
 
   useEffect(() => {

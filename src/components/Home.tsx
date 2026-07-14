@@ -1,5 +1,8 @@
 import type { Mode } from "../types";
-import { SOUNDS, ALL_SOUND_IDS } from "../game/sounds";
+import { SOUNDS } from "../game/sounds";
+// The decorative hero kit shows only the single-player 16 (the versus-expansion
+// voices are versus-only and would also overflow this fixed glyph row).
+import { SINGLE_PLAYER_SOUND_IDS } from "../game/soundIds";
 import { audioEngine } from "../audio/AudioEngine";
 import { Shape } from "./Shape";
 import { Header } from "./Header";
@@ -61,7 +64,7 @@ export function Home({ onPick, onHowToPlay }: HomeProps) {
             <p className="intro__hint home-hero__hint-spacer" aria-hidden="true" />
           </div>
           <div className="home-kit" aria-hidden="true">
-            {ALL_SOUND_IDS.map((id) => {
+            {SINGLE_PLAYER_SOUND_IDS.map((id) => {
               const s = SOUNDS[id];
               return (
                 <span className="home-kit__glyph" key={id}>
@@ -95,11 +98,31 @@ export function Home({ onPick, onHowToPlay }: HomeProps) {
               1v1 a friend — or queue up against a stranger
             </span>
           </button>
+          <button
+            className="home-secondary__card"
+            onClick={() => enter("party")}
+          >
+            <span className="home-secondary__title">Beat Party</span>
+            <span className="home-secondary__blurb">
+              3–9 friends build beats — the crowd crowns a champion
+            </span>
+          </button>
           {onHowToPlay && (
             <button className="home-secondary__card" onClick={startTutorial}>
               <span className="home-secondary__title">How to play</span>
               <span className="home-secondary__blurb">
                 New here? Start the tutorial
+              </span>
+            </button>
+          )}
+          {import.meta.env.DEV && (
+            <button
+              className="home-secondary__card"
+              onClick={() => enter("soundlab")}
+            >
+              <span className="home-secondary__title">Sound lab</span>
+              <span className="home-secondary__blurb">
+                Dev — audition every multiplayer voice
               </span>
             </button>
           )}

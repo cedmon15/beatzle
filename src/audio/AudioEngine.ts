@@ -236,15 +236,17 @@ export class AudioEngine {
    * passed to melodic voices so they play the note the melody resolver chose;
    * percussion voices ignore it.
    */
-  trigger(sound: SoundId, time: number, freq?: number): void {
+  trigger(sound: SoundId, time: number, freq?: number, durSec?: number): void {
     if (this.pendingRebuild) return;
     const ctx = this.ensure();
     if (!this.kickOut || !this.kitBus) return;
+    // durSec is only supplied for multi-cell span sounds (Roll/Riser) so they
+    // fill their cells at the current tempo; other voices ignore it.
     if (sound === "bass") {
       this.duckKitBus(time);
-      VOICES[sound](ctx, time, this.kickOut, freq);
+      VOICES[sound](ctx, time, this.kickOut, freq, durSec);
     } else {
-      VOICES[sound](ctx, time, this.kitBus, freq);
+      VOICES[sound](ctx, time, this.kitBus, freq, durSec);
     }
   }
 }

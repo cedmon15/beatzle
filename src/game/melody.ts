@@ -36,13 +36,25 @@ const KEY: Record<Genre, { root: number; scale: Scale }> = {
   drill: { root: A2, scale: PHRYGIAN }, // dark, menacing
 };
 
-type MelodicRole = "bass" | "stab" | "lead";
+type MelodicRole = "bass" | "stab" | "lead" | "arp";
 
-// Which melodic ids exist and the role each plays.
+// Which melodic ids exist and the role (contour) each plays. This is what lets a
+// player build a "backing track": place a bassline (Bass/Growl), a chord/pad
+// (Glow/Organ), and a moving melody (Lead/Keys/Chime) and every hit sounds
+// in-key. Organ rides the broken-chord "arp" contour so consecutive hits clearly
+// change pitch. Unpitched / phrase-FX voices (Bell, Cowbell, Downer, etc.) are
+// absent here, so the resolver returns undefined for them.
+//
+// Single-player voices (pluck/chord/lead) keep their original contours, so daily/
+// practice/sandbox melodies are unchanged — only versus-only voices were re-routed.
 const MELODIC_ROLE: Partial<Record<SoundId, MelodicRole>> = {
   pluck: "bass",
   chord: "stab",
   lead: "lead",
+  reese: "bass", // second bassline flavour
+  keys: "lead", // EP walking melody (was stab — now clearly pitch-moving)
+  organ: "arp", // organ broken-chord arpeggio (a moving pad)
+  chime: "lead", // glassy top-line melody
 };
 
 // Octaves above the genre root that each role sits in.
@@ -50,6 +62,7 @@ const ROLE_OCTAVE: Record<MelodicRole, number> = {
   bass: 0, // low bassline
   stab: 1, // mid chord
   lead: 1, // mid-low synthy pulse (re-voiced from bright top-line lead)
+  arp: 1, // mid broken-chord line
 };
 
 /** Resolve a scale-degree index (may exceed scale length / be negative) to Hz. */
@@ -105,6 +118,18 @@ function buildContour(
     return c;
   }
 
+  if (role === "arp") {
+    // Broken-chord arpeggio: cycle root -> third -> fifth -> octave, advancing
+    // every step so consecutive hits always change pitch (a lively backing part
+    // for Arp/Organ). Every tone is a chord tone, so it stays consonant no matter
+    // which subset of steps the player fills.
+    const third = degreeForSemitone(scale, 4);
+    const fifth = degreeForSemitone(scale, 7);
+    const tones = [0, third, fifth, scale.length]; // scale.length index = the octave
+    for (let i = 0; i < steps; i++) c[i] = tones[i % tones.length];
+    return c;
+  }
+
   // lead: a stepwise melodic walk, anchored to a chord tone on each strong beat.
   const chordTones = [0, degreeForSemitone(scale, 4), degreeForSemitone(scale, 7)];
   let deg = 0;
@@ -138,6 +163,7 @@ export function makeMelody(genre: Genre, steps: number, seed: number): MelodyRes
     bass: buildContour("bass", key.scale, steps, rng),
     stab: buildContour("stab", key.scale, steps, rng),
     lead: buildContour("lead", key.scale, steps, rng),
+    arp: buildContour("arp", key.scale, steps, rng),
   };
 
   return (soundId, step) => {

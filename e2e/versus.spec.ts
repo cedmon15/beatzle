@@ -96,16 +96,18 @@ const breakdown = (
 ): Record<string, unknown> => ({
   total,
   components: {
-    foundation: 26 * scale,
-    timekeeping: 17 * scale,
-    groove: 15 * scale,
+    foundation: 22 * scale,
+    vibe: 13 * scale,
+    timekeeping: 13 * scale,
+    groove: 12 * scale,
     density: 12 * scale,
     coverage: 13 * scale,
   },
   max: {
-    foundation: 30,
-    timekeeping: 20,
-    groove: 20,
+    foundation: 25,
+    vibe: 15,
+    timekeeping: 15,
+    groove: 15,
     density: 15,
     coverage: 15,
   },
@@ -285,6 +287,8 @@ test("build: countdown, rival status, then waiting after submit", async ({ page 
 });
 
 test("result: robo-judge breakdown with winner", async ({ page }) => {
+  // Reduced motion snaps the reveal to crowned so asserts see final copy/scores.
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await serveVersus(page, {
     getRoom: () =>
       roomFix({
@@ -298,9 +302,15 @@ test("result: robo-judge breakdown with winner", async ({ page }) => {
       }),
   });
   await page.goto(`/#/versus?room=${ROOM_ID}`);
+  await expect(page.locator(".versus-result")).toHaveAttribute(
+    "data-reveal",
+    "crowned",
+  );
   await expect(page.getByText(/you win/i)).toBeVisible();
   await expect(page.getByText("87")).toBeVisible();
-  await expect(page.getByText(/foundation/i).first()).toBeVisible();
+  // Player-facing Identity label; wire key in mocks stays `foundation`.
+  await expect(page.getByText(/identity/i).first()).toBeVisible();
+  await expect(page.getByText(/^vibe$/i).first()).toBeVisible();
   await expect(page.getByRole("button", { name: /new battle/i })).toBeVisible();
   await page.screenshot({ path: shot("08-result-algo.png"), fullPage: true });
 });
@@ -322,6 +332,42 @@ test("result: forfeit walkover", async ({ page }) => {
   await expect(page.getByText(/won by walkover/i)).toBeVisible();
   await expect(page.getByText(/no beat was submitted/i)).toBeVisible();
   await page.screenshot({ path: shot("09-result-forfeit.png"), fullPage: true });
+});
+
+/** Desktop-only mid-reveal frames for the algo grading climax. */
+test("result: robo-judge grade climax frames", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "desktop-only grade QA");
+
+  await serveVersus(page, {
+    getRoom: () =>
+      roomFix({
+        phase: "done",
+        players: [
+          player({ you: true, name: "You", ready: true, submitted: true }),
+          player({ name: "Rival", ready: true, submitted: true }),
+        ],
+        patterns: [BEAT_A, BEAT_B],
+        result: { winner: 0, breakdown: [breakdown(87), breakdown(64, 0.72)] },
+      }),
+  });
+  await page.goto(`/#/versus?room=${ROOM_ID}`);
+  await expect(page.locator(".versus-result")).toBeVisible();
+  // Park the mouse so .cell:hover doesn't tint screenshots.
+  await page.mouse.move(5, 5);
+
+  const root = page.locator(".versus-result");
+  for (let i = 0; i < 10; i++) {
+    await page.screenshot({
+      path: shot(`result-grade-${String(i).padStart(2, "0")}.png`),
+      fullPage: true,
+    });
+    if (i < 9) await page.waitForTimeout(280);
+  }
+  await expect(root).toHaveAttribute("data-reveal", "crowned", {
+    timeout: 8_000,
+  });
+  await expect(page.getByText(/you win/i)).toBeVisible();
+  await page.screenshot({ path: shot("result-grade-final.png"), fullPage: true });
 });
 
 test("voting: player-side share, tallies and close button", async ({ page }) => {

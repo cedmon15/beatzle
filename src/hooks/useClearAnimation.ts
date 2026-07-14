@@ -6,7 +6,8 @@ import type { SoundId } from "../types";
 // Physics-burst manager for a grid. Snapshots cell positions from the live DOM
 // and spawns overlay ghost shapes that fall (or launch) with gravity:
 //  - handleClear: wraps clear() with the classic everything-tumbles burst.
-//  - spawnCellFall: one shape drops when a single cell is toggled off.
+//  - spawnCellFall: every stamped glyph in a note drops on toggle-off (span-N
+//    notes burst N shapes — they all share data-step=onset).
 //  - collectLaunch/spawnLaunch: shapes rocket upward (submit celebration).
 // Each spawn is an independent burst so several can be in flight at once.
 
@@ -103,19 +104,25 @@ export function useClearAnimation(clear: () => void) {
     });
   }, [clear]);
 
-  /** One shape detaches and drops when its cell is toggled off. Call BEFORE the
-      state update that removes the shape, while the cell is still in the DOM. */
+  /** Detach and drop every stamped shape in a note. Span holds mount a glyph
+      on each column, so one toggle-off must burst all of them (not just onset).
+      Call BEFORE the state update that removes the shapes, while cells are in DOM. */
   const spawnCellFall = useCallback((sound: SoundId, step: number) => {
     const container = gridRef.current;
     if (!container || prefersReducedMotion()) return;
-    const cell = container.querySelector<HTMLElement>(
+    // Span tiles share data-step=onset — querySelectorAll catches every stamp.
+    const cells = container.querySelectorAll<HTMLElement>(
       `.cell--on[data-sound="${sound}"][data-step="${step}"]`
     );
-    if (!cell) return;
+    if (cells.length === 0) return;
     const id = nextIdRef.current++;
-    const particle = particleFromCell(cell, 0, "drop", `b${id}`);
-    if (!particle) return;
-    setBursts((prev) => [...prev, { id, particles: [particle] }]);
+    const particles: ClearParticle[] = [];
+    cells.forEach((cell, i) => {
+      const particle = particleFromCell(cell, i, "drop", `b${id}`);
+      if (particle) particles.push(particle);
+    });
+    if (particles.length === 0) return;
+    setBursts((prev) => [...prev, { id, particles }]);
   }, []);
 
   /** Snapshot every placed shape as launch particles (empty under reduced motion).

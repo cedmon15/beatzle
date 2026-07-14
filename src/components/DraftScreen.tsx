@@ -6,10 +6,11 @@ import { DRAFT_ORDER, type RedactedRoom } from "../game/versusTypes";
 import { Shape } from "./Shape";
 import { formatCountdown } from "./VersusBuild";
 
-// The snake-ish draft board: all 16 sounds as chips, claimed chips tinted by
-// seat, a turn banner with the pick countdown, and the pick-order strip
-// (A B B A B A …). Tap a chip to audition + arm it, then confirm — mispicks
-// are forever. Timed-out picks are auto-drafted server-side.
+// The snake-ish draft board: the match's seeded pool (a 15-sound slice of the
+// full catalog, DRAFT_POOL_SIZE) as chips, claimed chips tinted by seat, a turn
+// banner with the pick countdown, and the pick-order strip (A B B A B A …). Tap
+// a chip to audition + arm it, then confirm — mispicks are forever. Timed-out
+// picks are auto-drafted server-side.
 
 interface DraftScreenProps {
   room: RedactedRoom;
@@ -37,6 +38,13 @@ export function DraftScreen({
   const turnName = room.players[turn]?.name ?? "Player";
   const ownerOf = (id: SoundId): 0 | 1 | null =>
     draft.picks[0].includes(id) ? 0 : draft.picks[1].includes(id) ? 1 : null;
+
+  // The fixed board for this match: the still-available pool plus everything
+  // already drafted (roomStore removes a pick from `pool` when it's taken, so we
+  // reunite them here). Rendered in canonical order so the layout never shifts.
+  const drafted = new Set<SoundId>([...draft.picks[0], ...draft.picks[1]]);
+  const boardSet = new Set<SoundId>([...draft.pool, ...drafted]);
+  const board = ALL_SOUND_IDS.filter((id) => boardSet.has(id));
 
   const tapChip = (id: SoundId) => {
     onAudition(id);
@@ -97,14 +105,13 @@ export function DraftScreen({
           <span className="label">Tap to hear · confirm to draft</span>
         </div>
         <div className="palette versus-draft-pool">
-          {ALL_SOUND_IDS.map((id) => {
+          {board.map((id) => {
             const s = SOUNDS[id];
             const owner = ownerOf(id);
-            const inPool = owner === null;
+            const taken = owner !== null;
             const classNames = [
               "chip",
-              owner === you && owner !== null ? "chip--isolated" : "",
-              owner !== null && owner !== you ? "chip--peeked" : "",
+              taken ? "chip--taken" : "",
               armed === id ? "chip--armed" : "",
             ]
               .filter(Boolean)
@@ -117,17 +124,21 @@ export function DraftScreen({
                 data-sound={id}
                 onClick={() => tapChip(id)}
                 aria-pressed={armed === id}
-                aria-disabled={!inPool || undefined}
                 title={
-                  owner !== null
-                    ? `Drafted by ${room.players[owner]?.name ?? "player"}`
-                    : undefined
+                  taken
+                    ? `Drafted by ${room.players[owner]?.name ?? "player"} — tap to hear`
+                    : "Tap to hear"
                 }
               >
                 <span className="chip__swatch">
                   <Shape kind={s.shape} color={`var(${s.colorVar})`} />
                 </span>
                 {s.label}
+                {taken && (
+                  <span className="chip__badge" aria-hidden="true">
+                    ✓
+                  </span>
+                )}
               </button>
             );
           })}
@@ -158,7 +169,13 @@ export function DraftScreen({
                 <span className="versus-form__hint">No sounds yet.</span>
               )}
               {draft.picks[idx].map((id) => (
-                <span className="chip" key={id}>
+                <button
+                  type="button"
+                  className="chip"
+                  key={id}
+                  onClick={() => onAudition(id)}
+                  title={`Hear ${SOUNDS[id].label}`}
+                >
                   <span className="chip__swatch">
                     <Shape
                       kind={SOUNDS[id].shape}
@@ -166,7 +183,7 @@ export function DraftScreen({
                     />
                   </span>
                   {SOUNDS[id].label}
-                </span>
+                </button>
               ))}
             </div>
           </div>

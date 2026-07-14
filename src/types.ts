@@ -19,7 +19,40 @@ export type ShapeKind =
   | "bar"
   | "octagon"
   | "semicircle"
-  | "bolt";
+  | "bolt"
+  // Versus-expansion shapes (one per new versus-only sound). See Shape.tsx.
+  | "egg"
+  | "trapezoid"
+  | "wave"
+  | "quatrefoil"
+  | "kite"
+  | "capsule"
+  | "sunrays"
+  | "droplet"
+  | "spiral"
+  | "shield"
+  | "arch"
+  | "lens"
+  | "parallelogram"
+  | "gear"
+  | "hourglass"
+  | "crescent"
+  | "pinwheel"
+  | "blob"
+  | "spade"
+  | "club"
+  | "wedge"
+  | "ribbon"
+  | "flash"
+  // Multi-cell phrase FX (versus pack 2) — one shape per new span sound.
+  | "funnel"
+  | "blade"
+  | "crosshair"
+  | "slash"
+  | "well"
+  | "steps"
+  | "haze"
+  | "ladder";
 
 /** Stable identifiers for each synthesized drum/instrument voice. */
 export type SoundId =
@@ -38,7 +71,43 @@ export type SoundId =
   | "clave"
   | "sub"
   | "conga"
-  | "lead";
+  | "lead"
+  // Versus-only expansion voices (never selected by daily/practice/levels or
+  // Sandbox; only reachable through versus random kits + the draft pool).
+  | "punch"
+  | "thud"
+  | "snap"
+  | "brush"
+  | "smack"
+  | "roll"
+  | "maraca"
+  | "tamb"
+  | "riser"
+  | "cabasa"
+  | "cowbell"
+  | "bongo"
+  | "tabla"
+  | "block"
+  | "clank"
+  | "china"
+  | "gong"
+  | "bell"
+  | "reese"
+  | "keys"
+  | "organ"
+  | "chime"
+  | "zap"
+  // Versus multi-cell phrase FX (2-/4-cell spans). Appended after zap — never
+  // reorder earlier ids (remix/versus codecs key lanes by id string, but kit
+  // display order still follows this list).
+  | "downer"
+  | "revHat"
+  | "impact"
+  | "whoosh"
+  | "subDrop"
+  | "hatFill"
+  | "noiseWash"
+  | "tomRun";
 
 /**
  * Musical role a sound plays in a groove. The procedural generator places
@@ -71,20 +140,37 @@ export type Genre =
   | "drill";
 
 /** Top-level screen the app is showing. Drives routing in App.tsx. */
-export type Mode = "menu" | "daily" | "practice" | "sandbox" | "versus" | "vote";
+export type Mode =
+  | "menu"
+  | "daily"
+  | "practice"
+  | "sandbox"
+  | "versus"
+  | "vote"
+  // Beat Party: invite-only 3-to-9-player tournament (#/party?room=ID).
+  | "party"
+  // Dev-only full multiplayer-kit free-build (#/soundlab); ignored in prod hashes.
+  | "soundlab";
 
 /**
  * A synthesis voice: schedules a single hit on the Web Audio graph at `time`,
  * routed into `out`. Melodic voices may receive `freq` (the note to play, in Hz)
  * supplied per-step by the melody resolver; percussion voices ignore it and
  * melodic voices fall back to a sensible default pitch when it is absent (e.g.
- * palette preview, which has no genre context). Implemented in audio/voices.ts.
+ * palette preview, which has no genre context).
+ *
+ * `durSec` is the intended sounding length in seconds. It is only supplied for
+ * multi-cell "span" sounds (see SOUND_SPAN in game/generator.ts) — the Sequencer
+ * passes `secondsPerStep × span` so a Roll/Riser fills exactly the cells it
+ * occupies at the current tempo. Fixed-length voices ignore it and use their own
+ * envelope. Implemented in audio/voices.ts.
  */
 export type Voice = (
   ctx: BaseAudioContext,
   time: number,
   out: AudioNode,
-  freq?: number
+  freq?: number,
+  durSec?: number
 ) => void;
 
 /** Catalog entry describing how a sound looks and sounds. */

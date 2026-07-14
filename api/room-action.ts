@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import type { SoundId } from "../src/types.js";
-import { ALL_SOUND_IDS } from "../src/game/soundIds.js";
+import { DRAFT_POOL_SIZE, pickDraftPool } from "../src/game/versusKit.js";
 import { decodeVersusPattern } from "../src/game/versusCodec.js";
 import {
   BUILD_GRACE_MS,
@@ -137,8 +137,11 @@ function buildMutator(
           if (room.matchMode === "draft") {
             room.phase = "draft";
             room.draft = {
+              // A seeded 15-sound slice of the full catalog (not all ~40), so
+              // each match drafts from a fresh board. XOR keeps this stream
+              // apart from the auto-pick tie-break stream (roomStore).
               picks: [[], []],
-              pool: ALL_SOUND_IDS.slice(),
+              pool: pickDraftPool(DRAFT_POOL_SIZE, (room.seed ^ 0x1b873593) >>> 0),
               pickIndex: 0,
               deadline: now + PICK_SECONDS * 1000,
             };

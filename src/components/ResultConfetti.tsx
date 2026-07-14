@@ -1,6 +1,9 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
 import type { ShapeKind } from "../types";
-import { ALL_SOUND_IDS, SOUNDS } from "../game/sounds";
+import { SOUNDS } from "../game/sounds";
+// Confetti draws from the single-player 16 only — the versus-expansion voices
+// are versus-only, so they should not rain on single-player result screens.
+import { SINGLE_PLAYER_SOUND_IDS } from "../game/soundIds";
 import { Shape } from "./Shape";
 
 // Celebration burst for the result reveal. Every kit shape+color rains from the top
@@ -9,9 +12,9 @@ import { Shape } from "./Shape";
 // bounce). Piece count and spawn strategy scale with the score — weak results get
 // few/none; good runs guarantee one of each sound before random fill.
 
-/** Full kit palette — new sounds in sounds.ts appear in confetti automatically. */
+/** Single-player kit palette (the original 16) — versus-only voices are excluded. */
 const CONFETTI_POOL: ReadonlyArray<{ kind: ShapeKind; color: string }> =
-  ALL_SOUND_IDS.map((id) => ({
+  SINGLE_PLAYER_SOUND_IDS.map((id) => ({
     kind: SOUNDS[id].shape,
     color: `var(${SOUNDS[id].colorVar})`,
   }));

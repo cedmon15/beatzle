@@ -1,5 +1,6 @@
 import type { Pattern, SoundId } from "../types.js";
 import { ALL_SOUND_IDS } from "./soundIds.js";
+import { spanOf } from "./generator.js";
 
 // Strict pattern codec for the versus mode. Unlike decodeRemix (which is
 // deliberately lenient for shareable links), this codec crosses a trust
@@ -94,7 +95,18 @@ export function decodeVersusPattern(
     if (id !== expected[i]) return null;
     if (bits.length !== steps) return null;
     if (!/^[01]*$/.test(bits)) return null;
-    pattern[id] = bits.split("").map((c) => c === "1");
+    const lane = bits.split("").map((c) => c === "1");
+    // Multi-cell span sounds may only start a note on step multiples of their
+    // span (that's all the grid/toggle ever produces). Drop any stray hits a
+    // hand-crafted payload might place inside/off a note's slot so replay and
+    // grading match what the grid can actually build.
+    const span = spanOf(id);
+    if (span > 1) {
+      for (let i = 0; i < lane.length; i++) {
+        if (lane[i] && i % span !== 0) lane[i] = false;
+      }
+    }
+    pattern[id] = lane;
   }
   return pattern;
 }

@@ -161,28 +161,32 @@ export function VersusHome({ busy, onCreate, onQuickMatch }: VersusHomeProps) {
           <span className="label">Quick match</span>
         </div>
 
-        <div className="versus-form__row">
-          <span className="label">Mode</span>
-          {segment(
-            ["standard", "draft"] as const,
-            quickMode,
-            setQuickMode,
-            (m) => (m === "standard" ? "Standard" : "Draft")
-          )}
+        {/* Same versus-form padding as Challenge a friend — without it the
+            mode row sits flush against the panel edge. */}
+        <div className="versus-form">
+          <div className="versus-form__row">
+            <span className="label">Mode</span>
+            {segment(
+              ["standard", "draft"] as const,
+              quickMode,
+              setQuickMode,
+              (m) => (m === "standard" ? "Standard" : "Draft")
+            )}
+          </div>
+          <p className="versus-form__hint">
+            {quickMode === "standard"
+              ? "Get paired with the next player in line — same kit, robo-judged, 3-minute build."
+              : "Get paired for a draft battle — take turns picking sounds, then build. Robo-judged, 3-minute build."}
+          </p>
+          <button
+            type="button"
+            className="btn versus-form__cta"
+            disabled={busy}
+            onClick={() => onQuickMatch(playerName, quickMode)}
+          >
+            Find a rival ▸
+          </button>
         </div>
-        <p className="versus-form__hint">
-          {quickMode === "standard"
-            ? "Get paired with the next player in line — same kit, robo-judged, 3-minute build."
-            : "Get paired for a draft battle — take turns picking sounds, then build. Robo-judged, 3-minute build."}
-        </p>
-        <button
-          type="button"
-          className="btn versus-form__cta"
-          disabled={busy}
-          onClick={() => onQuickMatch(playerName, quickMode)}
-        >
-          Find a rival ▸
-        </button>
       </div>
     </>
   );

@@ -12,6 +12,10 @@ import { mulberry32 } from "./rng.js";
 export const VERSUS_KIT_MIN = 4;
 export const VERSUS_KIT_MAX = 8;
 
+/** How many sounds the draft board offers each match (a seeded slice of the full
+ * catalog, so players choose from a fresh 15 rather than all ~40 every time). */
+export const DRAFT_POOL_SIZE = 15;
+
 /** Roles that can hold the pulse — a kit needs at least one. */
 const TIMEKEEPER_ROLES: readonly Role[] = ["keepTime", "ride", "accent"];
 
@@ -70,6 +74,42 @@ export function pickVersusKit(size: number, seed: number): SoundId[] {
       if (chosen.size >= target) break;
       chosen.add(id);
     }
+  }
+
+  return ALL_SOUND_IDS.filter((id) => chosen.has(id));
+}
+
+/**
+ * Deterministically pick the draft board's `size` sounds (a seeded slice of the
+ * full catalog). Like a kit, the pool guarantees a kick, a backbeat, and a
+ * timekeeper are on offer so neither drafter can end up unable to build a viable
+ * beat; the rest is a seeded random fill from the whole catalog. Seeded off the
+ * room seed, so both clients render the same board and the server (which is
+ * authoritative) reproduces it exactly. Returned in canonical ALL_SOUND_IDS
+ * order for a stable board layout.
+ */
+export function pickDraftPool(size: number, seed: number): SoundId[] {
+  const target = Math.min(
+    ALL_SOUND_IDS.length,
+    Math.max(3, Math.floor(size))
+  );
+  const rng = mulberry32(seed);
+  const chosen = new Set<SoundId>();
+
+  const guarantee = (match: (role: Role) => boolean) => {
+    const remaining = ALL_SOUND_IDS.filter((id) => !chosen.has(id));
+    const id = pickRole(remaining, match, rng);
+    if (id) chosen.add(id);
+  };
+  guarantee((r) => r === "kick");
+  guarantee((r) => r === "backbeat");
+  guarantee((r) => TIMEKEEPER_ROLES.includes(r));
+
+  const rest = ALL_SOUND_IDS.filter((id) => !chosen.has(id));
+  shuffle(rest, rng);
+  for (const id of rest) {
+    if (chosen.size >= target) break;
+    chosen.add(id);
   }
 
   return ALL_SOUND_IDS.filter((id) => chosen.has(id));
