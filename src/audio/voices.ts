@@ -493,7 +493,7 @@ const clave: Voice = (ctx, t, out) => {
   o.frequency.value = 2500;
   const g = ctx.createGain();
   g.gain.setValueAtTime(0.0001, t);
-  g.gain.exponentialRampToValueAtTime(0.36, t + 0.003); // gentler tok, less ice-pick
+  g.gain.exponentialRampToValueAtTime(0.24, t + 0.003); // quieter tok — the high tone was fatiguing when repeated
   g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
   o.connect(g).connect(out);
   o.start(t);
@@ -505,7 +505,7 @@ const clave: Voice = (ctx, t, out) => {
   bp.frequency.value = 2500;
   bp.Q.value = 2;
   const ng = ctx.createGain();
-  ng.gain.setValueAtTime(0.18, t); // softer attack transient
+  ng.gain.setValueAtTime(0.12, t); // softer attack transient
   ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.02);
   noise.connect(bp).connect(ng).connect(out);
   noise.start(t);
@@ -835,12 +835,12 @@ const maraca: Voice = (ctx, t, out) => {
 /** "Jingle": a tambourine — a cluster of high inharmonic metallic partials over highpassed noise, medium tail. */
 const tamb: Voice = (ctx, t, out) => {
   const master = ctx.createGain();
-  master.gain.value = 0.5;
+  master.gain.value = 0.4; // was 0.5 — read ear-piercing
   master.connect(out);
 
   const ping = ctx.createGain();
   ping.gain.setValueAtTime(0.0001, t);
-  ping.gain.exponentialRampToValueAtTime(0.28, t + 0.004);
+  ping.gain.exponentialRampToValueAtTime(0.22, t + 0.004);
   ping.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
   const hp = ctx.createBiquadFilter();
   hp.type = "highpass";
@@ -848,7 +848,9 @@ const tamb: Voice = (ctx, t, out) => {
   ping.connect(hp).connect(master);
   for (const hz of [6200, 7300, 8900, 10400]) {
     const o = ctx.createOscillator();
-    o.type = "square";
+    // Triangle, not square: keeps the metallic partial cluster but drops the
+    // razor odd-harmonics that made the jingle pierce at 6–10 kHz.
+    o.type = "triangle";
     o.frequency.value = hz;
     o.connect(ping);
     o.start(t);
@@ -860,7 +862,7 @@ const tamb: Voice = (ctx, t, out) => {
   nf.type = "highpass";
   nf.frequency.value = 7000;
   const ng = ctx.createGain();
-  ng.gain.setValueAtTime(0.22, t);
+  ng.gain.setValueAtTime(0.15, t); // softer air layer
   ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
   noise.connect(nf).connect(ng).connect(master);
   noise.start(t);
@@ -1153,17 +1155,19 @@ const gong: Voice = (ctx, t, out) => {
   noise.stop(t + 0.52);
 };
 
-/** "Bell": an FM ride-bell ping — a defined metallic ding with a medium tail; a keep-time ride alternative. */
+/** "Bell": an FM ride-bell ping — a defined metallic ding with a short tail; a keep-time ride alternative. */
 const bell: Voice = (ctx, t, out) => {
   const master = ctx.createGain();
-  master.gain.value = 0.3;
+  master.gain.value = 0.26; // was 0.3 — rang hot when it repeats
   master.connect(out);
-  // Inharmonic ratio => classic FM bell timbre.
+  // Inharmonic ratio => classic FM bell timbre. Lower index + shorter tail than
+  // before: index 6 / dur 0.5 clanged harshly and the long ring piled up when the
+  // bell repeats on the ride pulse. This keeps a clean ding without the clangor.
   fmHit(ctx, t, master, {
     carrier: 620,
     ratio: 1.41,
-    index: 6,
-    dur: 0.5,
+    index: 3.6,
+    dur: 0.3,
     level: 0.9,
   });
 };
@@ -1338,7 +1342,7 @@ const downer: Voice = (ctx, t, out, _freq, durSec = 0.6) => {
 /** "Rev hat": span-2 reverse closed-hat — swell then hard cut (+ tiny tick). */
 const revHat: Voice = (ctx, t, out, _freq, durSec = 0.3) => {
   const master = ctx.createGain();
-  master.gain.value = 0.55;
+  master.gain.value = 0.4; // was 0.55 — the reverse swell read a touch loud
   master.connect(out);
   const end = t + durSec;
 
