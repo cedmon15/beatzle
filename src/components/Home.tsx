@@ -89,15 +89,16 @@ export function Home({ onPick, onHowToPlay }: HomeProps) {
         </button>
 
         <div className="home-secondary">
-          <button
-            className="home-secondary__card"
-            onClick={() => enter("versus")}
-          >
-            <span className="home-secondary__title">Beat Battle</span>
-            <span className="home-secondary__blurb">
-              1v1 a friend — or queue up against a stranger
-            </span>
-          </button>
+          {/* Order (requested): Daily hero above, then How to play, then Beat Party,
+              then Beat Battle. Dev-only Sound lab stays last. */}
+          {onHowToPlay && (
+            <button className="home-secondary__card" onClick={startTutorial}>
+              <span className="home-secondary__title">How to play</span>
+              <span className="home-secondary__blurb">
+                New here? Start the tutorial
+              </span>
+            </button>
+          )}
           <button
             className="home-secondary__card"
             onClick={() => enter("party")}
@@ -107,14 +108,15 @@ export function Home({ onPick, onHowToPlay }: HomeProps) {
               3–9 friends build beats — the crowd crowns a champion
             </span>
           </button>
-          {onHowToPlay && (
-            <button className="home-secondary__card" onClick={startTutorial}>
-              <span className="home-secondary__title">How to play</span>
-              <span className="home-secondary__blurb">
-                New here? Start the tutorial
-              </span>
-            </button>
-          )}
+          <button
+            className="home-secondary__card"
+            onClick={() => enter("versus")}
+          >
+            <span className="home-secondary__title">Beat Battle</span>
+            <span className="home-secondary__blurb">
+              1v1 a friend — or queue up against a stranger
+            </span>
+          </button>
           {import.meta.env.DEV && (
             <button
               className="home-secondary__card"

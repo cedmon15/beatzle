@@ -281,6 +281,10 @@ export function useParty(roomId: string | undefined) {
   if (!seqRef.current) seqRef.current = new Sequencer();
 
   const [room, setRoom] = useState<RedactedPartyRoom | null>(null);
+  // Mirror for optimistic actions — React may defer setState updaters, so we
+  // must not gate the action POST on a side effect inside setRoom.
+  const roomRef = useRef<RedactedPartyRoom | null>(null);
+  roomRef.current = room;
   const [error, setError] = useState<string | null>(null);
   const [roomFull, setRoomFull] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -302,12 +306,25 @@ export function useParty(roomId: string | undefined) {
     }
     const pending = pendingMutationRef.current;
     const opt = optimisticRoomRef.current;
+    // Feature: optimistic UI — re-apply start/pick onto the latest poll instead
+    // of freezing the pre-POST room snapshot.
     if (pending && opt && shouldKeepOptimistic(serverRoom, opt, pending)) {
+      let merged: RedactedPartyRoom | null = null;
+      if (pending.kind === "start") {
+        merged = applyOptimisticStart(serverRoom);
+      } else if (pending.kind === "pick" && serverRoom.you !== null) {
+        merged = applyOptimisticPick(serverRoom, serverRoom.you, pending.sound);
+      }
+      if (merged) {
+        optimisticRoomRef.current = merged;
+        setRoom(merged);
+        return;
+      }
       setRoom(opt);
-    } else {
-      optimisticRoomRef.current = null;
-      setRoom(serverRoom);
+      return;
     }
+    optimisticRoomRef.current = null;
+    setRoom(serverRoom);
   }, []);
 
   const clearOptimistic = useCallback(() => {
@@ -589,17 +606,14 @@ export function useParty(roomId: string | undefined) {
       compute: (room: RedactedPartyRoom) => RedactedPartyRoom | null
     ) => {
       if (!roomId) return;
-      let base: RedactedPartyRoom | null = null;
-      setRoom((prev) => {
-        if (!prev) return prev;
-        const next = compute(prev);
-        if (!next) return prev;
-        base = prev;
-        pendingMutationRef.current = pending;
-        optimisticRoomRef.current = next;
-        return next;
-      });
-      if (!base) return;
+      // Same contract as useVersus: compute + POST synchronously from roomRef.
+      const prev = roomRef.current;
+      if (!prev) return;
+      const next = compute(prev);
+      if (!next) return;
+      pendingMutationRef.current = pending;
+      optimisticRoomRef.current = next;
+      setRoom(next);
       try {
         const res = await partyAction(roomId, token, action);
         clearOptimistic();
@@ -692,14 +706,15 @@ export function useParty(roomId: string | undefined) {
   const vote = useCallback(
     (duel: number, choice: "a" | "b") => {
       if (!roomId) return;
-      setRoom((prev) => {
-        if (!prev || prev.you === null) return prev;
-        const next = applyOptimisticVote(prev, prev.you, duel, choice);
-        if (!next) return prev;
-        optimisticRoomRef.current = next;
-        votesInFlightRef.current.set(duel, choice);
-        return next;
-      });
+      // Same as runOptimisticAction: don't put in-flight bookkeeping inside a
+      // setState updater (React may defer it past the POST / next poll).
+      const prev = roomRef.current;
+      if (!prev || prev.you === null) return;
+      const next = applyOptimisticVote(prev, prev.you, duel, choice);
+      if (!next) return;
+      optimisticRoomRef.current = next;
+      votesInFlightRef.current.set(duel, choice);
+      setRoom(next);
       void (async () => {
         try {
           const res = await partyAction(roomId, token, {

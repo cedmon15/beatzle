@@ -36,15 +36,6 @@ function applyOptimisticCast(vote: VoteInfo, side: Side): VoteInfo {
   };
 }
 
-function shouldKeepOptimisticVote(
-  server: VoteInfo,
-  opt: VoteInfo,
-  side: Side
-): boolean {
-  if (!server.youVoted && opt.youVoted) return true;
-  return opt.tallies[side] > server.tallies[side];
-}
-
 export function VotePage({ roomId, onHome }: VotePageProps) {
   const voterToken = useMemo(getDeviceToken, []);
   const seqRef = useRef<Sequencer>();
@@ -61,13 +52,16 @@ export function VotePage({ roomId, onHome }: VotePageProps) {
 
   const applyServerVote = useCallback((serverVote: VoteInfo) => {
     const inFlight = voteInFlightRef.current;
-    const opt = optimisticVoteRef.current;
-    if (inFlight && opt && shouldKeepOptimisticVote(serverVote, opt, inFlight)) {
-      setVote(opt);
-    } else {
-      optimisticVoteRef.current = null;
-      setVote(serverVote);
+    // Feature: optimistic cast — merge my vote onto the latest tallies so other
+    // ballots aren't frozen while the POST is in flight.
+    if (inFlight && !serverVote.youVoted) {
+      const merged = applyOptimisticCast(serverVote, inFlight);
+      optimisticVoteRef.current = merged;
+      setVote(merged);
+      return;
     }
+    optimisticVoteRef.current = null;
+    setVote(serverVote);
   }, []);
 
   const pollVote = useCallback(async () => {

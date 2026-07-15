@@ -193,7 +193,6 @@ export function Party({ roomId, onHome }: PartyProps) {
             onStop={actions.stopPlayback}
             onHome={onHome}
             onNewParty={newParty}
-            submittedPhoneLayout={party.submittedPhoneLayout}
           />
         )}
 

@@ -937,8 +937,12 @@ button {
      adds a few px of scrollable overflow for the 0.4s spark-fly runs, and `auto`
      blinked a horizontal scrollbar in and out for exactly that long. `hidden`
      still reports scrollWidth, so Grid's overflow probe (wrap-8 stacking) works.
-     Only phone-scroll mode scrolls; it re-enables `auto` below. */
+     Only phone-scroll mode scrolls; it re-enables `auto` below.
+     overflow-y must also be hidden: specifying only overflow-x forces overflow-y
+     to compute as `auto` (CSS overflow pairing), so playhead lift / span hit
+     sparks briefly opened a vertical scrollbar on the right of the step grid. */
   overflow-x: hidden;
+  overflow-y: hidden;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior-x: contain;
   /* Cell sizing uses 100cqw so lanes fit the panel, not the full viewport. */
@@ -1078,6 +1082,7 @@ button {
 }
 .grid-wrap:has(.grid--wrap-8) {
   overflow-x: hidden;
+  overflow-y: hidden;
 }
 /* Wide grid (32-step versus): stacked mode is two 16-step bars. On desktop the
    16 cells fit; on a phone they exceed the width, so the whole stacked block
@@ -1087,6 +1092,7 @@ button {
 }
 .grid-wrap:has(.grid--wrap-8.grid--wide) {
   overflow-x: auto;
+  overflow-y: hidden;
   -webkit-overflow-scrolling: touch;
 }
 .grid-wrap:has(.grid--wrap-8.grid--wide) .grid__label {
@@ -1099,9 +1105,12 @@ button {
 .grid-wrap:has(.grid--wrap-8.grid--wide) .grid__label--btn {
   background: var(--card);
 }
-/* Phone scroll mode: one row + horizontal scroll; ink track when overflowing. */
+/* Phone scroll mode: one row + horizontal scroll; ink track when overflowing.
+   Keep overflow-y hidden so playhead/span sparks never open a vertical gutter
+   (overflow-x:auto alone would pair overflow-y to auto). */
 .grid-wrap--phone-scroll {
   overflow-x: auto;
+  overflow-y: hidden;
   -webkit-overflow-scrolling: touch;
   scroll-behavior: smooth;
 }
@@ -1156,6 +1165,8 @@ button {
 .grid-wrap--phone-scroll.grid-wrap--overflow::-webkit-scrollbar {
   display: block;
   height: 5px;
+  /* Only the horizontal track is styled — never paint a vertical gutter. */
+  width: 0;
 }
 .grid-wrap--phone-scroll.grid-wrap--overflow::-webkit-scrollbar-track {
   background: color-mix(in srgb, var(--ink) 12%, transparent);
@@ -1223,9 +1234,10 @@ button {
   }
 }
 /* Span notes: one smooth capsule painted by the onset ::before across N on-grid
-   columns (cells stay aligned). Mid/end are transparent hit-targets. Column
-   ticks use the same --cell-size/--cell-gap math as .grid__cells so they share
-   X positions with neighboring lanes on desktop and mobile. */
+   columns (cells stay aligned). Mid/end are transparent hit-targets.
+   Capsule + ticks are % of the onset cell box — not --cell-size — so they stay
+   locked to real track width when versus-result fit mode uses 1fr cells that
+   diverge from the --cell-size floor (desktop multi-cell overflow bug). */
 .cell--span-start,
 .cell--span-mid,
 .cell--span-end {
@@ -1236,18 +1248,6 @@ button {
   border: none;
   border-radius: 0;
   box-shadow: none;
-  /* Tick at the left edge of every column after the onset. */
-  --span-ticks: repeating-linear-gradient(
-    to right,
-    transparent 0,
-    transparent calc(var(--cell-size) + var(--cell-gap) - 1px),
-    color-mix(in srgb, var(--ink) 40%, transparent)
-      calc(var(--cell-size) + var(--cell-gap) - 1px),
-    color-mix(in srgb, var(--ink) 40%, transparent)
-      calc(var(--cell-size) + var(--cell-gap) + 1px),
-    transparent calc(var(--cell-size) + var(--cell-gap) + 1px),
-    transparent calc(var(--cell-size) + var(--cell-gap))
-  );
 }
 .cell--span-start {
   overflow: visible;
@@ -1257,17 +1257,29 @@ button {
   position: absolute;
   left: 0;
   top: 0;
-  /* Match neighboring cells’ outer height (border-box == --cell-size). */
-  height: var(--cell-size);
+  /* 100% = onset cell box — matches 1fr tracks and fixed --cell-size cells alike. */
+  height: 100%;
   width: calc(
-    var(--span-n, 1) * var(--cell-size) + (var(--span-n, 1) - 1) * var(--cell-gap)
+    var(--span-n, 1) * 100% + (var(--span-n, 1) - 1) * var(--cell-gap)
   );
   border-radius: var(--r-cell);
   border: var(--bw-thin) solid var(--ink);
-  /* Untinted — same card surface as empty cells. */
+  /* Period = one cell + gap in ::before-% : (W + gap) / N = cell + gap. */
+  --span-period: calc((100% + var(--cell-gap)) / var(--span-n, 1));
+  /* Untinted — same card surface as empty cells. Tick at each column seam. */
   background-color: var(--card);
-  background-image: var(--span-ticks);
-  /* Tick X from the outer left (same origin as flex --cell-size tracks). */
+  background-image: repeating-linear-gradient(
+    to right,
+    transparent 0,
+    transparent calc(var(--span-period) - 1px),
+    color-mix(in srgb, var(--ink) 40%, transparent)
+      calc(var(--span-period) - 1px),
+    color-mix(in srgb, var(--ink) 40%, transparent)
+      calc(var(--span-period) + 1px),
+    transparent calc(var(--span-period) + 1px),
+    transparent var(--span-period)
+  );
+  /* Tick X from the outer left (same origin as the cell track). */
   background-origin: border-box;
   background-clip: padding-box;
   pointer-events: none;
@@ -1292,7 +1304,7 @@ button {
 .cell--span-on.cell--span-start::before {
   border-width: var(--bw);
   background-color: var(--card);
-  background-image: var(--span-ticks);
+  /* background-image stays the ::before column-tick gradient from the base rule. */
 }
 /* Versus multi-cell hover: the onset capsule visually covers the whole hold, so
    tinting its ::before lights the entire span. Grid sets .cell--span-hover on
@@ -1308,9 +1320,9 @@ button {
   position: relative;
   /* Above capsule ::before (0) and onset playhead face (1). */
   z-index: 2;
-  /* Slightly smaller so the thick capsule border doesn’t clip the stamps. */
-  width: calc(var(--cell-size) * 0.62);
-  height: calc(var(--cell-size) * 0.62);
+  /* % of the cell box so stamps stay centered when fit-mode tracks ≠ --cell-size. */
+  width: 62%;
+  height: 62%;
 }
 /* Span mid/end playhead: lift above the onset ::before capsule. Mid/end have no
    overflow of their own, so elevating the button is safe. */
@@ -1934,6 +1946,7 @@ button {
   border: var(--border);
   background: var(--paper-2);
   overflow-x: hidden;
+  overflow-y: hidden;
   container-type: inline-size;
 }
 /* Scroll-layout submissions keep the natural (larger) phone-scroll cell size and
@@ -1945,6 +1958,7 @@ button {
      this wide to hide cells that scroll into the gutter left of the sticky label. */
   --wrap-pad-x: var(--s-2);
   overflow-x: auto;
+  overflow-y: hidden;
   scrollbar-width: thin;
   scrollbar-color: var(--ink) transparent;
   /* Instant, not smooth — the JS mirror sets scrollLeft directly and a smooth
@@ -1962,6 +1976,7 @@ button {
 }
 .result__feedback-wrap.grid-wrap--phone-scroll::-webkit-scrollbar {
   height: 5px;
+  width: 0;
 }
 .result__feedback-wrap.grid-wrap--phone-scroll::-webkit-scrollbar-track {
   background: color-mix(in srgb, var(--ink) 12%, transparent);
@@ -3798,6 +3813,7 @@ button[data-tour].grid-layout-btn--scroll.tour-target--active {
   border-top: var(--border-thin);
   background: var(--paper-2);
   overflow-x: auto;
+  overflow-y: hidden;
   container-type: inline-size;
   scrollbar-width: thin;
   scrollbar-color: var(--ink) transparent;
@@ -3817,6 +3833,7 @@ button[data-tour].grid-layout-btn--scroll.tour-target--active {
 }
 .versus-result__grid::-webkit-scrollbar {
   height: 5px;
+  width: 0;
 }
 .versus-result__grid::-webkit-scrollbar-track {
   background: color-mix(in srgb, var(--ink) 12%, transparent);

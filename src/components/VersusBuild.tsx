@@ -169,6 +169,8 @@ export function VersusBuild({
             steps={room.steps}
             playhead={playing === "mine" ? playhead : -1}
             phoneLayout={phoneLayout}
+            // Multiplayer build: players pan the 32-step row themselves while previewing.
+            followPlayhead={false}
             onToggle={handleToggle}
             onSoundPreview={onAudition}
           />

@@ -14,9 +14,7 @@ import {
 import { hashString } from "../game/rng";
 import type { RedactedRoom } from "../game/versusTypes";
 import { useCountUp } from "../hooks/useCountUp";
-import type { PhoneGridLayout } from "../hooks/usePhoneGridLayout";
 import type { VersusPlaying } from "../hooks/useVersus";
-import { useMobileLayout } from "../hooks/useMobileLayout";
 import { Grid } from "./Grid";
 import { ResultConfetti } from "./ResultConfetti";
 
@@ -34,8 +32,6 @@ interface VersusResultProps {
   onStop: () => void;
   onHome: () => void;
   onNewMatch: () => void;
-  /** Layout snapshot from build submit, so phone reveal mirrors submitted grid. */
-  submittedPhoneLayout?: PhoneGridLayout;
 }
 
 const COMPONENT_ORDER: QualityComponentKey[] = [
@@ -152,12 +148,11 @@ export function VersusResult({
   onStop,
   onHome,
   onNewMatch,
-  submittedPhoneLayout,
 }: VersusResultProps) {
-  const mobile = useMobileLayout();
-  // No live toggle on review — phone mirrors the layout frozen at submit;
-  // desktop/tablet auto-wrap as usual.
-  const resultPhoneLayout = mobile ? submittedPhoneLayout : undefined;
+  // Results always use the horizontal scroll view (never the 16+16 stack) on
+  // every viewport — one continuous 32-step row that scrolls. Span capsules are
+  // sized from the real cell box (see .cell--span-start::before) so they stay
+  // aligned regardless of cell width.
 
   const result = room.result;
   const winner = result?.winner ?? -1;
@@ -313,10 +308,12 @@ export function VersusResult({
                       steps={room.steps}
                       playhead={playing === idx ? playhead : -1}
                       readOnly
-                      phoneLayout={resultPhoneLayout}
-                      // Passive mirror of the submitted layout — no scroll chrome.
+                      // Always the scrolling row on the results page (no stack).
+                      phoneLayout="scroll"
+                      // Results should track the playhead across the 32-step row.
+                      followPlayhead
+                      // Passive mirror — no swipe hint / edge-fade chrome.
                       hidePhoneScrollChrome
-                      forceWrap8={mobile && !resultPhoneLayout}
                     />
                   </div>
                 </div>

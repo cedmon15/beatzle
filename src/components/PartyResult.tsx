@@ -3,8 +3,6 @@ import type { Pattern, SoundId } from "../types";
 import { SOUNDS } from "../game/sounds";
 import type { RedactedPartyRoom } from "../game/partyTypes";
 import type { PartyPlaying } from "../hooks/useParty";
-import { useMobileLayout } from "../hooks/useMobileLayout";
-import type { PhoneGridLayout } from "../hooks/usePhoneGridLayout";
 import { Grid } from "./Grid";
 import { ResultConfetti } from "./ResultConfetti";
 import { Shape } from "./Shape";
@@ -24,7 +22,6 @@ interface PartyResultProps {
   onStop: () => void;
   onHome: () => void;
   onNewParty: () => void;
-  submittedPhoneLayout?: PhoneGridLayout;
 }
 
 const SUSPENSE_MS = 1900;
@@ -47,10 +44,9 @@ export function PartyResult({
   onStop,
   onHome,
   onNewParty,
-  submittedPhoneLayout,
 }: PartyResultProps) {
-  const mobile = useMobileLayout();
-  const resultPhoneLayout = mobile ? submittedPhoneLayout : undefined;
+  // Champion beat always uses the horizontal scroll view on every viewport (no
+  // 16+16 stack) — one continuous 32-step row that scrolls.
 
   const t = room.tournament;
   const n = room.players.length;
@@ -130,9 +126,11 @@ export function PartyResult({
                   steps={room.steps}
                   playhead={playing === champion ? playhead : -1}
                   readOnly
-                  phoneLayout={resultPhoneLayout}
+                  // Always the scrolling row on the results page (no stack).
+                  phoneLayout="scroll"
+                  // Results should track the playhead across the 32-step row.
+                  followPlayhead
                   hidePhoneScrollChrome
-                  forceWrap8={mobile && !resultPhoneLayout}
                 />
               </div>
             </div>

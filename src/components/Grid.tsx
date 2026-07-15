@@ -43,6 +43,11 @@ interface GridProps {
   deferAutoSwipeHint?: boolean;
   /** Result screens keep submitted scroll layout but hide tutorial/playback scroll chrome. */
   hidePhoneScrollChrome?: boolean;
+  /**
+   * When false, scroll mode stays manual (multiplayer build — players pan themselves).
+   * Defaults true so phone/result scroll layouts still track the playhead.
+   */
+  followPlayhead?: boolean;
 }
 
 const OVERFLOW_THRESHOLD = 28;
@@ -263,7 +268,9 @@ function createPlayheadScrollDriver() {
   let lastSlotTime = 0;
   let msPerSlot = 150;
   let slotTargets: number[] = [];
-  const WRAP_BLEND_START = 8;
+  // Blend back toward slot 0 over the final N slots (not a fixed index — 32-step
+  // versus grids would otherwise rewind scroll from slot 8 of 32).
+  const WRAP_BLEND_SLOTS = 8;
 
   const tick = (now: number) => {
     if (!wrap || !engaged) return;
@@ -276,6 +283,7 @@ function createPlayheadScrollDriver() {
 
     const keep = minScrollKeepPlayheadVisible(wrap, cell);
     const inView = isPlayheadInView(wrap, cell);
+    const wrapBlendStart = Math.max(0, slotTargets.length - WRAP_BLEND_SLOTS);
 
     let desired = keep;
     if (lastSlot >= 0) {
@@ -284,10 +292,10 @@ function createPlayheadScrollDriver() {
       let lead = scrollForFractionalSlot(slotTargets, virtualSlot);
 
       // Blend toward slot 0 scroll during the last few slots so loop wrap never jumps.
-      if (lastSlot >= WRAP_BLEND_START && slotTargets.length > 0) {
+      if (lastSlot >= wrapBlendStart && slotTargets.length > 0) {
         const blendT = smoothstep(
-          (lastSlot + subProgress - WRAP_BLEND_START) /
-            Math.max(1, slotTargets.length - WRAP_BLEND_START),
+          (lastSlot + subProgress - wrapBlendStart) /
+            Math.max(1, slotTargets.length - wrapBlendStart),
         );
         lead = lead + (slotTargets[0] - lead) * blendT;
       }
@@ -298,7 +306,7 @@ function createPlayheadScrollDriver() {
     if (!inView) {
       wrap.scrollLeft = keep;
     } else if (
-      lastSlot >= WRAP_BLEND_START &&
+      lastSlot >= wrapBlendStart &&
       slotTargets.length > 0 &&
       desired < wrap.scrollLeft
     ) {
@@ -384,6 +392,7 @@ export function Grid({
   placementBlocked = false,
   deferAutoSwipeHint = false,
   hidePhoneScrollChrome = false,
+  followPlayhead = true,
 }: GridProps) {
   const gridRef = useRef<HTMLDivElement>(null);
   const swipeHintCancelRef = useRef<(() => void) | null>(null);
@@ -474,13 +483,17 @@ export function Grid({
       grid.classList.remove("grid--wrap-8");
       wrap.classList.add("grid-wrap--scroll", "grid-wrap--phone-scroll");
       if (enteringScroll) wrap.scrollLeft = 0;
-      if (!hidePhoneScrollChrome) syncScrollEdges(wrap);
+      // Always mark overflow — playhead follow + versus-result right-fades need the class.
+      // hidePhoneScrollChrome only suppresses swipe-hint / scroll-edge chrome updates.
+      syncScrollEdges(wrap);
       // Tour tap-to-place (step 4) schedules its own bounce — avoid a double jiggle.
       if (!hidePhoneScrollChrome && !deferAutoSwipeHint) {
         scheduleSwipeHint();
       }
 
       const onScroll = () => {
+        // Skip at-start/at-end toggles when chrome is hidden so SP ResultModal keeps
+        // its right-only fade (the phone-scroll left fade would dissolve sticky labels).
         if (!hidePhoneScrollChrome) syncScrollEdges(wrap);
       };
       const onUserSwipe = () => dismissSwipeHint();
@@ -491,7 +504,7 @@ export function Grid({
       wrap.addEventListener("pointerdown", onUserSwipe);
       wrap.addEventListener("wheel", onUserSwipe, { passive: true });
       const ro = new ResizeObserver(() => {
-        if (!hidePhoneScrollChrome) syncScrollEdges(wrap);
+        syncScrollEdges(wrap);
       });
       ro.observe(wrap);
       return () => {
@@ -569,7 +582,13 @@ export function Grid({
     const driver = playheadScrollRef.current;
     if (!driver) return;
 
-    if (phoneLayout !== "scroll" || !splitLanes || isWrapped || playhead < 0) {
+    if (
+      !followPlayhead ||
+      phoneLayout !== "scroll" ||
+      !splitLanes ||
+      isWrapped ||
+      playhead < 0
+    ) {
       playheadPanningRef.current = false;
       driver.stop();
       return;
@@ -577,7 +596,11 @@ export function Grid({
 
     const grid = gridRef.current;
     const wrap = grid?.closest<HTMLElement>(".grid-wrap");
-    if (!grid || !wrap || !wrap.classList.contains("grid-wrap--overflow")) {
+    // Geometric overflow (not only the class) so result screens with
+    // hidePhoneScrollChrome still follow once the 32-step row is wider than the wrap.
+    const overflows =
+      !!wrap && wrap.scrollWidth - wrap.clientWidth > OVERFLOW_THRESHOLD;
+    if (!grid || !wrap || !overflows) {
       driver.stop();
       return;
     }
@@ -602,7 +625,7 @@ export function Grid({
     return () => {
       wrap.classList.remove("grid-wrap--playhead-pan");
     };
-  }, [playhead, phoneLayout, splitLanes, isWrapped, steps]);
+  }, [playhead, phoneLayout, splitLanes, isWrapped, steps, followPlayhead]);
 
   useLayoutEffect(() => () => playheadScrollRef.current?.stop(), []);
 

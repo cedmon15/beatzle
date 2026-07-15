@@ -65,7 +65,7 @@ const WEIGHTS: Record<QualityComponentKey, number> = {
   foundation: 25, // Identity: recurrence + transfer + motif clarity
   vibe: 15, // voice balance 5 + interplay 5 + phrase contrast 5
   timekeeping: 15,
-  groove: 15, // no degenerate full rows 7.5 + syncopation sweet spot 7.5
+  groove: 15, // breathing room 5 + syncopation sweet spot 10
   density: 15,
   coverage: 15,
 };
@@ -390,25 +390,46 @@ export function qualityScore(
   const lanesUsed = kit.filter((id) => hitCount(rowOf(id)) > 0).length;
   const coverage = kit.length > 0 ? 15 * (lanesUsed / kit.length) : 0;
 
-  // ---- Groove (15): no degenerate rows + syncopation sweet spot ----
-  let noDegenerate = 7.5;
+  // ---- Groove (15): intentional off-beat accents on non-pulse voices ----
+  // keepTime/ride carpets (straight 8th hats) used to dominate the off-beat
+  // ratio and park almost every real beat in the old [0.15, 0.6] plateau, so
+  // Groove stuck at 14–15. Pulse lanes keep timekeeping; swing is judged on
+  // kicks/snares/perc/melody (and falls back to the full kit if those are silent).
+  let noDegenerate = 5;
   for (const id of kit) {
-    if (SOUND_ROLE[id] === "keepTime") continue;
-    if (steps > 0 && hitCount(rowOf(id)) === steps) noDegenerate -= 3.75;
+    const role = SOUND_ROLE[id];
+    if (role === "keepTime" || role === "ride") continue;
+    if (steps > 0 && hitCount(rowOf(id)) === steps) noDegenerate -= 2.5;
   }
   noDegenerate = Math.max(0, noDegenerate);
 
+  const grooveLanes = kit.filter((id) => {
+    const role = SOUND_ROLE[id];
+    return role !== "keepTime" && role !== "ride";
+  });
+  const syncLanes = grooveLanes.some((id) => hitCount(rowOf(id)) > 0)
+    ? grooveLanes
+    : kit;
+
   let syncopation = 0;
-  if (totalHits > 0) {
-    let off = 0;
-    for (const id of kit) {
-      const row = rowOf(id);
-      for (let i = 0; i < steps; i++) if (row[i] && i % perBeat !== 0) off++;
+  let syncHits = 0;
+  let off = 0;
+  for (const id of syncLanes) {
+    const row = rowOf(id);
+    for (let i = 0; i < steps; i++) {
+      if (!row[i]) continue;
+      syncHits++;
+      if (i % perBeat !== 0) off++;
     }
-    const r = off / totalHits;
-    if (r < 0.15) syncopation = 7.5 * (r / 0.15);
-    else if (r <= 0.6) syncopation = 7.5;
-    else if (r < 0.85) syncopation = 7.5 * ((0.85 - r) / 0.25);
+  }
+  if (syncHits > 0) {
+    const r = off / syncHits;
+    // Sweet spot ~25–60% of groove-voice hits off the quarter (boom-bap /
+    // ghost-note territory). Below that is on-grid; above is mush.
+    if (r < 0.12) syncopation = 10 * (r / 0.12) * 0.35;
+    else if (r < 0.25) syncopation = 3.5 + 6.5 * ((r - 0.12) / 0.13);
+    else if (r <= 0.6) syncopation = 10;
+    else if (r < 0.85) syncopation = 10 * ((0.85 - r) / 0.25);
   }
   const groove = noDegenerate + syncopation;
 

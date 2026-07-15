@@ -251,6 +251,10 @@ export function useVersus(roomId: string | undefined) {
   if (!seqRef.current) seqRef.current = new Sequencer();
 
   const [room, setRoom] = useState<RedactedRoom | null>(null);
+  // Mirror for optimistic actions — React may defer setState updaters, so we
+  // must not gate the ready/pick POST on a side effect inside setRoom.
+  const roomRef = useRef<RedactedRoom | null>(null);
+  roomRef.current = room;
   const [error, setError] = useState<string | null>(null);
   /** Join was refused because both seats are taken (spectator fallback). */
   const [roomFull, setRoomFull] = useState(false);
@@ -268,6 +272,31 @@ export function useVersus(roomId: string | undefined) {
   const applyServerRoom = useCallback((serverRoom: RedactedRoom) => {
     const pending = pendingMutationRef.current;
     const opt = optimisticRoomRef.current;
+    // Feature: optimistic UI — re-apply the in-flight mutation onto the latest
+    // poll so we don't freeze a pre-POST snapshot (e.g. opponent still "not ready").
+    if (pending && opt && serverRoom.you !== null) {
+      let merged: RedactedRoom | null = null;
+      if (
+        pending.kind === "ready" &&
+        !serverRoom.players[serverRoom.you]?.ready &&
+        opt.players[serverRoom.you]?.ready
+      ) {
+        merged = applyOptimisticReady(serverRoom, serverRoom.you);
+      } else if (pending.kind === "pick" && shouldKeepOptimistic(serverRoom, opt, pending)) {
+        merged = applyOptimisticPick(serverRoom, serverRoom.you, pending.sound);
+      } else if (
+        pending.kind === "closeVoting" &&
+        !serverRoom.players[serverRoom.you]?.closedVoting &&
+        opt.players[serverRoom.you]?.closedVoting
+      ) {
+        merged = applyOptimisticCloseVoting(serverRoom, serverRoom.you);
+      }
+      if (merged) {
+        optimisticRoomRef.current = merged;
+        setRoom(merged);
+        return;
+      }
+    }
     if (pending && opt && shouldKeepOptimistic(serverRoom, opt, pending)) {
       setRoom(opt);
     } else {
@@ -586,17 +615,16 @@ export function useVersus(roomId: string | undefined) {
       compute: (room: RedactedRoom) => RedactedRoom | null
     ) => {
       if (!roomId) return;
-      let base: RedactedRoom | null = null;
-      setRoom((prev) => {
-        if (!prev) return prev;
-        const next = compute(prev);
-        if (!next) return prev;
-        base = prev;
-        pendingMutationRef.current = pending;
-        optimisticRoomRef.current = next;
-        return next;
-      });
-      if (!base) return;
+      // Compute from roomRef synchronously — a setState updater may not run
+      // before the next line (React 18), which previously skipped the POST while
+      // still painting optimistic ready (match stuck on "opponent not ready").
+      const prev = roomRef.current;
+      if (!prev) return;
+      const next = compute(prev);
+      if (!next) return;
+      pendingMutationRef.current = pending;
+      optimisticRoomRef.current = next;
+      setRoom(next);
       try {
         const res = await roomAction(roomId, token, action);
         clearOptimistic();

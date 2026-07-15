@@ -221,7 +221,6 @@ export function Versus({ roomId, onHome }: VersusProps) {
             onStop={actions.stopPlayback}
             onHome={onHome}
             onNewMatch={newMatch}
-            submittedPhoneLayout={versus.submittedPhoneLayout}
           />
         )}
 

@@ -70,7 +70,15 @@ export default async function handler(
     return;
   }
 
-  const body = (req.body ?? {}) as ActionBody;
+  // Vercel's req.body getter throws ApiError on invalid JSON — catch it or the
+  // whole function worker dies (FUNCTION_INVOCATION_FAILED) mid-matchmaking.
+  let body: ActionBody;
+  try {
+    body = (req.body ?? {}) as ActionBody;
+  } catch {
+    fail(res, 400, "Invalid JSON body");
+    return;
+  }
   const roomId = typeof body.roomId === "string" ? body.roomId : "";
   const action = typeof body.action === "string" ? body.action : "";
   if (!roomId || !isValidToken(body.token)) {
