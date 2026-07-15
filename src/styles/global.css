@@ -1118,15 +1118,21 @@ button {
    a roomy monitor shows well over the single-player 16 before the scroll starts.
    Phones keep the fixed touch size (their 640px media rule re-fixes .grid). */
 .grid-wrap--phone-scroll .grid--wide:not(.grid--mini) {
+  /* Versus 2-bar grid: size cells to fill the panel for ~16 visible columns, not
+     all 32. Dividing by --steps (32) forced cells to the floor even though the
+     row scrolls; targeting one bar's worth keeps them single-player-sized and lets
+     the extra columns overflow/scroll. On a roomy monitor 100cqw is large so cells
+     reach the 48px cap (more than 16 then fit before the scroll starts). */
+  --wide-cols: 16;
   --cell-size: clamp(
-    30px,
+    34px,
     calc(
       (
           100cqw - var(--label-w) - var(--s-3) -
-            (var(--row-steps) - 1) * var(--cell-gap)
-        ) / var(--row-steps)
+            (var(--wide-cols) - 1) * var(--cell-gap)
+        ) / var(--wide-cols)
     ),
-    44px
+    48px
   );
   --row-steps: var(--steps);
   width: auto;

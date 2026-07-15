@@ -12,7 +12,18 @@ import {
   VERSUS_DEFAULT_BPM,
   VERSUS_MELODY_GENRE,
 } from "../game/versusTypes";
-import type { RedactedPartyRoom } from "../game/partyTypes";
+import {
+  PARTY_MIN_PLAYERS,
+  type DuelChoice,
+  type RedactedPartyRoom,
+} from "../game/partyTypes";
+import { ALL_SOUND_IDS } from "../game/soundIds";
+import {
+  buildPartyDraftState,
+  partyPickSeconds,
+  randomEachKits,
+} from "../game/partyKit";
+import { pickVersusKit } from "../game/versusKit";
 import { ApiError, getClockOffset } from "../lib/versusApi";
 import {
   createParty as apiCreateParty,
@@ -108,6 +119,162 @@ function homeActionError(err: unknown): string {
   return err.message;
 }
 
+/** Server clock estimate — optimistic draft/build deadlines must match countdown math. */
+function serverNow(): number {
+  return Date.now() + getClockOffset();
+}
+
+/** Canonical kit order after the draft ends (mirrors partyStore.canonicalKit). */
+function canonicalKit(picks: SoundId[]): SoundId[] {
+  const wanted = new Set(picks);
+  return ALL_SOUND_IDS.filter((id) => wanted.has(id));
+}
+
+// Optimistic party mutations: mirror api/party-action + partyStore so start,
+// draft picks, and votes feel instant; polls and the action response reconcile.
+function applyOptimisticStart(room: RedactedPartyRoom): RedactedPartyRoom | null {
+  if (room.phase !== "lobby" || room.you !== 0) return null;
+  if (room.players.length < PARTY_MIN_PLAYERS) return null;
+
+  const now = serverNow();
+  const n = room.players.length;
+
+  if (room.kitMode === "draft") {
+    const draft = buildPartyDraftState(n, room.picksPerPlayer, room.seed);
+    draft.deadline = now + partyPickSeconds(n) * 1000;
+    return { ...room, phase: "draft", draft };
+  }
+  if (room.kitMode === "randomEach") {
+    const kits = randomEachKits(n, room.kitSize, room.seed);
+    const players = room.players.map((p, i) => ({ ...p, kit: kits[i] }));
+    return {
+      ...room,
+      phase: "build",
+      players,
+      buildDeadline: now + room.buildSeconds * 1000,
+    };
+  }
+  const kit = room.kit ?? pickVersusKit(room.kitSize, room.seed);
+  return {
+    ...room,
+    phase: "build",
+    kit,
+    players: room.players.map((p) => ({ ...p, kit })),
+    buildDeadline: now + room.buildSeconds * 1000,
+  };
+}
+
+function applyOptimisticPick(
+  room: RedactedPartyRoom,
+  you: number,
+  sound: SoundId
+): RedactedPartyRoom | null {
+  const draft = room.draft;
+  if (!draft || room.phase !== "draft") return null;
+  if (draft.order[draft.pickIndex] !== you) return null;
+  if (!draft.pool.includes(sound)) return null;
+  if (draft.picks[you].includes(sound)) return null;
+
+  const pool = [...draft.pool];
+  const slot = pool.indexOf(sound);
+  if (slot >= 0) pool.splice(slot, 1);
+
+  const picker = draft.order[draft.pickIndex];
+  const picks = draft.picks.map((row, s) =>
+    s === picker ? [...row, sound] : [...row]
+  );
+  const pickIndex = draft.pickIndex + 1;
+  const now = serverNow();
+  const n = room.players.length;
+
+  if (pickIndex >= draft.order.length) {
+    const players = room.players.map((p, s) => ({
+      ...p,
+      kit: canonicalKit(picks[s]),
+    }));
+    return {
+      ...room,
+      phase: "build",
+      buildDeadline: now + room.buildSeconds * 1000,
+      draft: undefined,
+      players,
+    };
+  }
+  return {
+    ...room,
+    draft: {
+      ...draft,
+      picks,
+      pool,
+      pickIndex,
+      deadline: now + partyPickSeconds(n) * 1000,
+    },
+  };
+}
+
+function applyOptimisticVote(
+  room: RedactedPartyRoom,
+  you: number,
+  duelIndex: number,
+  choice: DuelChoice
+): RedactedPartyRoom | null {
+  const t = room.tournament;
+  if (!t || room.phase !== "voting") return null;
+  const duel = t.duels[duelIndex];
+  if (!duel) return null;
+  if (you === duel.a || you === duel.b) return null;
+  if (duel.myVote !== undefined) return null;
+  if (!t.rounds[t.roundIndex]?.includes(duelIndex)) return null;
+
+  const duels = t.duels.map((d, i) => {
+    if (i !== duelIndex) return d;
+    const tallies = { ...d.tallies, [choice]: d.tallies[choice] + 1 };
+    return { ...d, myVote: choice, tallies };
+  });
+  return { ...room, tournament: { ...t, duels } };
+}
+
+type PendingMutation = { kind: "start" } | { kind: "pick"; sound: SoundId };
+
+/** Re-apply every in-flight duel vote onto a fresh server snapshot. */
+function mergeWithInFlightVotes(
+  server: RedactedPartyRoom,
+  inFlight: Map<number, DuelChoice>
+): RedactedPartyRoom {
+  let merged = server;
+  const you = merged.you;
+  if (you === null) return merged;
+  for (const [duel, choice] of inFlight) {
+    merged = applyOptimisticVote(merged, you, duel, choice) ?? merged;
+  }
+  return merged;
+}
+
+function shouldKeepOptimistic(
+  server: RedactedPartyRoom,
+  opt: RedactedPartyRoom,
+  pending: PendingMutation
+): boolean {
+  if (pending.kind === "start") {
+    return server.phase === "lobby" && opt.phase !== "lobby";
+  }
+  if (pending.kind === "pick") {
+    const serverPi = server.draft?.pickIndex ?? draftOrderDone(server);
+    const optPi = opt.draft?.pickIndex ?? draftOrderDone(opt);
+    if (optPi > serverPi) return true;
+    return server.phase === "draft" && opt.phase === "build";
+  }
+  return false;
+}
+
+/** Draft finished: pickIndex is gone but phase may still be draft on a stale poll. */
+function draftOrderDone(room: RedactedPartyRoom): number {
+  if (room.phase === "build" || room.phase === "voting" || room.phase === "done") {
+    return Number.MAX_SAFE_INTEGER;
+  }
+  return 0;
+}
+
 export function useParty(roomId: string | undefined) {
   const token = useMemo(getDeviceToken, []);
   const seqRef = useRef<Sequencer>();
@@ -118,6 +285,36 @@ export function useParty(roomId: string | undefined) {
   const [roomFull, setRoomFull] = useState(false);
   const [busy, setBusy] = useState(false);
   const [homeError, setHomeError] = useState<string | null>(null);
+
+  // In-flight optimistic start/pick/vote — polls must not rewind the UI.
+  const pendingMutationRef = useRef<PendingMutation | null>(null);
+  const optimisticRoomRef = useRef<RedactedPartyRoom | null>(null);
+  /** Party voting: several duels can be voted on before earlier POSTs return. */
+  const votesInFlightRef = useRef<Map<number, DuelChoice>>(new Map());
+
+  const applyServerRoom = useCallback((serverRoom: RedactedPartyRoom) => {
+    const inFlight = votesInFlightRef.current;
+    if (inFlight.size > 0) {
+      const merged = mergeWithInFlightVotes(serverRoom, inFlight);
+      optimisticRoomRef.current = merged;
+      setRoom(merged);
+      return;
+    }
+    const pending = pendingMutationRef.current;
+    const opt = optimisticRoomRef.current;
+    if (pending && opt && shouldKeepOptimistic(serverRoom, opt, pending)) {
+      setRoom(opt);
+    } else {
+      optimisticRoomRef.current = null;
+      setRoom(serverRoom);
+    }
+  }, []);
+
+  const clearOptimistic = useCallback(() => {
+    pendingMutationRef.current = null;
+    optimisticRoomRef.current = null;
+    votesInFlightRef.current.clear();
+  }, []);
 
   const [pattern, setPattern] = useState<Pattern>({});
   const patternRef = useRef(pattern);
@@ -141,7 +338,8 @@ export function useParty(roomId: string | undefined) {
     buildPhoneLayoutRef.current = undefined;
     bpmReadyRef.current = false;
     gridReadyRef.current = false;
-  }, [roomId]);
+    clearOptimistic();
+  }, [roomId, clearOptimistic]);
 
   const [playing, setPlaying] = useState<PartyPlaying>(null);
   const playingRef = useRef<PartyPlaying>(playing);
@@ -170,7 +368,7 @@ export function useParty(roomId: string | undefined) {
     if (!roomId) return;
     try {
       const res = await apiGetParty(roomId, token);
-      setRoom(res.room);
+      applyServerRoom(res.room);
       setError(null);
     } catch (err) {
       if (err instanceof ApiError && err.status === 404) {
@@ -179,7 +377,7 @@ export function useParty(roomId: string | undefined) {
       }
       throw err;
     }
-  }, [roomId, token]);
+  }, [roomId, token, applyServerRoom]);
 
   const pollMs = !roomId
     ? 0
@@ -384,13 +582,52 @@ export function useParty(roomId: string | undefined) {
 
   // ---------- lobby / room actions ----------
 
+  const runOptimisticAction = useCallback(
+    async (
+      pending: PendingMutation,
+      action: PartyActionMsg,
+      compute: (room: RedactedPartyRoom) => RedactedPartyRoom | null
+    ) => {
+      if (!roomId) return;
+      let base: RedactedPartyRoom | null = null;
+      setRoom((prev) => {
+        if (!prev) return prev;
+        const next = compute(prev);
+        if (!next) return prev;
+        base = prev;
+        pendingMutationRef.current = pending;
+        optimisticRoomRef.current = next;
+        return next;
+      });
+      if (!base) return;
+      try {
+        const res = await partyAction(roomId, token, action);
+        clearOptimistic();
+        applyServerRoom(res.room);
+      } catch (err) {
+        clearOptimistic();
+        if (err instanceof ApiError && err.status !== 0) {
+          try {
+            const res = await apiGetParty(roomId, token);
+            applyServerRoom(res.room);
+          } catch {
+            /* poll loop will reconcile */
+          }
+          return;
+        }
+        throw err;
+      }
+    },
+    [roomId, token, applyServerRoom, clearOptimistic]
+  );
+
   const doAction = useCallback(
     async (action: PartyActionMsg, onError?: (err: ApiError) => boolean) => {
       if (!roomId) return;
       setBusy(true);
       try {
         const res = await partyAction(roomId, token, action);
-        setRoom(res.room);
+        applyServerRoom(res.room);
       } catch (err) {
         if (err instanceof ApiError && onError?.(err)) return;
         if (err instanceof ApiError && err.status !== 0) return;
@@ -399,7 +636,7 @@ export function useParty(roomId: string | undefined) {
         setBusy(false);
       }
     },
-    [roomId, token]
+    [roomId, token, applyServerRoom]
   );
 
   const create = useCallback(
@@ -435,15 +672,59 @@ export function useParty(roomId: string | undefined) {
     [doAction]
   );
 
-  const start = useCallback(() => void doAction({ action: "start" }), [doAction]);
+  const start = useCallback(() => {
+    void runOptimisticAction({ kind: "start" }, { action: "start" }, applyOptimisticStart);
+  }, [runOptimisticAction]);
+
   const forceVote = useCallback(() => void doAction({ action: "forceVote" }), [doAction]);
+
   const pick = useCallback(
-    (sound: SoundId) => void doAction({ action: "pick", sound }),
-    [doAction]
+    (sound: SoundId) => {
+      void runOptimisticAction(
+        { kind: "pick", sound },
+        { action: "pick", sound },
+        (r) => (r.you !== null ? applyOptimisticPick(r, r.you, sound) : null)
+      );
+    },
+    [runOptimisticAction]
   );
+
   const vote = useCallback(
-    (duel: number, choice: "a" | "b") => void doAction({ action: "vote", duel, choice }),
-    [doAction]
+    (duel: number, choice: "a" | "b") => {
+      if (!roomId) return;
+      setRoom((prev) => {
+        if (!prev || prev.you === null) return prev;
+        const next = applyOptimisticVote(prev, prev.you, duel, choice);
+        if (!next) return prev;
+        optimisticRoomRef.current = next;
+        votesInFlightRef.current.set(duel, choice);
+        return next;
+      });
+      void (async () => {
+        try {
+          const res = await partyAction(roomId, token, {
+            action: "vote",
+            duel,
+            choice,
+          });
+          votesInFlightRef.current.delete(duel);
+          applyServerRoom(res.room);
+        } catch (err) {
+          votesInFlightRef.current.delete(duel);
+          if (err instanceof ApiError && err.status !== 0) {
+            try {
+              const res = await apiGetParty(roomId, token);
+              applyServerRoom(res.room);
+            } catch {
+              /* poll loop will reconcile */
+            }
+            return;
+          }
+          throw err;
+        }
+      })();
+    },
+    [roomId, token, applyServerRoom]
   );
   const leave = useCallback(async () => {
     stopPlayback();

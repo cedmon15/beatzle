@@ -14,7 +14,6 @@ interface VersusVotingProps {
   room: RedactedRoom;
   you: 0 | 1 | null;
   voteLink: string;
-  busy: boolean;
   playing: VersusPlaying;
   onPlayBeat: (idx: 0 | 1) => void;
   onStop: () => void;
@@ -25,7 +24,6 @@ export function VersusVoting({
   room,
   you,
   voteLink,
-  busy,
   playing,
   onPlayBeat,
   onStop,
@@ -100,7 +98,7 @@ export function VersusVoting({
           <button
             type="button"
             className="btn btn--primary versus-form__cta"
-            disabled={busy || !!meClosed}
+            disabled={!!meClosed}
             onClick={onCloseVoting}
           >
             {meClosed ? "Waiting for your rival…" : "Close voting ✓"}

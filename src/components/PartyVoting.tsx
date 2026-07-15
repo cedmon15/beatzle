@@ -18,7 +18,6 @@ interface PartyVotingProps {
   you: number | null;
   countdown: number | null;
   playing: PartyPlaying;
-  busy: boolean;
   onPlayBeat: (seat: number) => void;
   onStop: () => void;
   onVote: (duel: number, choice: "a" | "b") => void;
@@ -45,7 +44,6 @@ export function PartyVoting({
   you,
   countdown,
   playing,
-  busy,
   onPlayBeat,
   onStop,
   onVote,
@@ -98,7 +96,7 @@ export function PartyVoting({
         <button
           type="button"
           className={`btn party-duel__vote${votedThis ? " btn--primary" : ""}`}
-          disabled={!canVote || busy}
+          disabled={!canVote}
           onClick={() => onVote(duelIndex, choice)}
         >
           {votedThis ? "Voted ✓" : "Vote 🗳"}

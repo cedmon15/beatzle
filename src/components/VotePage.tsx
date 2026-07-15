@@ -25,6 +25,26 @@ interface VotePageProps {
 
 type Side = "a" | "b";
 
+function applyOptimisticCast(vote: VoteInfo, side: Side): VoteInfo {
+  return {
+    ...vote,
+    youVoted: true,
+    tallies: {
+      ...vote.tallies,
+      [side]: vote.tallies[side] + 1,
+    },
+  };
+}
+
+function shouldKeepOptimisticVote(
+  server: VoteInfo,
+  opt: VoteInfo,
+  side: Side
+): boolean {
+  if (!server.youVoted && opt.youVoted) return true;
+  return opt.tallies[side] > server.tallies[side];
+}
+
 export function VotePage({ roomId, onHome }: VotePageProps) {
   const voterToken = useMemo(getDeviceToken, []);
   const seqRef = useRef<Sequencer>();
@@ -35,13 +55,26 @@ export function VotePage({ roomId, onHome }: VotePageProps) {
   const [playing, setPlaying] = useState<Side | null>(null);
   const [playhead, setPlayhead] = useState(-1);
   const [justVoted, setJustVoted] = useState(false);
-  const [busy, setBusy] = useState(false);
+  // In-flight cast — polls must not rewind the ballot before the POST returns.
+  const voteInFlightRef = useRef<Side | null>(null);
+  const optimisticVoteRef = useRef<VoteInfo | null>(null);
+
+  const applyServerVote = useCallback((serverVote: VoteInfo) => {
+    const inFlight = voteInFlightRef.current;
+    const opt = optimisticVoteRef.current;
+    if (inFlight && opt && shouldKeepOptimisticVote(serverVote, opt, inFlight)) {
+      setVote(opt);
+    } else {
+      optimisticVoteRef.current = null;
+      setVote(serverVote);
+    }
+  }, []);
 
   const pollVote = useCallback(async () => {
     if (!roomId) return;
     try {
       const res = await getVoteInfo(roomId, voterToken);
-      setVote(res.vote);
+      applyServerVote(res.vote);
       setError(null);
     } catch (err) {
       if (err instanceof ApiError && err.status !== 0) {
@@ -54,7 +87,7 @@ export function VotePage({ roomId, onHome }: VotePageProps) {
       }
       throw err;
     }
-  }, [roomId, voterToken]);
+  }, [roomId, voterToken, applyServerVote]);
   usePoll(roomId && !error ? pollVote : null, vote?.open === false ? 0 : 4_000);
 
   const melody = useMemo(
@@ -98,24 +131,44 @@ export function VotePage({ roomId, onHome }: VotePageProps) {
 
   const doVote = useCallback(
     async (side: Side) => {
-      if (!roomId || !vote?.open) return;
-      setBusy(true);
+      if (!roomId || !vote?.open || vote.youVoted || voteInFlightRef.current) return;
+      const optimistic = applyOptimisticCast(vote, side);
+      voteInFlightRef.current = side;
+      optimisticVoteRef.current = optimistic;
+      setVote(optimistic);
+      setJustVoted(true);
       try {
-        await castVote(roomId, voterToken, side);
+        const res = await castVote(roomId, voterToken, side);
         track("versus_vote");
-        setJustVoted(true);
-        await pollVote();
+        voteInFlightRef.current = null;
+        optimisticVoteRef.current = null;
+        setVote((prev) =>
+          prev
+            ? {
+                ...prev,
+                youVoted: true,
+                tallies: res.tallies,
+              }
+            : prev
+        );
       } catch (err) {
+        voteInFlightRef.current = null;
+        optimisticVoteRef.current = null;
+        setJustVoted(false);
+        try {
+          const res = await getVoteInfo(roomId, voterToken);
+          applyServerVote(res.vote);
+        } catch {
+          /* poll loop will reconcile */
+        }
         if (err instanceof ApiError) {
           setError(err.message);
           return;
         }
         throw err;
-      } finally {
-        setBusy(false);
       }
     },
-    [roomId, vote?.open, voterToken, pollVote]
+    [roomId, vote, voterToken, applyServerVote]
   );
 
   useEffect(() => () => seqRef.current?.stop(), []);
@@ -207,7 +260,7 @@ export function VotePage({ roomId, onHome }: VotePageProps) {
                       <button
                         type="button"
                         className="btn btn--primary versus-form__cta"
-                        disabled={busy || vote.youVoted || justVoted}
+                        disabled={vote.youVoted || justVoted}
                         onClick={() => void doVote(side)}
                       >
                         {vote.youVoted || justVoted

@@ -203,7 +203,6 @@ export function Versus({ roomId, onHome }: VersusProps) {
             room={room}
             you={you}
             voteLink={versus.voteLink}
-            busy={versus.busy}
             playing={versus.playing}
             onPlayBeat={(idx) => void actions.playBeat(idx)}
             onStop={actions.stopPlayback}

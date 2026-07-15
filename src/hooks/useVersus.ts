@@ -6,7 +6,10 @@ import { Sequencer } from "../audio/Sequencer";
 import { getDeviceToken, loadPlayerName, savePlayerName } from "../game/deviceToken";
 import { makeMelody } from "../game/melody";
 import { decodeVersusPattern, encodeVersusPattern } from "../game/versusCodec";
+import { DRAFT_POOL_SIZE, pickDraftPool } from "../game/versusKit";
 import {
+  DRAFT_ORDER,
+  PICK_SECONDS,
   VERSUS_BPM_MAX,
   VERSUS_BPM_MIN,
   VERSUS_DEFAULT_BPM,
@@ -124,6 +127,124 @@ function homeActionError(err: unknown): string {
   return err.message;
 }
 
+/** Server clock estimate — optimistic draft/build deadlines must match countdown math. */
+function serverNow(): number {
+  return Date.now() + getClockOffset();
+}
+
+// Optimistic lobby/draft mutations: mirror api/room-action + roomStore so the
+// UI advances immediately; polls and the action response reconcile afterward.
+function applyOptimisticReady(room: RedactedRoom, you: 0 | 1): RedactedRoom {
+  const players = room.players.map((p, i) =>
+    i === you ? { ...p, ready: true } : p
+  );
+  const bothReady =
+    players.length === 2 && players.every((p) => p.ready);
+  if (!bothReady || room.phase !== "lobby") {
+    return { ...room, players };
+  }
+  const now = serverNow();
+  if (room.matchMode === "draft") {
+    return {
+      ...room,
+      players,
+      phase: "draft",
+      draft: {
+        picks: [[], []],
+        pool: pickDraftPool(DRAFT_POOL_SIZE, (room.seed ^ 0x1b873593) >>> 0),
+        pickIndex: 0,
+        deadline: now + PICK_SECONDS * 1000,
+      },
+    };
+  }
+  return {
+    ...room,
+    players,
+    phase: "build",
+    buildDeadline: now + room.buildSeconds * 1000,
+  };
+}
+
+function applyOptimisticPick(
+  room: RedactedRoom,
+  you: 0 | 1,
+  sound: SoundId
+): RedactedRoom | null {
+  const draft = room.draft;
+  if (!draft || room.phase !== "draft") return null;
+  if (DRAFT_ORDER[draft.pickIndex] !== you) return null;
+  if (!draft.pool.includes(sound)) return null;
+
+  const pool = draft.pool.filter((id) => id !== sound);
+  const picks: [SoundId[], SoundId[]] = [
+    you === 0 ? [...draft.picks[0], sound] : [...draft.picks[0]],
+    you === 1 ? [...draft.picks[1], sound] : [...draft.picks[1]],
+  ];
+  const pickIndex = draft.pickIndex + 1;
+  const now = serverNow();
+  if (pickIndex >= DRAFT_ORDER.length) {
+    return {
+      ...room,
+      phase: "build",
+      buildDeadline: now + room.buildSeconds * 1000,
+      draft: { ...draft, picks, pool, pickIndex },
+    };
+  }
+  return {
+    ...room,
+    draft: {
+      ...draft,
+      picks,
+      pool,
+      pickIndex,
+      deadline: now + PICK_SECONDS * 1000,
+    },
+  };
+}
+
+type PendingMutation =
+  | { kind: "ready" }
+  | { kind: "pick"; sound: SoundId }
+  | { kind: "closeVoting" };
+
+function applyOptimisticCloseVoting(
+  room: RedactedRoom,
+  you: 0 | 1
+): RedactedRoom | null {
+  if (room.phase !== "voting") return null;
+  if (room.players[you]?.closedVoting) return null;
+  const players = room.players.map((p, i) =>
+    i === you ? { ...p, closedVoting: true } : p
+  ) as RedactedRoom["players"];
+  return { ...room, players };
+}
+
+function shouldKeepOptimistic(
+  server: RedactedRoom,
+  opt: RedactedRoom,
+  pending: PendingMutation
+): boolean {
+  if (pending.kind === "ready") {
+    const idx = server.you;
+    if (idx === null) return false;
+    if (!server.players[idx]?.ready && opt.players[idx]?.ready) return true;
+  }
+  if (pending.kind === "pick") {
+    const serverPi = server.draft?.pickIndex ?? 0;
+    const optPi = opt.draft?.pickIndex ?? 0;
+    if (optPi > serverPi) return true;
+  }
+  if (pending.kind === "closeVoting") {
+    const idx = server.you;
+    if (idx === null) return false;
+    if (!server.players[idx]?.closedVoting && opt.players[idx]?.closedVoting) {
+      return true;
+    }
+  }
+  // Poll can land before the POST returns while we're already in draft/build.
+  return server.phase === "lobby" && opt.phase !== "lobby";
+}
+
 export function useVersus(roomId: string | undefined) {
   const token = useMemo(getDeviceToken, []);
   const seqRef = useRef<Sequencer>();
@@ -139,6 +260,25 @@ export function useVersus(roomId: string | undefined) {
   const [busy, setBusy] = useState(false);
   /** Shown on the home/queue screens when create or matchmaking fails. */
   const [homeError, setHomeError] = useState<string | null>(null);
+
+  // In-flight optimistic ready/pick — polls must not rewind the UI to stale state.
+  const pendingMutationRef = useRef<PendingMutation | null>(null);
+  const optimisticRoomRef = useRef<RedactedRoom | null>(null);
+
+  const applyServerRoom = useCallback((serverRoom: RedactedRoom) => {
+    const pending = pendingMutationRef.current;
+    const opt = optimisticRoomRef.current;
+    if (pending && opt && shouldKeepOptimistic(serverRoom, opt, pending)) {
+      setRoom(opt);
+    } else {
+      setRoom(serverRoom);
+    }
+  }, []);
+
+  const clearOptimistic = useCallback(() => {
+    pendingMutationRef.current = null;
+    optimisticRoomRef.current = null;
+  }, []);
 
   const [pattern, setPattern] = useState<Pattern>({});
   const patternRef = useRef(pattern);
@@ -161,7 +301,8 @@ export function useVersus(roomId: string | undefined) {
     setSubmittedPhoneLayout(undefined);
     buildPhoneLayoutRef.current = undefined;
     bpmReadyRef.current = false;
-  }, [roomId]);
+    clearOptimistic();
+  }, [roomId, clearOptimistic]);
 
   // Seed my tempo once the room is known: a refresh-mirror wins, else the room
   // default. Later polls must not clobber a tempo I'm actively dragging.
@@ -205,7 +346,7 @@ export function useVersus(roomId: string | undefined) {
     if (!roomId) return;
     try {
       const res = await apiGetRoom(roomId, token);
-      setRoom(res.room);
+      applyServerRoom(res.room);
       setError(null);
     } catch (err) {
       if (err instanceof ApiError && err.status === 404) {
@@ -214,7 +355,7 @@ export function useVersus(roomId: string | undefined) {
       }
       throw err; // network-ish: let usePoll back off + flag unreachable
     }
-  }, [roomId, token]);
+  }, [roomId, token, applyServerRoom]);
 
   const pollMs = !roomId
     ? 0
@@ -438,6 +579,46 @@ export function useVersus(roomId: string | undefined) {
 
   // ---------- lobby / room actions ----------
 
+  const runOptimisticAction = useCallback(
+    async (
+      pending: PendingMutation,
+      action: Parameters<typeof roomAction>[2],
+      compute: (room: RedactedRoom) => RedactedRoom | null
+    ) => {
+      if (!roomId) return;
+      let base: RedactedRoom | null = null;
+      setRoom((prev) => {
+        if (!prev) return prev;
+        const next = compute(prev);
+        if (!next) return prev;
+        base = prev;
+        pendingMutationRef.current = pending;
+        optimisticRoomRef.current = next;
+        return next;
+      });
+      if (!base) return;
+      try {
+        const res = await roomAction(roomId, token, action);
+        clearOptimistic();
+        applyServerRoom(res.room);
+      } catch (err) {
+        clearOptimistic();
+        if (err instanceof ApiError && err.status !== 0) {
+          // Conflict or phase moved on — one fresh read beats a blind revert.
+          try {
+            const res = await apiGetRoom(roomId, token);
+            applyServerRoom(res.room);
+          } catch {
+            /* poll loop will reconcile */
+          }
+          return;
+        }
+        throw err;
+      }
+    },
+    [roomId, token, applyServerRoom, clearOptimistic]
+  );
+
   const doAction = useCallback(
     async (
       action: Parameters<typeof roomAction>[2],
@@ -447,7 +628,7 @@ export function useVersus(roomId: string | undefined) {
       setBusy(true);
       try {
         const res = await roomAction(roomId, token, action);
-        setRoom(res.room);
+        applyServerRoom(res.room);
       } catch (err) {
         if (err instanceof ApiError && onError?.(err)) return;
         if (err instanceof ApiError && err.status !== 0) {
@@ -459,7 +640,7 @@ export function useVersus(roomId: string | undefined) {
         setBusy(false);
       }
     },
-    [roomId, token]
+    [roomId, token, applyServerRoom]
   );
 
   const create = useCallback(
@@ -495,15 +676,37 @@ export function useVersus(roomId: string | undefined) {
     [doAction]
   );
 
-  const ready = useCallback(() => void doAction({ action: "ready" }), [doAction]);
+  const ready = useCallback(() => {
+    void runOptimisticAction(
+      { kind: "ready" },
+      { action: "ready" },
+      (r) =>
+        r.you !== null && !r.players[r.you]?.ready
+          ? applyOptimisticReady(r, r.you)
+          : null
+    );
+  }, [runOptimisticAction]);
+
   const pick = useCallback(
-    (sound: SoundId) => void doAction({ action: "pick", sound }),
-    [doAction]
+    (sound: SoundId) => {
+      void runOptimisticAction(
+        { kind: "pick", sound },
+        { action: "pick", sound },
+        (r) => (r.you !== null ? applyOptimisticPick(r, r.you, sound) : null)
+      );
+    },
+    [runOptimisticAction]
   );
-  const closeVoting = useCallback(
-    () => void doAction({ action: "closeVoting" }),
-    [doAction]
-  );
+  const closeVoting = useCallback(() => {
+    void runOptimisticAction(
+      { kind: "closeVoting" },
+      { action: "closeVoting" },
+      (r) =>
+        r.you !== null && !r.players[r.you]?.closedVoting
+          ? applyOptimisticCloseVoting(r, r.you)
+          : null
+    );
+  }, [runOptimisticAction]);
   const leave = useCallback(async () => {
     stopPlayback();
     await doAction({ action: "leave" });

@@ -176,7 +176,6 @@ export function Party({ roomId, onHome }: PartyProps) {
             you={you}
             countdown={party.countdown}
             playing={party.playing}
-            busy={party.busy}
             onPlayBeat={(seat) => void actions.playBeat(seat)}
             onStop={actions.stopPlayback}
             onVote={actions.vote}
