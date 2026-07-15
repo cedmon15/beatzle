@@ -39,6 +39,14 @@ interface CellProps {
   spanPart?: SpanPart;
   /** Column count for the onset capsule (`--span-n`). */
   spanLength?: number;
+  /**
+   * Versus multi-cell hover: true while the mouse is over ANY cell in this span
+   * group. Set only on the onset cell so its capsule ::before (which visually
+   * covers the whole hold) can light up. Grid owns the hovered-group state.
+   */
+  spanHovered?: boolean;
+  /** Mouse enter/leave for a span cell — reports group hover up to Grid. */
+  onHover?: (entering: boolean) => void;
 }
 
 export function Cell({
@@ -55,6 +63,8 @@ export function Cell({
   feedback,
   spanPart,
   spanLength,
+  spanHovered,
+  onHover,
 }: CellProps) {
   // Span holds stamp a shape in every occupied column (item 8 multi-cell notes).
   const showGlyph = on;
@@ -74,6 +84,7 @@ export function Cell({
     feedback === "extra" && "cell--wrong",
     spanPart && `cell--span-${spanPart}`,
     spanPart && on && "cell--span-on",
+    spanHovered && "cell--span-hover",
   ]
     .filter(Boolean)
     .join(" ");
@@ -129,6 +140,14 @@ export function Cell({
   const handleClick = (e: MouseEvent<HTMLButtonElement>) => {
     if (onClick && e.detail === 0) onClick();
   };
+  // Versus span hover feedback: report only real mouse hovers so touch taps
+  // (which also emit pointerenter) never leave the capsule stuck highlighted.
+  const handlePointerEnter = (e: PointerEvent<HTMLButtonElement>) => {
+    if (e.pointerType === "mouse") onHover?.(true);
+  };
+  const handlePointerLeave = (e: PointerEvent<HTMLButtonElement>) => {
+    if (e.pointerType === "mouse") onHover?.(false);
+  };
 
   return (
     <button
@@ -139,6 +158,8 @@ export function Cell({
       onPointerDown={readOnly ? undefined : handlePointerDown}
       onPointerUp={readOnly ? undefined : handlePointerUp}
       onPointerCancel={readOnly ? undefined : handlePointerCancel}
+      onPointerEnter={readOnly || !onHover ? undefined : handlePointerEnter}
+      onPointerLeave={readOnly || !onHover ? undefined : handlePointerLeave}
       onClick={readOnly ? undefined : handleClick}
       disabled={readOnly}
       aria-pressed={on}

@@ -406,6 +406,9 @@ export function Grid({
   // than clip, and stacked splits into 16-step bars (barSlots/2) not 8+8.
   const wide = !mini && barSlots > 16;
   const [isWrapped, setIsWrapped] = useState(false);
+  // Versus multi-cell hover: which span group (`${id}:${onset}`) the mouse is
+  // over, so every tile in that hold can light its shared capsule. null = none.
+  const [hoverSpan, setHoverSpan] = useState<string | null>(null);
 
   // Probe unwrapped width on resize; when a 16-step row would scroll, render two
   // stacked halves (all instruments × 8 steps each). Phone scroll mode keeps one row.
@@ -738,6 +741,9 @@ export function Grid({
             : noteOn && raw === "extra"
               ? "extra"
               : undefined;
+        // Every tile of one hold shares this key so hovering any of them lights
+        // the single onset capsule that spans the group.
+        const spanKey = `${id}:${onset}`;
         cells.push(
           <Cell
             key={step}
@@ -761,6 +767,12 @@ export function Grid({
             // reads before the player places a note.
             spanPart={spanPart}
             spanLength={span}
+            // Only the onset draws the capsule, so only it needs the lit class;
+            // any tile in the group reports hover to set/clear hoverSpan.
+            spanHovered={spanPart === "start" && hoverSpan === spanKey}
+            onHover={(entering) =>
+              setHoverSpan(entering ? spanKey : (prev) => (prev === spanKey ? null : prev))
+            }
           />
         );
         continue;

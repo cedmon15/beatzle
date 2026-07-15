@@ -1288,6 +1288,16 @@ button {
   background-color: var(--card);
   background-image: var(--span-ticks);
 }
+/* Versus multi-cell hover: the onset capsule visually covers the whole hold, so
+   tinting its ::before lights the entire span. Grid sets .cell--span-hover on
+   the onset while the mouse is over any tile of the group (mouse-only, so touch
+   taps never leave it stuck). Placed after span-on so it wins for filled holds
+   too; skipped on the playhead column so the accent sweep isn't muddied. */
+@media (hover: hover) {
+  .cell--span-hover.cell--span-start:not(:disabled):not(.cell--playhead)::before {
+    background-color: var(--paper-2);
+  }
+}
 .cell--span-on .cell__shape {
   position: relative;
   /* Above capsule ::before (0) and onset playhead face (1). */
