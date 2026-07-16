@@ -1,5 +1,6 @@
-import type { Genre, LevelConfig, SoundId } from "../types.js";
-import { ALL_SOUND_IDS } from "./soundIds.js";
+import type { Genre, LevelConfig, Role, SoundId } from "../types.js";
+import { ALL_SOUND_IDS, SINGLE_PLAYER_SOUND_IDS } from "./soundIds.js";
+import { SOUND_ROLE } from "./generator.js";
 import { dailySeed, hashString, mulberry32 } from "./rng.js";
 
 // Level progression. Encodes the "incredibly gentle learning curve" from the
@@ -321,6 +322,145 @@ function pickDailyKit(date: Date, genre: Genre): SoundId[] {
   );
 }
 
+// --- Daily freshness: multiplayer-voice reskin + occasional spice FX. ---------
+// Daily-only (Practice/levels keep GENRE_PROFILE unchanged). Both steps are seeded
+// off dailySeed with their own XOR constants, kept separate from the pattern RNG
+// and the size/extras kit seeds so kit tweaks never shift the generated beat.
+
+/** Per-voice timbre-swap chance; the "boldness" knob (raise for bolder dailies). */
+const DAILY_RESKIN_PROB = 0.5;
+/**
+ * When a slot reskins, how much to favor a rarely-seen multiplayer sibling over an
+ * original-16 sibling. The original 16 already earn presence as base genre-kit
+ * voices, so biasing reskin picks toward the expansion voices lifts the long tail
+ * without inflating kit sizes (the "lift tail, stay lean" boldness lever).
+ */
+const RESKIN_EXPANSION_WEIGHT = 4;
+/** Original single-player voices (get baseline presence from base kits). */
+const CLASSIC_VOICES = new Set<SoundId>(SINGLE_PLAYER_SOUND_IDS);
+/** Hard cap on daily kit size once spice voices may be added. */
+const DAILY_KIT_MAX = 6;
+/** Chance a daily gains its one "statement" FX (a build / drop / hit / wash). */
+const DAILY_FX_STATEMENT_PROB = 0.32;
+/** Independent chance EACH ornament fill is added, so 0, 1, or several may stack. */
+const DAILY_FX_ORNAMENT_PROB = 0.2;
+
+/**
+ * Same-role, single-cell alternatives a daily voice may be reskinned to — the
+ * original single-player voice plus its multiplayer siblings in that role. Swapping
+ * within a role preserves placement/melody (musical by construction) and only
+ * changes the timbre, so the daily stops always sounding like Boom/Crack/Tick.
+ * (`clave`/`sub` keep their signature voice; span-2 `brush` is fine — its backbeat
+ * onsets are snapped in generateDailyPattern.)
+ */
+const DAILY_ROLE_ALIASES: Partial<Record<Role, SoundId[]>> = {
+  kick: ["bass", "punch", "thud"],
+  backbeat: ["snare", "clap", "snap", "smack", "brush"],
+  keepTime: ["hat", "shaker", "maraca", "tamb"],
+  accent: ["openHat", "cabasa", "zap"],
+  perc: ["tom", "rim", "conga", "bongo", "tabla", "cowbell", "block", "clank"],
+  cymbal: ["crash", "china", "gong"],
+  ride: ["ride", "bell"],
+  bass: ["pluck", "reese"],
+  stab: ["chord", "keys", "organ"],
+  lead: ["lead", "chime"],
+};
+
+/**
+ * Some voices' timbre defines a beat's whole vibe, so they only reskin into the
+ * genres where they belong. Zap is a bright resonant saw-laser: it fits the clean
+ * electronic/dance genres — and there the accent role also places it as several
+ * driving offbeat hits (4 in house/disco, 2 in techno), never a lone blip — while
+ * it would wreck a grungy boombap/drill/trap beat. Voices absent from this map
+ * reskin into any genre.
+ */
+const VOICE_GENRE_ALLOW: Partial<Record<SoundId, Genre[]>> = {
+  zap: ["house", "disco", "techno"],
+};
+
+/** Whether `id` is allowed to reskin into `genre` (unrestricted voices → true). */
+function genreAllowsVoice(id: SoundId, genre: Genre): boolean {
+  const allow = VOICE_GENRE_ALLOW[id];
+  return !allow || allow.includes(genre);
+}
+
+// Spice FX are not one interchangeable clump — they split by musical function:
+//
+//  • "statement" FX each define a single transition moment (a build, a fall, a
+//    drop, a hit, a snare roll, a wash). Two in one bar fight for that moment, so
+//    a daily takes AT MOST ONE.
+//  • "ornament" FX are rhythmic fills/pickups that layer happily, so each is
+//    rolled independently — a daily can gain several.
+//
+// (placeFxLane places them all collision-aware, and the total stays ≤ DAILY_KIT_MAX.)
+const DAILY_FX_STATEMENT: SoundId[] = [
+  "riser", "downer", "subDrop", "impact", "roll", "noiseWash",
+];
+const DAILY_FX_ORNAMENT: SoundId[] = ["tomRun", "hatFill", "whoosh", "revHat"];
+
+/**
+ * Swap some of a daily kit's voices for a same-role sibling. Each voice fires the
+ * swap with probability DAILY_RESKIN_PROB; when it does it always picks a
+ * *different* same-role voice not already in the kit (so the timbre truly changes
+ * and no two voices collide). Vibe-defining voices (see VOICE_GENRE_ALLOW) only
+ * swap in where they fit the genre. Deterministic; returns canonical ALL_SOUND_IDS order.
+ */
+function reskinDailyKit(kit: SoundId[], seed: number, genre: Genre): SoundId[] {
+  const rng = mulberry32(seed);
+  const chosen = new Set<SoundId>(kit);
+  for (const id of kit) {
+    const pool = DAILY_ROLE_ALIASES[SOUND_ROLE[id]];
+    if (!pool) continue;
+    if (rng() >= DAILY_RESKIN_PROB) continue;
+    const alts = pool.filter(
+      (alt) => alt !== id && !chosen.has(alt) && genreAllowsVoice(alt, genre)
+    );
+    if (alts.length === 0) continue;
+    // Weighted pick (one rng draw): bias toward expansion voices so the long tail
+    // of rarely-seen sounds actually surfaces.
+    const weights = alts.map((alt) =>
+      CLASSIC_VOICES.has(alt) ? 1 : RESKIN_EXPANSION_WEIGHT
+    );
+    const total = weights.reduce((s, w) => s + w, 0);
+    let r = rng() * total;
+    let pick = alts[alts.length - 1];
+    for (let k = 0; k < alts.length; k++) {
+      r -= weights[k];
+      if (r < 0) {
+        pick = alts[k];
+        break;
+      }
+    }
+    chosen.delete(id);
+    chosen.add(pick);
+  }
+  return ALL_SOUND_IDS.filter((sound) => chosen.has(sound));
+}
+
+/**
+ * Add spice voices to the kit — added, never substituted, so the drum backbone
+ * stays intact. Takes at most one "statement" FX plus any number of independently-
+ * rolled "ornament" fills (see the DAILY_FX_* lists), so a daily can now carry more
+ * than one FX without ever stacking two clashing statements. Capped at
+ * DAILY_KIT_MAX. Deterministic; returns canonical ALL_SOUND_IDS order.
+ */
+function addDailyFx(kit: SoundId[], seed: number): SoundId[] {
+  const rng = mulberry32(seed);
+  const chosen = new Set<SoundId>(kit);
+  const add = (id: SoundId) => {
+    if (chosen.size < DAILY_KIT_MAX) chosen.add(id);
+  };
+  // At most one statement FX (a build/drop/hit/wash defines a single moment).
+  if (rng() < DAILY_FX_STATEMENT_PROB) {
+    add(DAILY_FX_STATEMENT[Math.floor(rng() * DAILY_FX_STATEMENT.length)]);
+  }
+  // Each ornament fill is rolled on its own, so several can coexist.
+  for (const id of DAILY_FX_ORNAMENT) {
+    if (rng() < DAILY_FX_ORNAMENT_PROB) add(id);
+  }
+  return ALL_SOUND_IDS.filter((sound) => chosen.has(sound));
+}
+
 /** Deterministic seed for a numbered level. */
 export function levelSeed(level: number): number {
   // Keeps the original "groovle" namespace on purpose — see dailySeed(): renaming
@@ -358,10 +498,16 @@ export function getDailyLevel(date = new Date()): LevelConfig & { seed: number }
   // profile, so the daily is as genre-recognizable as the practice levels.
   // Three-sound days are easier; five-sound days (Friday only) are the busiest.
   const genre = GENRE_CYCLE[date.getDate() % GENRE_CYCLE.length];
+  // Keep the genre kit's placement, then freshen it: reskin voices to same-role
+  // multiplayer siblings and occasionally add one spice fill/build. Both steps use
+  // their own seed so the *beat* generation is untouched by kit-logic tweaks.
+  const base = pickDailyKit(date, genre);
+  const reskinned = reskinDailyKit(base, dailySeed(date) ^ 0xbb67ae85, genre);
+  const sounds = addDailyFx(reskinned, dailySeed(date) ^ 0x3c6ef372);
   return {
     level: 0,
     steps: 16,
-    sounds: pickDailyKit(date, genre),
+    sounds,
     genre,
     bpm: GENRE_PROFILE[genre].bpm,
     hint: "",

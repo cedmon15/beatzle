@@ -47,7 +47,7 @@ const SOUND_ROLE: Record<SoundId, Role> = {
   roll: "perc", // multi-cell snare buzz fill (span 4) — a transitional roll
   maraca: "keepTime",
   tamb: "keepTime",
-  riser: "cymbal", // multi-cell build-up sweep (span 4) — a bar/phrase transition
+  riser: "cymbal", // one-cell build-up sweep whose audio still fills a beat
   cabasa: "accent",
   cowbell: "perc",
   bongo: "perc",
@@ -62,15 +62,14 @@ const SOUND_ROLE: Record<SoundId, Role> = {
   organ: "stab",
   chime: "lead",
   zap: "accent",
-  // Multi-cell phrase FX — sparse transitions/fills; density tuned for ~1 onset
-  // per phrase so the versus grader (ROLE_TARGET_FILL × density × steps) stays fair.
-  downer: "cymbal", // span-4 fall (mirror of riser)
-  revHat: "accent", // span-2 reverse-hat pickup
-  impact: "accent", // span-2 section-marker hit
-  whoosh: "accent", // span-2 texture whoosh
-  subDrop: "sub", // span-4 sub glide
+  // Phrase FX stay sparse so their longer audio does not overwhelm a beat.
+  downer: "cymbal",
+  revHat: "accent",
+  impact: "accent",
+  whoosh: "accent",
+  subDrop: "sub",
   hatFill: "perc", // span-2 accelerating hat fill
-  noiseWash: "cymbal", // span-4 air bed (not a climb)
+  noiseWash: "cymbal",
   tomRun: "perc", // span-4 descending tom fill
 };
 
@@ -108,7 +107,7 @@ const SOUND_DENSITY: Record<SoundId, number> = {
   roll: 0.3, // you place ~1 roll per phrase, so its expected onset count is low
   maraca: 0.6,
   tamb: 0.5,
-  riser: 0.3, // ~1 riser per phrase (each note spans 4 cells)
+  riser: 0.3, // sparse transition FX; its one-cell placement should remain occasional
   cabasa: 0.6,
   cowbell: 0.5,
   bongo: 0.6,
@@ -117,7 +116,7 @@ const SOUND_DENSITY: Record<SoundId, number> = {
   clank: 0.45,
   china: 0.4,
   gong: 0.3, // dramatic, sparse bar-start colour
-  bell: 0.8, // a steady ride-like timekeeper
+  bell: 0.5, // sparse: a pitched bell rings, so keep it to the quarter-note pulse (below the busy-offbeat gate), never all 8 eighths
   reese: 0.55, // a moving bassline
   keys: 0.35, // sparse chordal stabs
   organ: 0.3,
@@ -137,7 +136,7 @@ const SOUND_DENSITY: Record<SoundId, number> = {
 
 /**
  * Multi-cell "span" sounds: a note occupies a FIXED number of grid cells instead
- * of a single step (item 8 — longer sounds like a drum roll or a build-up riser).
+ * of a single step (item 8 — longer sounds like a drum roll).
  * A span-N sound is only ever placed on step multiples of N (the grid renders one
  * wide cell per N columns and the toggle snaps there), so its lane still stores a
  * single `true` at the note's start. Only listed here for span > 1; everything
@@ -146,22 +145,76 @@ const SOUND_DENSITY: Record<SoundId, number> = {
  */
 export const SOUND_SPAN: Partial<Record<SoundId, number>> = {
   roll: 4, // beat-long snare buzz roll (fill/build)
-  riser: 4, // beat-long build-up sweep (transition)
-  brush: 2, // half-beat brushed-snare swell (fills its cells)
-  china: 2, // half-beat trashy cymbal wash (rings naturally)
-  // Versus phrase-FX pack 2 — 2- and 4-cell only (no 1-cell replacements).
-  downer: 4, // fall into the downbeat (mirror of riser)
-  revHat: 2, // reverse-hat pickup
-  impact: 2, // short impact / section marker
-  whoosh: 2, // texture whoosh arc
-  subDrop: 4, // sub bass glide down
   hatFill: 2, // accelerating closed-hat fill
-  noiseWash: 4, // static air wash under a transition
   tomRun: 4, // descending tom fill
 };
 /** Cells a single note of this sound occupies (1 for ordinary one-step sounds). */
 export function spanOf(id: SoundId): number {
   return SOUND_SPAN[id] ?? 1;
+}
+
+/**
+ * Playback length can outlive a note's visual footprint. The single-cell
+ * experiment keeps each voice's existing timed sweep while only Roll, Hat Fill,
+ * and Tom Run retain multi-cell placement.
+ */
+const SOUND_DURATION_STEPS: Partial<Record<SoundId, number>> = {
+  brush: 2,
+  riser: 4,
+  china: 2,
+  downer: 4,
+  revHat: 2,
+  impact: 2,
+  whoosh: 2,
+  subDrop: 4,
+  noiseWash: 4,
+};
+
+/** Steps of audio produced by one note; multi-cell sounds fill their footprint. */
+export function durationStepsOf(id: SoundId): number {
+  return SOUND_DURATION_STEPS[id] ?? spanOf(id);
+}
+
+/**
+ * Daily-only "spice" placement for the fill/build/sweep voices. Each of these is a
+ * transition by construction (Roll/Tom run crescendo→accent, Riser builds,
+ * Downer/Sub drop fall, Rev hat/Whoosh/Hat fill are pickups), so it can't go
+ * through the generic role placer — its scattered offbeats would land a *span*
+ * sound on an invalid onset (a dead, un-played note) and place transitions
+ * un-musically. Instead each voice gets a curated set of onsets — the spots it
+ * genuinely works, not just the bar end — written on the canonical 16-step bar and
+ * scaled to the grid. Seeded pick from the set makes the position vary day to day.
+ * Membership here is also what flags a sound as a daily spice FX (see
+ * generateDailyPattern). Kept DOM-free like the rest of this module.
+ */
+const SPICE_FX_ONSETS: Partial<Record<SoundId, number[]>> = {
+  roll: [8, 12], // snare fill resolving into beat 4 / the next "1" (back half only)
+  tomRun: [0, 4, 8, 12], // descending tom groove can anchor any beat
+  hatFill: [4, 6, 10, 12, 14], // bright hat ornament — rolls sit anywhere
+  riser: [8, 12], // a build resolves on a strong beat
+  downer: [0, 8, 12], // a fall lands on a beat (a drop) or sweeps the turnaround
+  subDrop: [0, 8], // a bass drop arrives on a strong beat
+  noiseWash: [0, 8], // sustained air over a half-bar
+  impact: [0, 8, 12], // a section-marker boom on a strong beat / turnaround
+  whoosh: [2, 6, 10, 14], // offbeat ear-candy sweep on any "&"
+  revHat: [6, 10, 14], // reverse-hat pickup into beat 3, 4, or the "1"
+};
+
+/** Spice voices loose enough to place a second hit from their set (ornament feel). */
+const SPICE_FX_ORNAMENT = new Set<SoundId>(["hatFill", "tomRun", "whoosh", "revHat"]);
+
+/**
+ * Extra crowding weight a backbeat (snare/clap/…) column carries when a spice FX
+ * chooses its onset. A backbeat's mid transient fuses with an FX far more audibly
+ * than a kick or hat does (two claps read as one muddy hit), so this is large
+ * enough to dominate any realistic non-backbeat stack — the FX only doubles a
+ * snare when every one of its curated onsets already has one.
+ */
+const FX_BACKBEAT_WEIGHT = 8;
+
+/** True if this sound uses the daily spice-FX placer instead of role placement. */
+export function isSpiceFx(id: SoundId): boolean {
+  return SPICE_FX_ONSETS[id] !== undefined;
 }
 
 /** Empty step array of the given length. */
@@ -497,8 +550,75 @@ export function generatePattern(
 }
 
 /**
- * Daily target pattern: every kit sound must appear at least once. Uses
- * requirePresence inside placeRole so anchors are baked into generation.
+ * Snap every hit in a span-N lane down to its onset (a multiple of N), dropping
+ * any onset whose footprint would run past the grid. The Sequencer only fires a
+ * span hit on a multiple of the span and the Grid reads the note off that onset,
+ * so an unsnapped hit (e.g. a scattered offbeat from placeRole) is invisible and
+ * silent — this guarantees every span note actually renders and plays.
+ */
+function snapSpanLane(lane: boolean[], span: number): boolean[] {
+  if (span <= 1) return lane;
+  const out = row(lane.length);
+  for (let i = 0; i < lane.length; i++) {
+    if (!lane[i]) continue;
+    const onset = Math.floor(i / span) * span;
+    if (onset + span <= lane.length) out[onset] = true;
+  }
+  return out;
+}
+
+/**
+ * Place a daily spice-FX voice from its curated onset set (SPICE_FX_ONSETS): map
+ * each 16-step reference onset onto the grid, snap it to a valid span onset, then
+ * pick the least-crowded of those valid homes so the FX gets air to speak rather
+ * than fusing onto an already-occupied beat — e.g. an Impact stacking on the
+ * backbeat reads as one muddy clap, not a section marker. `occ[i]` is how many
+ * other voices already hit step i; ties among equally-free onsets break by seed,
+ * so the position still varies day to day. For the ornament voices we sometimes
+ * add a second hit (the next-least-crowded onset). Always yields at least one hit.
+ */
+function placeFxLane(
+  id: SoundId,
+  steps: number,
+  rng: Rng,
+  occ?: number[]
+): boolean[] {
+  const arr = row(steps);
+  const span = spanOf(id);
+  const candidates = Array.from(
+    new Set(
+      (SPICE_FX_ONSETS[id] ?? [])
+        .map((p16) => Math.floor(Math.round((p16 / 16) * steps) / span) * span)
+        .filter((s) => s >= 0 && s + span <= steps)
+    )
+  );
+  if (candidates.length === 0) {
+    set(arr, Math.max(0, Math.floor((steps - span) / span) * span)); // safety: bar-end
+    return arr;
+  }
+  // Sum occupancy across the whole span footprint so a fill weighs its full reach.
+  const crowd = (onset: number): number => {
+    if (!occ) return 0;
+    let c = 0;
+    for (let k = 0; k < span; k++) c += occ[onset + k] ?? 0;
+    return c;
+  };
+  // Shuffle first (seeded), then a stable sort by crowding → least-crowded onset
+  // wins, with the seeded order breaking ties within a crowding tier.
+  shuffle(candidates, rng);
+  candidates.sort((a, b) => crowd(a) - crowd(b));
+  set(arr, candidates[0]);
+  if (SPICE_FX_ORNAMENT.has(id) && candidates.length > 1 && rng() < 0.35) {
+    set(arr, candidates[1]);
+  }
+  return arr;
+}
+
+/**
+ * Daily target pattern: every kit sound must appear at least once. Ordinary voices
+ * use requirePresence inside placeRole so anchors are baked into generation; the
+ * fill/build/sweep spice voices use their bespoke placer (placeFxLane) instead, and
+ * any remaining span voice (e.g. a span-2 brush) is snapped to valid onsets.
  */
 export function generateDailyPattern(
   seed: number,
@@ -508,8 +628,16 @@ export function generateDailyPattern(
 ): Pattern {
   const rng = mulberry32(seed);
   const pattern: Pattern = {};
+  // Two passes: place the ordinary role voices first, then the spice FX last so
+  // placeFxLane can see the occupied columns and steer clear of them (avoids an
+  // FX fusing onto an existing hit — e.g. Impact landing on the backbeat).
+  const fxIds: SoundId[] = [];
   for (const id of sounds) {
-    pattern[id] = placeRole(
+    if (isSpiceFx(id)) {
+      fxIds.push(id);
+      continue;
+    }
+    const lane = placeRole(
       SOUND_ROLE[id],
       genre,
       steps,
@@ -517,6 +645,25 @@ export function generateDailyPattern(
       SOUND_DENSITY[id],
       true
     );
+    pattern[id] = snapSpanLane(lane, spanOf(id));
+  }
+  // Weighted occupancy: a backbeat column counts much heavier so a transient FX
+  // avoids fusing onto the snare/clap (see FX_BACKBEAT_WEIGHT) before it avoids a
+  // mere kick/hat stack.
+  const occ = new Array<number>(steps).fill(0);
+  for (const id of Object.keys(pattern) as SoundId[]) {
+    const w = SOUND_ROLE[id] === "backbeat" ? 1 + FX_BACKBEAT_WEIGHT : 1;
+    pattern[id]!.forEach((on, i) => {
+      if (on) occ[i] += w;
+    });
+  }
+  for (const id of fxIds) {
+    const lane = placeFxLane(id, steps, rng, occ);
+    pattern[id] = lane;
+    // Fold this FX into occupancy so a second (rare) FX also steers clear.
+    lane.forEach((on, i) => {
+      if (on) occ[i]++;
+    });
   }
   return pattern;
 }

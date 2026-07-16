@@ -284,7 +284,8 @@ export const SOUNDS: Record<SoundId, Sound> = {
     colorVar: "--c-zap",
     voice: VOICES.zap,
   },
-  // Versus multi-cell phrase FX (pack 2) — span 2/4 only; see SOUND_SPAN.
+  // Versus phrase FX keep their long voices, but the grid now places them as
+  // single cells; placement and playback duration are separated in generator.ts.
   downer: {
     id: "downer",
     label: "Downer",

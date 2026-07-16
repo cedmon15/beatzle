@@ -948,6 +948,34 @@ button {
   /* Cell sizing uses 100cqw so lanes fit the panel, not the full viewport. */
   container-type: inline-size;
 }
+/* No-peek row labels (feature): a non-scrolling positioning parent around the
+   scroll container. Its ::before is one solid strip over the left padding gutter
+   so cells that scroll under the sticky row labels disappear into a continuous
+   block instead of peeking between rows. --wrap-pad-x MUST equal the wrap's own
+   left padding (the gutter width); --gutter-cover is the panel color behind the
+   grid (white --card here — result/versus grids use their own paper-2 covers). */
+.grid-wrap-frame {
+  --wrap-pad-x: var(--s-3);
+  --gutter-cover: var(--card);
+  position: relative;
+  min-width: 0;
+}
+/* Only paint the strip when the grid is actually scrolling under sticky labels:
+   phone/desktop scroll mode, or the wide 32-step versus grid's stacked-bar scroll.
+   This external strip covers only the padding gutter; each label has its own
+   square sticky backdrop below to fill the transparent rounded corners. */
+.grid-wrap-frame:has(.grid-wrap--scroll)::before,
+.grid-wrap-frame:has(.grid--wrap-8.grid--wide)::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: var(--wrap-pad-x);
+  background: var(--gutter-cover);
+  z-index: 4;
+  pointer-events: none;
+}
 .grid {
   display: flex;
   flex-direction: column;
@@ -958,6 +986,11 @@ button {
   display: flex;
   align-items: stretch;
   gap: var(--s-3);
+}
+/* Fit layouts keep the label as the row's direct flex item. Scroll layouts turn
+   this into a square sticky backing, hiding cells through rounded label corners. */
+.grid__label-backdrop {
+  display: contents;
 }
 /* Each instrument lane label. Interactive rows use .grid__label--btn (audition). */
 .grid__label {
@@ -1000,7 +1033,9 @@ button {
   background: var(--card);
   border: var(--border);
   border-radius: var(--r-cell);
-  box-shadow: 2px 2px 0 color-mix(in srgb, var(--ink) 16%, transparent);
+  /* No resting drop shadow on row labels (per design pass) — hover/active still
+     nudge for tap feedback. */
+  box-shadow: none;
   transition:
     background 0.08s linear,
     transform 0.05s linear,
@@ -1022,9 +1057,23 @@ button {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
-.grid-wrap--scroll .grid__label {
+.grid-wrap--scroll .grid__label-backdrop {
+  display: flex;
   position: sticky;
   left: 0;
+  z-index: 2;
+  flex: 0 0 auto;
+  /* Let the no-peek gutter reach only halfway under the label; the label's own
+     opaque fill handles the rest without making the cover feel too far right. */
+  background: linear-gradient(
+    90deg,
+    var(--gutter-cover, var(--card)) 0 50%,
+    transparent 50% 100%
+  );
+}
+.grid-wrap--scroll .grid__label {
+  position: relative;
+  left: auto;
 }
 .grid-wrap--scroll .grid__label:not(.grid__label--btn) {
   background: var(--paper-2);
@@ -1095,9 +1144,21 @@ button {
   overflow-y: hidden;
   -webkit-overflow-scrolling: touch;
 }
-.grid-wrap:has(.grid--wrap-8.grid--wide) .grid__label {
+.grid-wrap:has(.grid--wrap-8.grid--wide) .grid__label-backdrop {
+  display: flex;
   position: sticky;
   left: 0;
+  z-index: 2;
+  flex: 0 0 auto;
+  background: linear-gradient(
+    90deg,
+    var(--gutter-cover, var(--card)) 0 50%,
+    transparent 50% 100%
+  );
+}
+.grid-wrap:has(.grid--wrap-8.grid--wide) .grid__label {
+  position: relative;
+  left: auto;
 }
 .grid-wrap:has(.grid--wrap-8.grid--wide) .grid__label:not(.grid__label--btn) {
   background: var(--paper-2);
@@ -1176,22 +1237,20 @@ button {
   background: var(--ink);
   border-radius: 3px;
 }
+/* Right-only fade once scrolled: never fade the LEFT edge — the sticky row labels
+   live there and the solid gutter strip (.grid-wrap-frame::before) already hides
+   cells behind them, so a left fade only dissolved the labels into a white glow.
+   Feature: no-peek row labels. */
 .grid-wrap--phone-scroll.grid-wrap--overflow:not(.grid-wrap--at-start) {
   mask-image: linear-gradient(
     90deg,
-    transparent,
-    #000 18px,
     #000 calc(100% - 28px),
     transparent
   );
 }
+/* At the end there's nothing more to the right (and never a left fade): no mask. */
 .grid-wrap--phone-scroll.grid-wrap--overflow.grid-wrap--at-end {
-  mask-image: linear-gradient(
-    90deg,
-    transparent,
-    #000 18px,
-    #000 100%
-  );
+  mask-image: none;
 }
 /* Lane sizing vars (--steps = slots in the bar) are set on .grid; cells inherit --cell-size.
    Fluid cells fill the panel on every breakpoint — fixed 36px left empty space on desktop. */
@@ -1942,6 +2001,7 @@ button {
 .result__feedback-wrap {
   --row-gap: 6px;
   --cell-gap: 3px;
+  --gutter-cover: var(--paper-2);
   padding: var(--s-2) var(--s-1);
   border: var(--border);
   background: var(--paper-2);
@@ -3083,6 +3143,10 @@ button[data-tour].grid-layout-btn--scroll.tour-target--active {
     --label-w: 36px;
     padding: var(--s-3) var(--s-2);
   }
+  /* Phone padding tightens to --s-2, so the gutter strip must match it. */
+  .grid-wrap-frame {
+    --wrap-pad-x: var(--s-2);
+  }
   .grid__label {
     width: var(--cell-size, 36px);
     max-width: var(--cell-size, 36px);
@@ -3098,7 +3162,8 @@ button[data-tour].grid-layout-btn--scroll.tour-target--active {
   .grid__label--btn {
     padding: 0;
     border: var(--border);
-    box-shadow: 2px 2px 0 color-mix(in srgb, var(--ink) 20%, transparent);
+    /* No resting drop shadow on row labels (per design pass). */
+    box-shadow: none;
   }
   .grid__label--btn:hover {
     box-shadow: 3px 3px 0 color-mix(in srgb, var(--ink) 50%, transparent);
@@ -3808,6 +3873,7 @@ button[data-tour].grid-layout-btn--scroll.tour-target--active {
   --cell-gap: 3px;
   --label-fade-w: 10px;
   --wrap-pad-x: var(--s-2);
+  --gutter-cover: var(--paper-2);
   flex: 1 1 auto;
   padding: var(--s-2) var(--wrap-pad-x);
   border-top: var(--border-thin);
@@ -3943,9 +4009,8 @@ button[data-tour].grid-layout-btn--scroll.tour-target--active {
   flex: 1 1 auto;
   min-width: 0;
 }
-/* Beige mask from the grid's left edge to the row label's left edge (the wrap's
-   left padding = --wrap-pad-x). Only in scroll mode, where cells scroll past the
-   sticky labels. z-index sits above the scroll container so nothing peeks. */
+/* Beige mask covers only the padding gutter. The per-label sticky backdrop fills
+   its rounded corners while remaining in the same scroll-container stacking context. */
 .versus-result__grid-frame:has(.grid-wrap--phone-scroll)::before {
   content: "";
   position: absolute;

@@ -23,6 +23,7 @@ const SLUGS: Record<Exclude<Mode, "menu">, string> = {
   vote: "vote",
   party: "party",
   soundlab: "soundlab",
+  dailylab: "dailylab",
 };
 
 /** Parse a `window.location.hash` string into a Route. */
@@ -43,10 +44,11 @@ export function parseHash(hash: string): Route {
     "vote",
     "party",
     "soundlab",
+    "dailylab",
   ] as const) {
     if (slug === SLUGS[mode]) {
-      // Sound lab is a Vite-dev tooling screen — never resolve in production.
-      if (mode === "soundlab" && !import.meta.env.DEV) {
+      // Dev-only tooling screens never resolve in production.
+      if ((mode === "soundlab" || mode === "dailylab") && !import.meta.env.DEV) {
         return { mode: "menu" };
       }
       if (mode === "sandbox") {

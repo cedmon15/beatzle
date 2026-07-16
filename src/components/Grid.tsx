@@ -629,86 +629,6 @@ export function Grid({
 
   useLayoutEffect(() => () => playheadScrollRef.current?.stop(), []);
 
-  // #region agent log
-  // Debug (session 16f4be): cells visible in the left gutter of sticky row labels
-  // on the versus RESULT grid. Probe geometry + paint order of the ::before cover.
-  useLayoutEffect(() => {
-    const grid = gridRef.current;
-    const wrap = grid?.closest<HTMLElement>(".grid-wrap");
-    if (!grid || !wrap || !wrap.classList.contains("versus-result__grid")) return;
-
-    const probe = (reason: string) => {
-      const wrapRect = wrap.getBoundingClientRect();
-      const wrapCs = getComputedStyle(wrap);
-      const row = grid.querySelector<HTMLElement>(".grid__row");
-      const label = row?.querySelector<HTMLElement>(".grid__label");
-      if (!row || !label) return;
-      const labelRect = label.getBoundingClientRect();
-      const padL = parseFloat(wrapCs.paddingLeft || "0");
-      const contentLeft = wrapRect.left + padL;
-      // Cells geometrically in the padding strip left of the sticky label border.
-      const cellsInPadStrip = [
-        ...row.querySelectorAll<HTMLElement>(".cell"),
-      ]
-        .map((c) => c.getBoundingClientRect())
-        .filter(
-          (r) => r.right > wrapRect.left + 0.5 && r.left < contentLeft - 0.5,
-        ).length;
-
-      // External frame mask (frame ::before) covers that strip; it lives outside
-      // overflow:auto so it should paint over the peeking cells.
-      const frame = wrap.closest<HTMLElement>(".versus-result__grid-frame");
-      const frameBefore = frame ? getComputedStyle(frame, "::before") : null;
-      const maskWidth = frameBefore ? frameBefore.width : null;
-      const maskZ = frameBefore ? frameBefore.zIndex : null;
-      const maskBg = frameBefore ? frameBefore.backgroundColor : null;
-      const maskContent = frameBefore ? frameBefore.content : null;
-      // Mask right edge (frame left + width) must reach the label's left border.
-      const maskRight =
-        frame && maskWidth && maskWidth.endsWith("px")
-          ? frame.getBoundingClientRect().left + parseFloat(maskWidth)
-          : null;
-
-      fetch("http://127.0.0.1:7710/ingest/4f558340-869f-48c2-bd68-ac8ec91b0182", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-Debug-Session-Id": "16f4be",
-        },
-        body: JSON.stringify({
-          sessionId: "16f4be",
-          runId: "post-fix-v5",
-          hypothesisId: "H",
-          location: "Grid.tsx:resultGutterProbe",
-          message: "result frame-mask gutter probe",
-          data: {
-            reason,
-            scrollLeft: Math.round(wrap.scrollLeft),
-            hasFrame: !!frame,
-            maskContent, // "none" => :has() not matched / mask absent
-            maskWidth,
-            maskZ,
-            maskBg,
-            wrapLeft: Math.round(wrapRect.left),
-            labelLeft: Math.round(labelRect.left),
-            maskRight: maskRight === null ? null : Math.round(maskRight),
-            // Success: mask spans wrapLeft..labelLeft (covers the whole gutter).
-            maskCoversGutter:
-              maskRight !== null && maskRight >= labelRect.left - 1,
-            cellsInPadStrip, // geometry only; mask now paints over these
-          },
-          timestamp: Date.now(),
-        }),
-      }).catch(() => {});
-    };
-
-    probe("mount");
-    const onScroll = () => probe("scroll");
-    wrap.addEventListener("scroll", onScroll, { passive: true });
-    return () => wrap.removeEventListener("scroll", onScroll);
-  }, [pattern, sounds, phoneLayout, isWrapped]);
-  // #endregion
-
   // The row is sized in slots, not steps. When stacked 8+8, the visible half is
   // half the bar (8 slots) so cells fit; otherwise the full bar's worth of slots.
   // phoneLayout === "scroll" wins over stale isWrapped so how-to never flashes 8+8.
@@ -862,7 +782,8 @@ export function Grid({
     const row = pattern[id] ?? [];
     return (
       <div className="grid__row" key={start === 0 ? id : `${id}-high`}>
-        {renderLabel(id)}
+        {/* Square backing hides cells through the label's rounded corners in scroll mode. */}
+        <div className="grid__label-backdrop">{renderLabel(id)}</div>
         <div className="grid__cells">{renderCells(id, row, start, end)}</div>
       </div>
     );
@@ -891,7 +812,8 @@ export function Grid({
           const row = pattern[id] ?? [];
           return (
             <div className="grid__row" key={id}>
-              {renderLabel(id)}
+              {/* The backing becomes sticky with the label; fit layouts use display:contents. */}
+              <div className="grid__label-backdrop">{renderLabel(id)}</div>
               <div
                 className="grid__cells"
                 style={

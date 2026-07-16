@@ -150,7 +150,10 @@ export type Mode =
   // Beat Party: invite-only 3-to-9-player tournament (#/party?room=ID).
   | "party"
   // Dev-only full multiplayer-kit free-build (#/soundlab); ignored in prod hashes.
-  | "soundlab";
+  | "soundlab"
+  // Dev-only daily-beat sampler (#/dailylab): audition N upcoming dailies exactly
+  // as generated; ignored in prod hashes.
+  | "dailylab";
 
 /**
  * A synthesis voice: schedules a single hit on the Web Audio graph at `time`,

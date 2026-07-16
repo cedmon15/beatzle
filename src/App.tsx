@@ -4,6 +4,7 @@ import { Puzzle } from "./components/Puzzle";
 import { Sandbox } from "./components/Sandbox";
 import { SoundHint } from "./components/SoundHint";
 import { SoundLab } from "./components/SoundLab";
+import { DailyLab } from "./components/DailyLab";
 import { Versus } from "./components/Versus";
 import { VotePage } from "./components/VotePage";
 import { Party } from "./components/Party";
@@ -57,6 +58,9 @@ export default function App() {
       )}
       {route.mode === "soundlab" && import.meta.env.DEV && (
         <SoundLab onHome={home} />
+      )}
+      {route.mode === "dailylab" && import.meta.env.DEV && (
+        <DailyLab onHome={home} />
       )}
       {route.mode === "versus" && (
         // Keyed by room so entering/leaving a room remounts with clean state

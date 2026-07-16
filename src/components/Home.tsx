@@ -128,6 +128,17 @@ export function Home({ onPick, onHowToPlay }: HomeProps) {
               </span>
             </button>
           )}
+          {import.meta.env.DEV && (
+            <button
+              className="home-secondary__card"
+              onClick={() => enter("dailylab")}
+            >
+              <span className="home-secondary__title">Daily lab</span>
+              <span className="home-secondary__blurb">
+                Dev — sample 50 upcoming daily beats
+              </span>
+            </button>
+          )}
         </div>
       </main>
     </>

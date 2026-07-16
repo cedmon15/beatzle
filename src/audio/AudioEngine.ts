@@ -1,5 +1,6 @@
 import type { SoundId } from "../types";
 import { VOICES, warmNoiseBuffer } from "./voices";
+import { SOUND_ROLE } from "../game/generator";
 
 /** Dispatched when the audio clock is live again after lock/unlock or context rebuild. */
 export const AUDIO_WAKE_EVENT = "groovle:audio-wake";
@@ -18,9 +19,9 @@ export const AUDIO_WAKE_EVENT = "groovle:audio-wake";
 export class AudioEngine {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
-  /** Boom bypasses ducking so it stays forward in dense steps. */
+  /** Kick-role voices (Boom/Punch/Thud) bypass ducking so they stay forward in dense steps. */
   private kickOut: GainNode | null = null;
-  /** All other kit voices; briefly ducked when Boom fires (kick clarity pass). */
+  /** All other kit voices; briefly ducked when a kick fires (kick clarity pass). */
   private kitBus: GainNode | null = null;
   private warming = false;
   /** Last audio/wall clock pair — detects iOS "running" contexts with a frozen currentTime. */
@@ -242,7 +243,10 @@ export class AudioEngine {
     if (!this.kickOut || !this.kitBus) return;
     // durSec is only supplied for multi-cell span sounds (Roll/Riser) so they
     // fill their cells at the current tempo; other voices ignore it.
-    if (sound === "bass") {
+    // Every kick-role voice (Boom/Punch/Thud) gets the forward bus + clarity
+    // duck, not just Boom — otherwise a daily that reskins the kick to a soft
+    // Thud loses the ducking pass and gets buried under the kit.
+    if (SOUND_ROLE[sound] === "kick") {
       this.duckKitBus(time);
       VOICES[sound](ctx, time, this.kickOut, freq, durSec);
     } else {
