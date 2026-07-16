@@ -766,54 +766,61 @@ const smack: Voice = (ctx, t, out) => {
   g.gain.exponentialRampToValueAtTime(0.0001, t + 0.24);
 };
 
-/** "Roll": multi-cell snare fill (item 8 — span 4).
- * Distinct snare-like strokes (crack + drum body) that crescendo and gently
- * accelerate into a louder accent — a musical drum-fill, not a flat machine-gun
- * buzz. Sequencer passes `secondsPerStep × span` so the roll fills its cells;
- * palette audition falls back to ~0.5s. */
+/**
+ * "Roll": a span-4 trap snare rush — a bright electronic snare retriggered in an
+ * accelerando that pitches up and bunches into a landing hit (the classic
+ * hip-hop/EDM buildup into a drop). Each stroke is a snappy tonal "crack" body +
+ * a bandpassed noise snap; across the roll the pitch rises, the noise brightens,
+ * the strokes speed up and the whole thing crescendos, so it reads as rising
+ * tension rather than a flat blur. Modern and punchy, deliberately not orchestral
+ * — the tom/timpani/wash takes all missed. Sequencer passes `secondsPerStep ×
+ * span`; audition falls back to ~0.5s.
+ */
 const roll: Voice = (ctx, t, out, _freq, durSec = 0.5) => {
   const master = ctx.createGain();
-  master.gain.value = 0.85;
+  master.gain.value = 0.8;
   master.connect(out);
 
-  // Spaced strokes (~70ms apart) so the lead-up stays readable, not a rush into the accent.
-  const n = Math.max(5, Math.min(9, Math.round(durSec / 0.07)));
+  const n = Math.max(5, Math.min(10, Math.round(durSec / 0.06)));
 
   for (let i = 0; i < n; i++) {
-    const u = i / Math.max(1, n - 1);
-    // Near-even spacing with only a hint of rush — denser acceleration felt too drill-like.
-    const ht = t + (u * u * 0.12 + u * 0.88) * durSec;
-    const isAccent = i === n - 1;
-    const cresc = 0.35 + 0.65 * (i / Math.max(1, n - 1));
-    const level = (isAccent ? 1.15 : 0.55) * cresc;
+    const u = i / (n - 1);
+    const isFirst = i === 0;
+    // Thin out as it dies: strokes space apart toward the end (exponent > 1 grows
+    // the gaps), so the roll gets sparser as well as softer.
+    const ht = t + Math.pow(u, 1.25) * durSec;
+    const decresc = Math.pow(1 - u, 1.7); // fade to near-silence: loud -> gone
+    const bodyPitch = 260 - 90 * u; // darken as it fades: ~260 -> 170 Hz
+    const level = Math.max(0.04, decresc) * (isFirst ? 1.1 : 0.8);
+    const dur = isFirst ? 0.16 : 0.05;
 
-    // Snare crack — highpassed noise, snappy so hits don't smear into a drill whine.
-    const noise = noiseSource(ctx);
-    const nf = ctx.createBiquadFilter();
-    nf.type = "highpass";
-    nf.frequency.value = isAccent ? 1200 : 1800;
-    const ng = ctx.createGain();
-    const crackDur = isAccent ? 0.14 : 0.045;
-    ng.gain.setValueAtTime(0.0001, ht);
-    ng.gain.exponentialRampToValueAtTime(0.7 * level, ht + 0.003);
-    ng.gain.exponentialRampToValueAtTime(0.0001, ht + crackDur);
-    noise.connect(nf).connect(ng).connect(master);
-    noise.start(ht);
-    noise.stop(ht + crackDur + 0.02);
-
-    // Drum body — pitched tone that makes it stick-on-snare, not bandpass buzz.
+    // Tonal "crack" body with a fast downward snap — the pitched core of the snare.
     const body = ctx.createOscillator();
     body.type = "triangle";
-    // Tiny per-stroke pitch flutter so hits don't phase-lock into a motor hum.
-    body.frequency.setValueAtTime((isAccent ? 185 : 200) + (i % 3) * 6, ht);
+    body.frequency.setValueAtTime(bodyPitch * 1.5, ht);
+    body.frequency.exponentialRampToValueAtTime(bodyPitch, ht + 0.02);
     const bg = ctx.createGain();
-    const bodyDur = isAccent ? 0.1 : 0.035;
     bg.gain.setValueAtTime(0.0001, ht);
-    bg.gain.exponentialRampToValueAtTime(0.45 * level, ht + 0.002);
-    bg.gain.exponentialRampToValueAtTime(0.0001, ht + bodyDur);
+    bg.gain.exponentialRampToValueAtTime(0.3 * level, ht + 0.003);
+    bg.gain.exponentialRampToValueAtTime(0.0001, ht + dur);
     body.connect(bg).connect(master);
     body.start(ht);
-    body.stop(ht + bodyDur + 0.02);
+    body.stop(ht + dur + 0.02);
+
+    // Bright noise snap — the bandpass center rises with the pitch so the whole
+    // rush brightens into the drop.
+    const noise = noiseSource(ctx);
+    const bp = ctx.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.frequency.value = 3200 - 1500 * u; // darken as it fades: ~3200 -> 1700 Hz
+    bp.Q.value = 0.9;
+    const ng = ctx.createGain();
+    ng.gain.setValueAtTime(0.0001, ht);
+    ng.gain.exponentialRampToValueAtTime(0.36 * level, ht + 0.003);
+    ng.gain.exponentialRampToValueAtTime(0.0001, ht + (isFirst ? 0.14 : 0.045));
+    noise.connect(bp).connect(ng).connect(master);
+    noise.start(ht);
+    noise.stop(ht + (isFirst ? 0.16 : 0.06));
   }
 };
 
@@ -1368,47 +1375,77 @@ const revHat: Voice = (ctx, t, out, _freq, durSec = 0.3) => {
   tick.stop(end + 0.04);
 };
 
-/** "Impact": span-2 section marker — sub body + mid tone + short noise burst. */
-const impact: Voice = (ctx, t, out, _freq, durSec = 0.3) => {
+/**
+ * "Impact": a cinematic trailer-hit. A bright high-passed noise "crack" plus a
+ * detuned metallic braaam cluster that swoops down into pitch and rings through a
+ * long tail carry the sound in the mid/high registers, over a short restrained sub
+ * thump for weight. Deliberately NOT a lone sub kick anymore — the old version
+ * lived in the kick's own band (80->38 Hz sine), so Boom/Punch on the same step
+ * masked it completely and it was inaudible. Its voice now sits above the kick and
+ * rings out after it, so it cuts through even when a kick lands on the same column
+ * and the kit bus is ducked.
+ */
+const impact: Voice = (ctx, t, out, _freq, durSec = 0.4) => {
   const master = ctx.createGain();
   master.gain.value = 0.7;
   master.connect(out);
-  const end = t + durSec;
+  // Bloom past the visual footprint so the hit rings out and stays recognizable
+  // even at fast tempos where the 2-step footprint is short.
+  const ring = Math.max(durSec, 0.5);
+  const end = t + ring;
 
+  // Restrained sub thump — weight without fighting the kick's fundamental, and
+  // gone quickly so the metallic ring is left exposed.
   const sub = ctx.createOscillator();
   sub.type = "sine";
-  sub.frequency.setValueAtTime(80, t);
-  sub.frequency.exponentialRampToValueAtTime(38, t + Math.min(0.18, durSec * 0.6));
+  sub.frequency.setValueAtTime(115, t);
+  sub.frequency.exponentialRampToValueAtTime(46, t + 0.09);
   const sg = ctx.createGain();
   sg.gain.setValueAtTime(0.0001, t);
-  sg.gain.exponentialRampToValueAtTime(0.85, t + 0.004);
-  sg.gain.exponentialRampToValueAtTime(0.0001, end);
+  sg.gain.exponentialRampToValueAtTime(0.5, t + 0.005);
+  sg.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
   sub.connect(sg).connect(master);
   sub.start(t);
-  sub.stop(end + 0.02);
+  sub.stop(t + 0.18);
 
-  const mid = ctx.createOscillator();
-  mid.type = "triangle";
-  mid.frequency.value = 220;
-  const mg = ctx.createGain();
-  mg.gain.setValueAtTime(0.0001, t);
-  mg.gain.exponentialRampToValueAtTime(0.35, t + 0.003);
-  mg.gain.exponentialRampToValueAtTime(0.0001, t + Math.min(0.12, durSec * 0.4));
-  mid.connect(mg).connect(master);
-  mid.start(t);
-  mid.stop(t + 0.14);
+  // Metallic braaam cluster — a slightly detuned minor stack that swoops down into
+  // pitch and rings through the tail. This is the defining, unique voice, sitting
+  // in the low-mids/mids where no drum kick lives. A closing lowpass darkens the
+  // ring as it decays so it blooms rather than fizzes.
+  const lp = ctx.createBiquadFilter();
+  lp.type = "lowpass";
+  lp.frequency.setValueAtTime(3600, t);
+  lp.frequency.exponentialRampToValueAtTime(1400, end);
+  lp.connect(master);
+  const cluster = [116.5, 155.6, 196, 233.1, 293.7, 392];
+  cluster.forEach((f, i) => {
+    const o = ctx.createOscillator();
+    o.type = i % 2 === 0 ? "sawtooth" : "triangle";
+    const detune = i % 2 === 0 ? 1 : 1.008; // slight beating -> metallic grit
+    o.frequency.setValueAtTime(f * 1.35 * detune, t);
+    o.frequency.exponentialRampToValueAtTime(f * detune, t + 0.11);
+    const og = ctx.createGain();
+    const amp = 0.13 / (1 + i * 0.35);
+    og.gain.setValueAtTime(0.0001, t);
+    og.gain.exponentialRampToValueAtTime(amp, t + 0.012);
+    og.gain.exponentialRampToValueAtTime(0.0001, end);
+    o.connect(og).connect(lp);
+    o.start(t);
+    o.stop(end + 0.02);
+  });
 
+  // Bright transient crack — a sharp high-passed noise burst so the attack is
+  // unmistakable and survives the kit-bus duck.
   const noise = noiseSource(ctx);
-  const bp = ctx.createBiquadFilter();
-  bp.type = "bandpass";
-  bp.frequency.value = 1800;
-  bp.Q.value = 0.8;
+  const hp = ctx.createBiquadFilter();
+  hp.type = "highpass";
+  hp.frequency.value = 2400;
   const ng = ctx.createGain();
-  ng.gain.setValueAtTime(0.45, t);
-  ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.08);
-  noise.connect(bp).connect(ng).connect(master);
+  ng.gain.setValueAtTime(0.5, t);
+  ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
+  noise.connect(hp).connect(ng).connect(master);
   noise.start(t);
-  noise.stop(t + 0.1);
+  noise.stop(t + 0.07);
 };
 
 /** "Whoosh": span-2 moving bandpass noise with a rise–fall arc (not a one-way climb). */
@@ -1471,29 +1508,69 @@ const subDrop: Voice = (ctx, t, out, _freq, durSec = 0.6) => {
   o.stop(end + 0.06);
 };
 
-/** "Hat fill": span-2 accelerating closed-hat ticks (bright mini-roll). */
+/**
+ * Inharmonic square-oscillator ratios behind the metallic 808/909 hi-hat timbre: a
+ * dense cluster of partials that a high bandpass picks out as shimmer. Shared by the
+ * hat-fill ticks so every hit has real metallic body, not just white-noise hiss.
+ */
+const HAT_FILL_RATIOS = [2, 3, 4.16, 5.43, 6.79, 8.21];
+
+/**
+ * "Hat fill": a span-2 accelerating closed-hat mini-roll that resolves on an open
+ * hat. Each tick blends a metallic square cluster (HAT_FILL_RATIOS) with an airy
+ * noise "chick", so it reads as a real hi-hat shimmer instead of a row of thin,
+ * identical white-noise ticks (the old "too cheap" sound). Deterministic per-tick
+ * pitch/decay jitter plus a crescendo keep it from machine-gunning, and the final
+ * hit rings open for a flourish.
+ */
 const hatFill: Voice = (ctx, t, out, _freq, durSec = 0.3) => {
   const master = ctx.createGain();
-  master.gain.value = 0.55;
+  master.gain.value = 0.5;
   master.connect(out);
-  const n = Math.max(4, Math.min(6, Math.round(durSec / 0.05)));
+  const n = Math.max(4, Math.min(6, Math.round(durSec / 0.045)));
 
   for (let i = 0; i < n; i++) {
     const u = i / Math.max(1, n - 1);
+    const last = i === n - 1;
     // Square-ish acceleration into the boundary.
     const ht = t + (u * u * 0.55 + u * 0.45) * durSec;
     const cresc = 0.4 + 0.6 * u;
-    const noise = noiseSource(ctx);
+    // Deterministic golden-ratio jitter so ticks vary without RNG (identical replays).
+    const jitter = ((i * 0.618033) % 1) - 0.5; // -0.5..0.5
+    const fund = 200 * (1 + jitter * 0.14); // slight metallic pitch drift per tick
+    const decay = last ? 0.24 : 0.028 + 0.012 * u; // final tick rings open
+    const amp = 0.5 * cresc * (last ? 1.1 : 1);
+
+    // High bandpass + highpass extract the bright metallic top of the cluster.
+    const bp = ctx.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.frequency.value = last ? 8500 : 9500;
+    bp.Q.value = 0.7;
     const hp = ctx.createBiquadFilter();
     hp.type = "highpass";
-    hp.frequency.value = 6500;
+    hp.frequency.value = 6800;
     const g = ctx.createGain();
     g.gain.setValueAtTime(0.0001, ht);
-    g.gain.exponentialRampToValueAtTime(0.55 * cresc, ht + 0.002);
-    g.gain.exponentialRampToValueAtTime(0.0001, ht + 0.028);
-    noise.connect(hp).connect(g).connect(master);
+    g.gain.exponentialRampToValueAtTime(amp, ht + 0.002);
+    g.gain.exponentialRampToValueAtTime(0.0001, ht + decay);
+    bp.connect(hp).connect(g).connect(master);
+
+    // Metallic square cluster — the body/shimmer.
+    for (const r of HAT_FILL_RATIOS) {
+      const o = ctx.createOscillator();
+      o.type = "square";
+      o.frequency.value = fund * r;
+      o.connect(bp);
+      o.start(ht);
+      o.stop(ht + decay + 0.02);
+    }
+    // Airy noise chick blended on top for breath.
+    const noise = noiseSource(ctx);
+    const ng = ctx.createGain();
+    ng.gain.value = 0.6;
+    noise.connect(ng).connect(bp);
     noise.start(ht);
-    noise.stop(ht + 0.04);
+    noise.stop(ht + decay + 0.02);
   }
 };
 
