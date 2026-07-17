@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { SoundId } from "../types";
+import type { CellResult, SoundId } from "../types";
 import type { Puzzle as PuzzleDescriptor } from "../hooks/useGame";
 import { useGame, DAILY_MAX_TRIES } from "../hooks/useGame";
 import { useClearAnimation } from "../hooks/useClearAnimation";
@@ -342,6 +342,17 @@ export function Puzzle({
     const t = window.setTimeout(() => setShownFeedback(null), 180);
     return () => window.clearTimeout(t);
   }, [attemptFeedback]);
+  const [dailyRowResults, setDailyRowResults] = useState<CellResult[]>();
+  useEffect(() => {
+    if (!isDaily) return;
+    if (attemptFeedback) {
+      setDailyRowResults(attemptFeedback.perCell);
+    } else if (phase === "result" && score) {
+      // Row colors describe the last submitted grid and intentionally survive
+      // edits, Clear, and tip dismissal until Check supplies a replacement score.
+      setDailyRowResults(score.perCell);
+    }
+  }, [isDaily, attemptFeedback, phase, score]);
 
   return (
     <>
@@ -413,6 +424,15 @@ export function Puzzle({
               </span>
               <span className="attempt-tip__tries">
                 {triesRemaining} of {DAILY_MAX_TRIES} tries left
+              </span>
+              {/* Daily row-hint legend explains the label colors without exposing cells. */}
+              <span className="attempt-tip__legend">
+                <span className="attempt-tip__key attempt-tip__key--correct">
+                  Green = row correct
+                </span>
+                <span className="attempt-tip__key attempt-tip__key--incorrect">
+                  Red = row needs changes
+                </span>
               </span>
               {canPeek && (
                 <span className="attempt-tip__help">
@@ -517,6 +537,7 @@ export function Puzzle({
                 onSoundPreview={phase === "result" ? undefined : handleSoundPreview}
                 readOnly={phase === "result" || tourBlocksGridPlacement}
                 cellResults={phase === "result" && score ? score.perCell : undefined}
+                rowResults={isDaily ? dailyRowResults : undefined}
               />
             </GridWrap>
           </div>

@@ -355,7 +355,9 @@ const pluck: Voice = (ctx, t, out, freq = BASS_HZ) => {
 const chord: Voice = (ctx, t, out, freq = STAB_HZ) => {
   const g = ctx.createGain();
   g.gain.setValueAtTime(0.0001, t);
-  g.gain.linearRampToValueAtTime(0.15, t + 0.07); // softer swell, less of a stab
+  // Daily-votes baseline fix: "Glow overpowering" (x3). Swell peak 0.15 -> 0.09
+  // so the pad supports the kit instead of drowning it.
+  g.gain.linearRampToValueAtTime(0.09, t + 0.07); // softer swell, less of a stab
   g.gain.exponentialRampToValueAtTime(0.0001, t + 0.6);
   g.connect(out);
   for (const f of [freq, freq * 1.5, freq * 2]) {
@@ -581,6 +583,13 @@ const sub: Voice = (ctx, t, out, freq = SUB_HZ) => {
  * the high Knock rim, filling the mid register the kit was thin on.
  */
 const conga: Voice = (ctx, t, out) => {
+  // Daily-votes baseline fix: "Conga crisper/sharper than everything" (boombap).
+  // A master trim plus a much softer, lower skin-slap round it off so it blends
+  // with acoustic kits instead of poking out.
+  const master = ctx.createGain();
+  master.gain.value = 0.8;
+  master.connect(out);
+
   const o = ctx.createOscillator();
   o.type = "sine";
   o.frequency.setValueAtTime(360, t);
@@ -589,19 +598,19 @@ const conga: Voice = (ctx, t, out) => {
   g.gain.setValueAtTime(0.0001, t);
   g.gain.exponentialRampToValueAtTime(0.5, t + 0.008); // softer, less slappy attack
   g.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
-  o.connect(g).connect(out);
+  o.connect(g).connect(master);
   o.start(t);
   o.stop(t + 0.24);
 
   const noise = noiseSource(ctx);
   const bp = ctx.createBiquadFilter();
   bp.type = "bandpass";
-  bp.frequency.value = 1200;
+  bp.frequency.value = 1000; // lower centre -> less "crisp" top edge
   bp.Q.value = 1.5;
   const ng = ctx.createGain();
-  ng.gain.setValueAtTime(0.15, t); // tamed skin slap
+  ng.gain.setValueAtTime(0.08, t); // was 0.15 — tamed skin slap so it isn't sharp
   ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.04);
-  noise.connect(bp).connect(ng).connect(out);
+  noise.connect(bp).connect(ng).connect(master);
   noise.start(t);
   noise.stop(t + 0.05);
 };
@@ -645,7 +654,8 @@ const punch: Voice = (ctx, t, out) => {
  * master gain with a slightly more open lowpass for extra body/presence. */
 const thud: Voice = (ctx, t, out) => {
   const master = ctx.createGain();
-  master.gain.value = 1.5; // was effectively ~0.9 — bumped so it lands as loud as Boom
+  // Daily-votes lock: "thud sounds a bit too quiet and not impactful enough".
+  master.gain.value = 1.85;
   master.connect(out);
 
   const o = ctx.createOscillator();
@@ -714,23 +724,26 @@ const snap: Voice = (ctx, t, out) => {
   }
 };
 
-/** "Brush": a soft brushed-snare swell — filtered noise that fades in and out
- * with no crack. A multi-cell span sound (span 2, item 8): the swell now stretches
- * to fill `durSec` (the Sequencer passes `secondsPerStep × 2`) so it reads as a
- * held brushed motion across both cells it occupies, resolving by the footprint's
- * end. `durSec` falls back to ~0.24s for the tempo-less palette audition. */
+/** "Brush": a warm brushed-snare swell with no crack. The Sequencer supplies the
+ * span-2 duration so the soft motion resolves at the end of its two-cell footprint. */
 const brush: Voice = (ctx, t, out, _freq, durSec = 0.24) => {
   const noise = noiseSource(ctx);
   noise.loop = true; // durSec can exceed the 1s noise buffer at very slow tempos
-  const bp = ctx.createBiquadFilter();
-  bp.type = "bandpass";
-  bp.frequency.value = 2600;
-  bp.Q.value = 0.6;
+  const hp = ctx.createBiquadFilter();
+  hp.type = "highpass";
+  hp.frequency.value = 350;
+  hp.Q.value = 0.3;
+  const lp = ctx.createBiquadFilter();
+  lp.type = "lowpass";
+  lp.frequency.value = 5200;
+  lp.Q.value = 0.3;
   const g = ctx.createGain();
   g.gain.setValueAtTime(0.0001, t);
-  g.gain.linearRampToValueAtTime(0.4, t + durSec * 0.5); // swell in over the first cell
-  g.gain.exponentialRampToValueAtTime(0.0001, t + durSec + 0.02); // fade out by the footprint end
-  noise.connect(bp).connect(g).connect(out);
+  // Broad filtering avoids the hollow resonance of a narrow bandpass. Keep the
+  // sustained span quieter than short hits so it supports rather than masks them.
+  g.gain.linearRampToValueAtTime(0.13, t + durSec * 0.58);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + durSec + 0.02);
+  noise.connect(hp).connect(lp).connect(g).connect(out);
   noise.start(t);
   noise.stop(t + durSec + 0.05);
 };
@@ -832,7 +845,8 @@ const maraca: Voice = (ctx, t, out) => {
   f.frequency.value = 5000;
   const g = ctx.createGain();
   g.gain.setValueAtTime(0.0001, t);
-  g.gain.linearRampToValueAtTime(0.34, t + 0.006);
+  // daily-votes-5: "maraca is dominating" in techno — trim peak gain.
+  g.gain.linearRampToValueAtTime(0.28, t + 0.006);
   g.gain.exponentialRampToValueAtTime(0.0001, t + 0.06);
   noise.connect(f).connect(g).connect(out);
   noise.start(t);
@@ -969,24 +983,27 @@ const cowbell: Voice = (ctx, t, out) => {
 
 /** "Bongo": a high hand-drum — a tuned sine with a quick downward sweep plus a light skin slap; sits above Conga. */
 const bongo: Voice = (ctx, t, out) => {
+  // Daily-votes baseline fix: "bongo sound itself was the issue" (disco). Lower
+  // tuning + softer attack + a quieter, less-clacky skin transient make it read
+  // as a warmer hand-drum rather than a hard blip.
   const o = ctx.createOscillator();
   o.type = "sine";
-  o.frequency.setValueAtTime(480, t);
-  o.frequency.exponentialRampToValueAtTime(340, t + 0.08);
+  o.frequency.setValueAtTime(430, t);
+  o.frequency.exponentialRampToValueAtTime(300, t + 0.09);
   const g = ctx.createGain();
   g.gain.setValueAtTime(0.0001, t);
-  g.gain.exponentialRampToValueAtTime(0.5, t + 0.006);
-  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+  g.gain.exponentialRampToValueAtTime(0.44, t + 0.01);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.17);
   o.connect(g).connect(out);
   o.start(t);
-  o.stop(t + 0.18);
+  o.stop(t + 0.19);
 
   const noise = noiseSource(ctx);
   const bp = ctx.createBiquadFilter();
   bp.type = "bandpass";
-  bp.frequency.value = 1900;
+  bp.frequency.value = 1700;
   const ng = ctx.createGain();
-  ng.gain.setValueAtTime(0.13, t);
+  ng.gain.setValueAtTime(0.09, t);
   ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.03);
   noise.connect(bp).connect(ng).connect(out);
   noise.start(t);
@@ -999,7 +1016,7 @@ const bongo: Voice = (ctx, t, out) => {
  * a longer ring. That wet, bending resonance is unmistakably not the dry Bongo. */
 const tabla: Voice = (ctx, t, out) => {
   const master = ctx.createGain();
-  master.gain.value = 0.9;
+  master.gain.value = 0.72; // daily-votes baseline fix: "tabla a bit too loud" (was 0.9)
   master.connect(out);
 
   // Signature bend: quick rise, then a long resonant fall ("tuun").
@@ -1069,34 +1086,42 @@ const block: Voice = (ctx, t, out) => {
   noise.stop(t + 0.03);
 };
 
-/** "Clank": an industrial metallic hit — ring-modulated oscillators (inharmonic clang) through a bandpass, medium decay. */
+/**
+ * "Clank": a clean short metallic tick (daily-votes-5: the old ring-mod clang
+ * "hasn't worked in any beat"). Pitched click + light shimmer, ~0.12s tail —
+ * reads as industrial perc without the harsh sustained clang.
+ */
 const clank: Voice = (ctx, t, out) => {
+  const master = ctx.createGain();
+  master.gain.value = 0.55;
+  master.connect(out);
+
+  // Short pitched click — the body of the tick.
+  const click = ctx.createOscillator();
+  click.type = "triangle";
+  click.frequency.setValueAtTime(980, t);
+  click.frequency.exponentialRampToValueAtTime(420, t + 0.04);
+  const cg = ctx.createGain();
+  cg.gain.setValueAtTime(0.0001, t);
+  cg.gain.exponentialRampToValueAtTime(0.45, t + 0.002);
+  cg.gain.exponentialRampToValueAtTime(0.0001, t + 0.1);
+  click.connect(cg).connect(master);
+  click.start(t);
+  click.stop(t + 0.12);
+
+  // Light high shimmer (not ring-mod) — brief metallic sparkle.
+  const noise = noiseSource(ctx);
   const bp = ctx.createBiquadFilter();
   bp.type = "bandpass";
-  bp.frequency.value = 2400;
-  bp.Q.value = 0.9;
-  const g = ctx.createGain();
-  g.gain.setValueAtTime(0.0001, t);
-  g.gain.exponentialRampToValueAtTime(0.42, t + 0.004);
-  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.3);
-  bp.connect(g).connect(out);
-
-  // Ring modulation: pass a carrier through a gain whose value is driven by a
-  // second oscillator (multiplication => sum/difference partials = metallic clang).
-  const carrier = ctx.createOscillator();
-  carrier.type = "square";
-  carrier.frequency.value = 320;
-  const ring = ctx.createGain();
-  ring.gain.value = 0;
-  const modulator = ctx.createOscillator();
-  modulator.type = "square";
-  modulator.frequency.value = 547; // non-integer ratio => inharmonic
-  modulator.connect(ring.gain);
-  carrier.connect(ring).connect(bp);
-  carrier.start(t);
-  modulator.start(t);
-  carrier.stop(t + 0.32);
-  modulator.stop(t + 0.32);
+  bp.frequency.value = 3800;
+  bp.Q.value = 1.4;
+  const ng = ctx.createGain();
+  ng.gain.setValueAtTime(0.0001, t);
+  ng.gain.exponentialRampToValueAtTime(0.28, t + 0.002);
+  ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.08);
+  noise.connect(bp).connect(ng).connect(master);
+  noise.start(t);
+  noise.stop(t + 0.1);
 };
 
 /** "China": a trashy china cymbal — harsh highpassed noise plus bright inharmonic partials, fast rise, medium-long tail. */
@@ -1138,7 +1163,8 @@ const gong: Voice = (ctx, t, out) => {
   lp.frequency.value = 1400;
   const g = ctx.createGain();
   g.gain.setValueAtTime(0.0001, t);
-  g.gain.linearRampToValueAtTime(0.4, t + 0.06); // slow swell
+  // Daily-votes: "gong is too powerful still" — swell 0.4 → 0.26, noise 0.14 → 0.09.
+  g.gain.linearRampToValueAtTime(0.26, t + 0.06); // slow swell
   g.gain.exponentialRampToValueAtTime(0.0001, t + 1.4);
   lp.connect(g).connect(out);
   for (const hz of [110, 173, 261, 397]) {
@@ -1155,7 +1181,7 @@ const gong: Voice = (ctx, t, out) => {
   bp.type = "bandpass";
   bp.frequency.value = 900;
   const ng = ctx.createGain();
-  ng.gain.setValueAtTime(0.14, t);
+  ng.gain.setValueAtTime(0.09, t);
   ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.5);
   noise.connect(bp).connect(ng).connect(out);
   noise.start(t);
@@ -1220,63 +1246,112 @@ const reese: Voice = (ctx, t, out, freq = BASS_HZ) => {
   sub.stop(t + dur + 0.02);
 };
 
-/** "Keys": an FM electric-piano stab — a bell-tinged tine tone. Pitch from the melody resolver (stab role). */
-const keys: Voice = (ctx, t, out, freq = STAB_HZ) => {
+/**
+ * "Keys": FM electric-piano arpeggio (root → 3rd → 5th → octave) across a
+ * span-4 footprint. Shares the kit slot with Organ via reskin.
+ */
+const keys: Voice = (ctx, t, out, freq = STAB_HZ, durSec = 0.3) => {
   const master = ctx.createGain();
-  // Dual FM operators stack bright; 0.42 was poking through the kit like Organ.
-  master.gain.value = 0.28;
+  master.gain.value = 0.24;
   master.connect(out);
-  // Ratio 1 with a moderate, quickly-decaying index = the classic DX-style EP tine.
-  fmHit(ctx, t, master, {
-    carrier: freq,
-    ratio: 1,
-    index: 3.2,
-    dur: 0.5,
-    level: 0.9,
-    attack: 0.004,
-  });
-  // A softer higher operator adds tine "sparkle".
-  fmHit(ctx, t, master, {
-    carrier: freq * 2,
-    ratio: 3,
-    index: 1.4,
-    dur: 0.35,
-    level: 0.35,
-  });
+
+  const playTine = (ht: number, pitch: number, level: number, noteDur: number) => {
+    fmHit(ctx, ht, master, {
+      carrier: pitch,
+      ratio: 1,
+      index: 2.6,
+      dur: noteDur,
+      level: 0.9 * level,
+      attack: 0.004,
+    });
+    // Softer octave sparkle — kept subtle so it doesn't pierce.
+    fmHit(ctx, ht, master, {
+      carrier: pitch * 2,
+      ratio: 3,
+      index: 1.0,
+      dur: noteDur * 0.7,
+      level: 0.16 * level,
+    });
+  };
+
+  if (durSec >= 0.18) {
+    const intervals = [1, 5 / 4, 3 / 2, 2];
+    const n = intervals.length;
+    const stepDur = durSec / n;
+    for (let i = 0; i < n; i++) {
+      playTine(
+        t + i * stepDur,
+        freq * intervals[i],
+        1 - i * 0.12,
+        Math.min(0.28, stepDur * 0.85)
+      );
+    }
+    return;
+  }
+
+  playTine(t, freq, 1, 0.5);
 };
 
-/** "Organ": a drawbar-style organ stab — additive sines (root + octaves + fifth) with a quick swell. Pitch from the resolver (stab role). */
-const organ: Voice = (ctx, t, out, freq = STAB_HZ) => {
-  const g = ctx.createGain();
-  g.gain.setValueAtTime(0.0001, t);
-  // Peak kept modest — five stacked partials sum hot; 0.16 was drowning the kit.
-  g.gain.linearRampToValueAtTime(0.1, t + 0.02);
-  g.gain.setValueAtTime(0.1, t + 0.3);
-  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.55);
-  g.connect(out);
-  // Drawbar-ish partials: sub, root, fifth, octave, twelfth.
-  for (const [mul, level] of [
-    [0.5, 0.5],
-    [1, 1],
-    [1.5, 0.5],
-    [2, 0.6],
-    [3, 0.35],
-  ] as const) {
-    const o = ctx.createOscillator();
-    o.type = "sine";
-    o.frequency.value = freq * mul;
-    const og = ctx.createGain();
-    og.gain.value = level;
-    o.connect(og).connect(g);
-    o.start(t);
-    o.stop(t + 0.57);
+/**
+ * "Organ": drawbar arpeggio matching Keys (root → 3rd → 5th → octave) on a
+ * span-4 footprint. Shares the kit slot with Keys via reskin.
+ */
+const organ: Voice = (ctx, t, out, freq = STAB_HZ, durSec = 0.3) => {
+  const master = ctx.createGain();
+  // Slightly up from 0.55 — organ was reading a touch quiet under the kit.
+  master.gain.value = 0.7;
+  master.connect(out);
+
+  const playDrawbar = (ht: number, pitch: number, level: number, noteDur: number) => {
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, ht);
+    g.gain.linearRampToValueAtTime(0.1 * level, ht + 0.015);
+    g.gain.setValueAtTime(0.1 * level, ht + noteDur * 0.55);
+    g.gain.exponentialRampToValueAtTime(0.0001, ht + noteDur);
+    g.connect(master);
+    for (const [mul, partial] of [
+      [0.5, 0.4],
+      [1, 1],
+      [1.5, 0.4],
+      [2, 0.45],
+      [3, 0.22],
+    ] as const) {
+      const o = ctx.createOscillator();
+      o.type = "sine";
+      o.frequency.value = pitch * mul;
+      const og = ctx.createGain();
+      og.gain.value = partial;
+      o.connect(og).connect(g);
+      o.start(ht);
+      o.stop(ht + noteDur + 0.02);
+    }
+  };
+
+  if (durSec >= 0.18) {
+    const intervals = [1, 5 / 4, 3 / 2, 2];
+    const n = intervals.length;
+    const stepDur = durSec / n;
+    for (let i = 0; i < n; i++) {
+      playDrawbar(
+        t + i * stepDur,
+        freq * intervals[i],
+        1 - i * 0.12,
+        Math.min(0.28, stepDur * 0.85)
+      );
+    }
+    return;
   }
+
+  playDrawbar(t, freq, 1, 0.5);
 };
 
 /** "Chime": a bright FM bell/celeste line — a high sparkling tone. Pitch from the resolver (lead role). */
 const chime: Voice = (ctx, t, out, freq = LEAD_HZ) => {
   const master = ctx.createGain();
-  master.gain.value = 0.32;
+  // Daily-votes (batches 1–4): Chime keeps reading "too loud / dominate" despite
+  // earlier trims (0.32 → 0.27). Batch 4 was 88% meh/bad, all volume complaints,
+  // so cut harder to 0.17 — it should sit under the kit, not lead it.
+  master.gain.value = 0.17;
   master.connect(out);
   // High octave + inharmonic ratio => glassy celeste chime.
   fmHit(ctx, t, master, {
@@ -1349,7 +1424,8 @@ const downer: Voice = (ctx, t, out, _freq, durSec = 0.6) => {
 /** "Rev hat": span-2 reverse closed-hat — swell then hard cut (+ tiny tick). */
 const revHat: Voice = (ctx, t, out, _freq, durSec = 0.3) => {
   const master = ctx.createGain();
-  master.gain.value = 0.4; // was 0.55 — the reverse swell read a touch loud
+  // daily-votes-5: "rev hat is a little loud" — trim from 0.4.
+  master.gain.value = 0.32;
   master.connect(out);
   const end = t + durSec;
 
@@ -1477,39 +1553,89 @@ const whoosh: Voice = (ctx, t, out, _freq, durSec = 0.3) => {
   noise.stop(end + 0.04);
 };
 
-/** "Sub drop": span-4 soft-attack sine glide ~140→35 Hz — weight only, no noise.
- *  Soft-clips like Sub so the glide still reads on laptop/phone speakers once it
- *  sinks below ~60 Hz (a bare sine there is basically inaudible). */
-const subDrop: Voice = (ctx, t, out, _freq, durSec = 0.6) => {
+/** "Sub drop": a dubstep-style wobble ("wub-wub") bass. A detuned sawtooth pair
+ *  (rich harmonics) plus a clean sub sine (low-end weight) run through a
+ *  high-resonance lowpass whose cutoff an LFO sweeps ~2 cycles across the note, so
+ *  even one hit already reads as a wobbling "wub-wub"; back-to-back hits keep the
+ *  wobble going. `freq` is the genre root from the melody resolver so the wob stays
+ *  in key (falls back to A1). Soft-clipped like Sub so the low end still reads on
+ *  laptop/phone speakers. */
+/**
+ * "Sub drop": a wub-wub sub bass sweep. Pitch from the melody resolver, soft-clipped
+ * like Sub. daily-votes-5: the wub edit was "wayyyy too loud / too crisp" — gain,
+ * resonance, and brightness are dialled back with a fixed lowpass ceiling.
+ */
+const subDrop: Voice = (ctx, t, out, freq = SUB_HZ, durSec = 0.6) => {
   const master = ctx.createGain();
-  // Louder than the old 0.85 bare-sine path — saturation needs headroom into the
-  // curve, and the glide was reading too quiet in a full kit mix.
-  master.gain.value = 1.05;
+  master.gain.value = 0.28; // was 0.55 — ear-splitting after the wub rework
   master.connect(out);
   const end = t + durSec;
 
-  const o = ctx.createOscillator();
-  o.type = "sine";
-  o.frequency.setValueAtTime(140, t);
-  o.frequency.exponentialRampToValueAtTime(35, end);
+  // Amp envelope: quick-but-soft attack, hold through the note, smooth release.
   const g = ctx.createGain();
   g.gain.setValueAtTime(0.0001, t);
-  g.gain.linearRampToValueAtTime(1.0, t + durSec * 0.12); // soft attack
-  g.gain.exponentialRampToValueAtTime(0.0001, end + 0.05);
-  o.connect(g);
+  g.gain.exponentialRampToValueAtTime(0.9, t + 0.018);
+  g.gain.setValueAtTime(0.9, Math.max(t + 0.02, end - 0.06));
+  g.gain.exponentialRampToValueAtTime(0.0001, end + 0.04);
+  g.connect(master);
 
-  // Drive → harmonics before the tone filter so the low end of the glide still
-  // has audible overtones on small speakers (same trick as the Sub voice).
+  // Fixed lowpass ceiling kills the crisp top end that made the wob pierce.
+  const ceiling = ctx.createBiquadFilter();
+  ceiling.type = "lowpass";
+  ceiling.frequency.value = 2500;
+  ceiling.Q.value = 0.5;
+  ceiling.connect(g);
+
+  // Post-filter soft-clip: adds the growl and keeps the low wob audible on small
+  // speakers (same SAT_CURVE trick as the Sub voice).
   const shaper = ctx.createWaveShaper();
   shaper.curve = SAT_CURVE;
   shaper.oversample = "2x";
+  shaper.connect(ceiling);
+
+  // Resonant lowpass — the wob. Milder Q + narrower LFO so peak stays ~800 Hz.
   const lp = ctx.createBiquadFilter();
   lp.type = "lowpass";
-  lp.frequency.value = 900; // open enough for sat harmonics; still "sub", not mid
-  lp.Q.value = 0.5;
-  g.connect(shaper).connect(lp).connect(master);
-  o.start(t);
-  o.stop(end + 0.06);
+  lp.Q.value = 5; // was 9 — less vocal/screamy
+  const baseCutoff = 480;
+  lp.frequency.setValueAtTime(baseCutoff, t);
+  lp.connect(shaper);
+
+  // Filter LFO: ~2 sweeps; depth 320 → peak ~800 Hz (was ~1260).
+  const lfo = ctx.createOscillator();
+  lfo.type = "sine";
+  lfo.frequency.value = 2 / durSec;
+  const lfoDepth = ctx.createGain();
+  lfoDepth.gain.value = 320;
+  lfo.connect(lfoDepth).connect(lp.frequency);
+  lfo.start(t);
+  lfo.stop(end + 0.05);
+
+  const startOsc = (o: OscillatorNode, level: number) => {
+    const og = ctx.createGain();
+    og.gain.value = level;
+    o.connect(og).connect(lp);
+    o.start(t);
+    o.stop(end + 0.05);
+  };
+
+  // Detuned saw pair: the harmonic-rich body the filter chews on. A tiny attack
+  // pitch-settle gives punch, then it holds a steady low note the filter wobbles.
+  for (const detune of [-9, 9]) {
+    const o = ctx.createOscillator();
+    o.type = "sawtooth";
+    o.detune.value = detune;
+    o.frequency.setValueAtTime(freq * 1.5, t);
+    o.frequency.exponentialRampToValueAtTime(freq, t + 0.03);
+    startOsc(o, 0.5);
+  }
+
+  // Sub sine for low-end weight — also through the wob, but the trough passes its
+  // fundamental so the bottom stays solid.
+  const subOsc = ctx.createOscillator();
+  subOsc.type = "sine";
+  subOsc.frequency.setValueAtTime(freq, t);
+  startOsc(subOsc, 0.7);
 };
 
 /**
@@ -1604,7 +1730,7 @@ const noiseWash: Voice = (ctx, t, out, _freq, durSec = 0.6) => {
 /** "Tom run": span-4 descending tom fill — 4 pitched hits across durSec. */
 const tomRun: Voice = (ctx, t, out, _freq, durSec = 0.6) => {
   const master = ctx.createGain();
-  master.gain.value = 0.7;
+  master.gain.value = 0.85; // daily-votes: "tom run can be a little louder"
   master.connect(out);
   const pitches = [220, 165, 110, 80];
 

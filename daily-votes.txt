@@ -1,0 +1,100 @@
+# Daily Lab votes — one JSON record per date; updated by the dev-only Daily Lab.
+{"date":"2026-07-16","vote":"good","seed":3118512789,"genre":"trap","bpm":140,"steps":16,"sounds":["snare","hat","thud"],"fresh":["thud"]}
+{"date":"2026-07-17","vote":"meh","seed":4097212673,"genre":"house","bpm":124,"steps":16,"sounds":["snare","hat","lead","ride","punch","cabasa"],"fresh":["punch","cabasa"],"note":"ring is alittle annoying"}
+{"date":"2026-07-18","vote":"meh","seed":1541239820,"genre":"techno","bpm":130,"steps":16,"sounds":["bass","hat","brush","cabasa"],"fresh":["brush","cabasa"],"note":"brush sounds a little off like this. Like I cant really bob my head to this beacuse of brush"}
+{"date":"2026-07-19","vote":"meh","seed":2519947896,"genre":"dnb","bpm":172,"steps":16,"sounds":["snare","hat","ride","punch"],"fresh":["punch"],"note":"ring makes this crazy"}
+{"date":"2026-07-20","vote":"good","seed":2693397799,"genre":"drill","bpm":142,"steps":16,"sounds":["hat","openHat","punch","smack"],"fresh":["punch","smack"],"note":"can bop my head to this. It sounds classy and refined"}
+{"date":"2026-07-21","vote":"good","seed":3672097683,"genre":"boombap","bpm":90,"steps":16,"sounds":["bass","openHat","brush","tamb"],"fresh":["brush","tamb"],"note":"slow and chill and cool here"}
+{"date":"2026-07-22","vote":"good","seed":355838464,"genre":"disco","bpm":120,"steps":16,"sounds":["punch","brush","maraca","cabasa"],"fresh":["punch","brush","maraca","cabasa"],"note":"great use of brush and this shit is heat"}
+{"date":"2026-07-23","vote":"good","seed":1334546540,"genre":"trap","bpm":140,"steps":16,"sounds":["snare","shaker","punch"],"fresh":["punch"],"note":"sounds great great use of all sounds here"}
+{"date":"2026-07-24","vote":"bad","seed":2313254616,"genre":"house","bpm":124,"steps":16,"sounds":["bass","hat","openHat","sub","smack","organ"],"fresh":["smack","organ"],"note":"organ makes this sound really shitty"}
+{"date":"2026-07-25","vote":"good","seed":3291962692,"genre":"techno","bpm":130,"steps":16,"sounds":["bass","hat","clap","openHat"],"fresh":[],"note":"classic"}
+{"date":"2026-07-26","vote":"good","seed":4270662576,"genre":"dnb","bpm":172,"steps":16,"sounds":["bass","snare","maraca"],"fresh":["maraca"],"note":"good use of instruments"}
+{"date":"2026-07-27","vote":"good","seed":954403357,"genre":"drill","bpm":142,"steps":16,"sounds":["snare","hat","thud"],"fresh":["thud"],"note":"simple but good"}
+{"date":"2026-07-28","vote":"meh","seed":1933111433,"genre":"boombap","bpm":90,"steps":16,"sounds":["snare","hat","thud","reese"],"fresh":["thud","reese"],"note":"growl seems like it was just tagged on here. It sounds very techo-esque so not sure it feets a grungy boom bap feel"}
+{"date":"2026-07-29","vote":"bad","seed":2911819509,"genre":"disco","bpm":120,"steps":16,"sounds":["clap","punch","zap"],"fresh":["punch","zap"],"note":"zap sounds like a video game sound and is kind of annoying"}
+{"date":"2026-07-30","vote":"good","seed":844327499,"genre":"trap","bpm":140,"steps":16,"sounds":["shaker","sub","thud","smack"],"fresh":["thud","smack"],"note":"sounds good"}
+{"date":"2026-07-31","vote":"meh","seed":1823035575,"genre":"house","bpm":124,"steps":16,"sounds":["bass","chord","smack","tamb","cabasa","chime"],"fresh":["smack","tamb","cabasa","chime"],"note":"theres a lot going on here. Maybe chime is too loud, but it kind of works but also just kinda sounds like noises."}
+{"date":"2026-08-01","vote":"bad","seed":1231286987,"genre":"disco","bpm":120,"steps":16,"sounds":["bass","openHat","chord","smack"],"fresh":["smack"],"note":"glow makes this sound ass. Its very overpowering"}
+{"date":"2026-08-02","vote":"good","seed":4167403023,"genre":"trap","bpm":140,"steps":16,"sounds":["hat","clap","lead","punch"],"fresh":["punch"],"note":"good use of lead here"}
+{"date":"2026-08-03","vote":"good","seed":3188703139,"genre":"house","bpm":124,"steps":16,"sounds":["bass","openHat","clave","smack"],"fresh":["smack"],"note":"this sounds great"}
+{"date":"2026-08-04","vote":"bad","seed":1829851880,"genre":"techno","bpm":130,"steps":16,"sounds":["bass","hat","clap","zap"],"fresh":["zap"],"note":"zap here sounds really bad and out of place"}
+{"date":"2026-08-05","vote":"good","seed":851143804,"genre":"dnb","bpm":172,"steps":16,"sounds":["bass","snare","shaker","china"],"fresh":["china"],"note":"this slaps its good. Great use of china"}
+{"date":"2026-08-06","vote":"bad","seed":3787268032,"genre":"drill","bpm":142,"steps":16,"sounds":["clap","openHat","shaker","thud"],"fresh":["thud"],"note":"the last 3 columns sound like they are there on accident its like a timing issue its like they arent supposed to be there. Sounds pretty bad"}
+{"date":"2026-08-07","vote":"bad","seed":2808559956,"genre":"boombap","bpm":90,"steps":16,"sounds":["snare","hat","shaker","ride","thud","clank"],"fresh":["thud","clank"],"note":"clank sounds very un musical and with ring it just sounds like people banging on shit."}
+{"date":"2026-08-08","vote":"good","seed":1449708697,"genre":"disco","bpm":120,"steps":16,"sounds":["snare","thud","cabasa"],"fresh":["thud","cabasa"]}
+{"date":"2026-08-09","vote":"bad","seed":471000621,"genre":"trap","bpm":140,"steps":16,"sounds":["clap","openHat","shaker","thud"],"fresh":["thud"]}
+{"date":"2026-08-10","vote":"good","seed":2590235753,"genre":"house","bpm":124,"steps":16,"sounds":["punch","brush","cabasa"],"fresh":["punch","brush","cabasa"]}
+{"date":"2026-08-11","vote":"bad","seed":1611527677,"genre":"techno","bpm":130,"steps":16,"sounds":["snare","hat","conga","punch"],"fresh":["punch"]}
+{"date":"2026-08-12","vote":"good","seed":252676418,"genre":"dnb","bpm":172,"steps":16,"sounds":["bass","hat","clap","sub"],"fresh":[]}
+{"date":"2026-08-13","vote":"good","seed":3568935637,"genre":"drill","bpm":142,"steps":16,"sounds":["snare","shaker","punch"],"fresh":["punch"]}
+{"date":"2026-08-14","vote":"meh","seed":2210092570,"genre":"boombap","bpm":90,"steps":16,"sounds":["bass","hat","pluck","ride","brush","block"],"fresh":["brush","block"]}
+{"date":"2026-08-15","vote":"good","seed":1231384494,"genre":"disco","bpm":120,"steps":16,"sounds":["snare","ride","punch","cabasa"],"fresh":["punch","cabasa"]}
+{"date":"2026-08-16","vote":"bad","seed":4167500530,"genre":"trap","bpm":140,"steps":16,"sounds":["bass","snare","sub","tamb"],"fresh":["tamb"]}
+{"date":"2026-08-17","vote":"good","seed":3188800646,"genre":"house","bpm":124,"steps":16,"sounds":["bass","sub","smack","cabasa"],"fresh":["smack","cabasa"]}
+{"date":"2026-08-18","vote":"bad","seed":1829949387,"genre":"techno","bpm":130,"steps":16,"sounds":["bass","hat","rim","smack"],"fresh":["smack"]}
+{"date":"2026-08-19","vote":"meh","seed":851241311,"genre":"dnb","bpm":172,"steps":16,"sounds":["bass","snare","hat","ride"],"fresh":[],"note":"its a lot of ring going on, it sounds busy and maybe ring is too overpowering but its not terrible"}
+{"date":"2026-08-20","vote":"meh","seed":1079669637,"genre":"drill","bpm":142,"steps":16,"sounds":["bass","snare","tamb"],"fresh":["tamb"],"note":"a little boring. Jingle doesnt sound good enought to be used like this"}
+{"date":"2026-08-21","vote":"good","seed":2058377713,"genre":"boombap","bpm":90,"steps":16,"sounds":["hat","clap","openHat","pluck","thud","tamb"],"fresh":["thud","tamb"],"note":"good use of bass it sounds good here. This one is well put togehter"}
+{"date":"2026-08-22","vote":"bad","seed":3037077597,"genre":"disco","bpm":120,"steps":16,"sounds":["bass","clap","keys","zap"],"fresh":["keys","zap"],"note":"zap and keys here sound like shit"}
+{"date":"2026-08-23","vote":"good","seed":4015785673,"genre":"trap","bpm":140,"steps":16,"sounds":["shaker","thud","smack"],"fresh":["thud","smack"],"note":"sounds good"}
+{"date":"2026-08-24","vote":"good","seed":1459812820,"genre":"house","bpm":124,"steps":16,"sounds":["bass","hat","clap","openHat"],"fresh":[],"note":"classic and sounds great"}
+{"date":"2026-08-25","vote":"good","seed":2438512704,"genre":"techno","bpm":130,"steps":16,"sounds":["bass","hat","smack"],"fresh":["smack"]}
+{"date":"2026-08-26","vote":"good","seed":3417220780,"genre":"dnb","bpm":172,"steps":16,"sounds":["snare","shaker","punch"],"fresh":["punch"]}
+{"date":"2026-08-27","vote":"bad","seed":100961561,"genre":"drill","bpm":142,"steps":16,"sounds":["snare","punch","tamb","cabasa"],"fresh":["punch","tamb","cabasa"],"note":"jingle not a strong enough sound to be used like this"}
+{"date":"2026-08-28","vote":"meh","seed":1839947811,"genre":"boombap","bpm":90,"steps":16,"sounds":["snare","thud","maraca","tamb","tabla","reese"],"fresh":["thud","maraca","tamb","tabla","reese"],"note":"cant really bop my head to this or feel a groove. Growl sounds very synthetic, and tabla is an intersting sound its maybe a bit too loud"}
+{"date":"2026-08-29","vote":"good","seed":2818655887,"genre":"disco","bpm":120,"steps":16,"sounds":["openHat","ride","punch","smack"],"fresh":["punch","smack"],"note":"this is a decent use of ring"}
+{"date":"2026-08-30","vote":"bad","seed":3907439821,"genre":"trap","bpm":140,"steps":16,"sounds":["thud","brush","tamb"],"fresh":["thud","brush","tamb"]}
+{"date":"2026-08-31","vote":"bad","seed":2928731745,"genre":"house","bpm":124,"steps":16,"sounds":["bass","snare","hat","zap"],"fresh":["zap"],"note":"zap sounds dumb like this"}
+{"date":"2026-09-01","vote":"bad","seed":3920400364,"genre":"disco","bpm":120,"steps":16,"sounds":["clap","openHat","chord","punch"],"fresh":["punch"],"note":"glow is overwheling"}
+{"date":"2026-09-02","vote":"meh","seed":984284328,"genre":"trap","bpm":140,"steps":16,"sounds":["clap","thud","tamb","cabasa"],"fresh":["thud","tamb","cabasa"],"note":"dont like jingle here, but the ending to this is pretty good"}
+{"date":"2026-09-03","vote":"good","seed":1962984212,"genre":"house","bpm":124,"steps":16,"sounds":["openHat","punch","smack"],"fresh":["punch","smack"]}
+{"date":"2026-09-04","vote":"good","seed":2561549105,"genre":"techno","bpm":130,"steps":16,"sounds":["clap","conga","punch","maraca","chime","zap"],"fresh":["punch","maraca","chime","zap"],"note":"this sounds great! Zap is a little out of place but kind of works but its the best use ive come across so far. Amazing use of chime it sounds great and congo is there serving a great purpose"}
+{"date":"2026-09-05","vote":"good","seed":3540257181,"genre":"dnb","bpm":172,"steps":16,"sounds":["bass","openHat","smack","tamb"],"fresh":["smack","tamb"],"note":"good use of the sounds"}
+{"date":"2026-09-06","vote":"good","seed":604141145,"genre":"drill","bpm":142,"steps":16,"sounds":["bass","smack","maraca"],"fresh":["smack","maraca"]}
+{"date":"2026-09-07","vote":"good","seed":1582849221,"genre":"boombap","bpm":90,"steps":16,"sounds":["bass","snare","shaker","maraca"],"fresh":["maraca"]}
+{"date":"2026-09-08","vote":"good","seed":3701978654,"genre":"disco","bpm":120,"steps":16,"sounds":["bass","snare","openHat"],"fresh":[]}
+{"date":"2026-09-09","vote":"good","seed":385719435,"genre":"trap","bpm":140,"steps":16,"sounds":["bass","hat","lead","brush"],"fresh":["brush"],"note":"could probably do with a little more brushes, it sounds odd to just have it on its own like that. Good use of lead"}
+{"date":"2026-09-10","vote":"good","seed":2136936161,"genre":"house","bpm":124,"steps":16,"sounds":["clap","punch","cabasa"],"fresh":["punch","cabasa"],"note":"a little too easy for a puzzle but sounds good"}
+{"date":"2026-09-11","vote":"good","seed":1158228085,"genre":"techno","bpm":130,"steps":16,"sounds":["bass","hat","lead","sub","brush","zap"],"fresh":["brush","zap"],"note":"great use of zap and brush this is great"}
+{"date":"2026-09-12","vote":"good","seed":179520009,"genre":"dnb","bpm":172,"steps":16,"sounds":["snare","shaker","punch"],"fresh":["punch"]}
+{"date":"2026-09-13","vote":"good","seed":3495787420,"genre":"drill","bpm":142,"steps":16,"sounds":["snare","punch","maraca","chime"],"fresh":["punch","maraca","chime"],"note":"very intersing use of chime i think it works. Chime might be a touch loud."}
+{"date":"2026-09-14","vote":"good","seed":2517079344,"genre":"boombap","bpm":90,"steps":16,"sounds":["bass","shaker","ride","brush"],"fresh":["brush"],"note":"i think ring works better in these slow beats"}
+{"date":"2026-09-15","vote":"meh","seed":1538371268,"genre":"disco","bpm":120,"steps":16,"sounds":["bass","snare","chord","cabasa"],"fresh":["cabasa"],"note":"glow is too loud and overpowering"}
+{"date":"2026-09-16","vote":"meh","seed":559663192,"genre":"trap","bpm":140,"steps":16,"sounds":["clap","punch","maraca"],"fresh":["punch","maraca"],"note":"this feelsl like its missing something. I think a sub could go well here"}
+{"date":"2026-09-17","vote":"meh","seed":3875922411,"genre":"house","bpm":124,"steps":16,"sounds":["bass","openHat","chord","brush"],"fresh":["brush"],"note":"probably the best use of glow so far"}
+{"date":"2026-09-18","vote":"good","seed":1376649795,"genre":"techno","bpm":130,"steps":16,"sounds":["bass","rim","shaker","lead","brush","cabasa"],"fresh":["brush","cabasa"],"note":"sounds good. Great use of everyhting"}
+{"date":"2026-09-19","vote":"good","seed":397949911,"genre":"dnb","bpm":172,"steps":16,"sounds":["hat","clap","punch"],"fresh":["punch"]}
+{"date":"2026-09-20","vote":"good","seed":3985998269,"genre":"drill","bpm":142,"steps":16,"sounds":["bass","snare","hat","sub"],"fresh":[]}
+{"date":"2026-09-21","vote":"good","seed":3007298385,"genre":"boombap","bpm":90,"steps":16,"sounds":["hat","thud","brush","cabasa"],"fresh":["thud","brush","cabasa"]}
+{"date":"2026-09-22","vote":"bad","seed":2028590309,"genre":"disco","bpm":120,"steps":16,"sounds":["clap","ride","thud","zap"],"fresh":["thud","zap"],"note":"this just sounds like noise"}
+{"date":"2026-09-23","vote":"meh","seed":1049882233,"genre":"trap","bpm":140,"steps":16,"sounds":["bass","snare","maraca"],"fresh":["maraca"],"note":"ive come across a lot that are like this. Its only getting a meh because it has appeared too much"}
+{"date":"2026-09-24","vote":"bad","seed":3605863278,"genre":"house","bpm":124,"steps":16,"sounds":["clap","lead","thud","zap"],"fresh":["thud","zap"],"note":"this is ass"}
+{"date":"2026-09-25","vote":"good","seed":2627155202,"genre":"techno","bpm":130,"steps":16,"sounds":["bass","snare","openHat","rim","sub","maraca"],"fresh":["maraca"],"note":"this is great"}
+{"date":"2026-09-26","vote":"good","seed":1648447126,"genre":"dnb","bpm":172,"steps":16,"sounds":["snare","hat","tom","punch"],"fresh":["punch"],"note":"this is the frist time thump has shown up in 73 days thats way too little cause it sounds great here"}
+{"date":"2026-09-27","vote":"good","seed":669739050,"genre":"drill","bpm":142,"steps":16,"sounds":["snare","openHat","punch","maraca"],"fresh":["punch","maraca"]}
+{"date":"2026-09-28","vote":"meh","seed":3225720095,"genre":"boombap","bpm":90,"steps":16,"sounds":["hat","clap","punch"],"fresh":["punch"],"note":"clap sounds too quiet here like its too far from the mic or something"}
+{"date":"2026-09-29","vote":"meh","seed":2247012019,"genre":"disco","bpm":120,"steps":16,"sounds":["bass","snare","openHat","bongo"],"fresh":["bongo"],"note":"bongo sounds out of place here. I think it could work but the bongo sound itself i think was the issue not the placement of it"}
+{"date":"2026-09-30","vote":"good","seed":2793931297,"genre":"trap","bpm":140,"steps":16,"sounds":["clap","shaker","thud"],"fresh":["thud"]}
+{"date":"2026-10-01","vote":"meh","seed":4146113372,"genre":"disco","bpm":120,"steps":16,"sounds":["clap","thud","cabasa"],"fresh":["thud","cabasa"],"note":"try to get more splash in the disco Ive been seeing a lot of sweep"}
+{"date":"2026-10-02","vote":"bad","seed":3167405296,"genre":"trap","bpm":140,"steps":16,"sounds":["bass","snare","hat","openHat","sub","chime"],"fresh":["chime"],"note":"chime just sounds like noise here. Probaly cause its too loud"}
+{"date":"2026-10-03","vote":"good","seed":2188705412,"genre":"house","bpm":124,"steps":16,"sounds":["clap","openHat","clave","thud"],"fresh":["thud"]}
+{"date":"2026-10-04","vote":"good","seed":449710970,"genre":"techno","bpm":130,"steps":16,"sounds":["bass","rim","brush","maraca"],"fresh":["brush","maraca"]}
+{"date":"2026-10-05","vote":"good","seed":3765970189,"genre":"dnb","bpm":172,"steps":16,"sounds":["bass","snare","hat"],"fresh":[]}
+{"date":"2026-10-06","vote":"bad","seed":2787270305,"genre":"drill","bpm":142,"steps":16,"sounds":["bass","lead","brush","maraca"],"fresh":["brush","maraca"],"note":"not really wokring"}
+{"date":"2026-10-07","vote":"good","seed":1808562229,"genre":"boombap","bpm":90,"steps":16,"sounds":["bass","hat","ride","smack"],"fresh":["smack"]}
+{"date":"2026-10-08","vote":"good","seed":1590140519,"genre":"disco","bpm":120,"steps":16,"sounds":["hat","clap","openHat","thud"],"fresh":["thud"]}
+{"date":"2026-10-09","vote":"bad","seed":611432443,"genre":"trap","bpm":140,"steps":16,"sounds":["bass","snare","openHat","shaker","sub","smack"],"fresh":["smack"],"note":"theres some sound clipping with the 2 subs that are right next to each other its almost like one doesnt get the chance to finsh completely. Also this isnt a good friday beat one its not dense enough."}
+{"date":"2026-10-10","vote":"meh","seed":1649812671,"genre":"house","bpm":124,"steps":16,"sounds":["bass","clap","openHat","ride"],"fresh":[],"note":"ring sounds annoying when its this fast"}
+{"date":"2026-10-11","vote":"good","seed":2628520747,"genre":"techno","bpm":130,"steps":16,"sounds":["bass","snare","hat","rim"],"fresh":[]}
+{"date":"2026-10-12","vote":"bad","seed":3987372006,"genre":"dnb","bpm":172,"steps":16,"sounds":["bass","brush","tamb","cabasa"],"fresh":["brush","tamb","cabasa"],"note":"this sounds liek noises"}
+{"date":"2026-10-13","vote":"bad","seed":671112787,"genre":"drill","bpm":142,"steps":16,"sounds":["bass","snare","hat","cabasa"],"fresh":["cabasa"],"note":"its just a bit boring"}
+{"date":"2026-10-14","vote":"meh","seed":2029955854,"genre":"boombap","bpm":90,"steps":16,"sounds":["clap","shaker","conga","thud"],"fresh":["thud"],"note":"conga sounds way crisper and sharper than all the other sounds here"}
+{"date":"2026-10-15","vote":"meh","seed":3008663930,"genre":"disco","bpm":120,"steps":16,"sounds":["bass","clave","smack","zap"],"fresh":["smack","zap"],"note":"zap really defines the feel of this one it kind of works and kind of doesnt. Id liek to see zaps more closer togehter instead of serving a time keeper role."}
+{"date":"2026-10-16","vote":"meh","seed":72547894,"genre":"trap","bpm":140,"steps":16,"sounds":["clap","lead","thud","smack","maraca","cabasa"],"fresh":["thud","smack","maraca","cabasa"],"note":"i thikn this couldve done with some more thuds or kick sounds"}
+{"date":"2026-10-17","vote":"meh","seed":1051247778,"genre":"house","bpm":124,"steps":16,"sounds":["clap","openHat","clave","thud"],"fresh":["thud"]}
+{"date":"2026-10-18","vote":"good","seed":2410099037,"genre":"techno","bpm":130,"steps":16,"sounds":["bass","clap","shaker","sub"],"fresh":[]}
+{"date":"2026-10-19","vote":"good","seed":3388807113,"genre":"dnb","bpm":172,"steps":16,"sounds":["hat","clap","thud","reese"],"fresh":["thud","reese"]}
+{"date":"2026-10-21","vote":"good","seed":3498882971,"genre":"boombap","bpm":90,"steps":16,"sounds":["hat","pluck","thud","smack"],"fresh":["thud","smack"]}
+{"date":"2026-10-22","vote":"bad","seed":2520174895,"genre":"disco","bpm":120,"steps":16,"sounds":["openHat","thud","smack","keys"],"fresh":["thud","smack","keys"],"note":"keys sound really high pitched and just bad. They just do not fit in here at all."}
+{"date":"2026-10-23","vote":"bad","seed":1541466819,"genre":"trap","bpm":140,"steps":16,"sounds":["snare","thud","brush","tamb","cabasa","chime"],"fresh":["thud","brush","tamb","cabasa","chime"],"note":"just sounds like noise. Tihs is the last one and id like to mention that i didnt see riser, or downer, or impact, or rev hat, or hat fill, or whoosh, or tom run and I like how those sound a lot. Maybe we can try those on thursdays or something"}

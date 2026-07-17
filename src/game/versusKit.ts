@@ -13,8 +13,9 @@ export const VERSUS_KIT_MIN = 4;
 export const VERSUS_KIT_MAX = 8;
 
 /** How many sounds the draft board offers each match (a seeded slice of the full
- * catalog, so players choose from a fresh 15 rather than all ~40 every time). */
-export const DRAFT_POOL_SIZE = 15;
+ * catalog). Sized ~2× the 12 picks so late-round choices stay real — 15 left the
+ * board nearly empty by pick 8 once the versus-expansion voices landed. */
+export const DRAFT_POOL_SIZE = 24;
 
 /** Roles that can hold the pulse — a kit needs at least one. */
 const TIMEKEEPER_ROLES: readonly Role[] = ["keepTime", "ride", "accent"];

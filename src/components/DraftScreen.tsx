@@ -6,8 +6,8 @@ import { DRAFT_ORDER, type RedactedRoom } from "../game/versusTypes";
 import { Shape } from "./Shape";
 import { formatCountdown } from "./VersusBuild";
 
-// The snake-ish draft board: the match's seeded pool (a 15-sound slice of the
-// full catalog, DRAFT_POOL_SIZE) as chips, claimed chips tinted by seat, a turn
+// The snake-ish draft board: the match's seeded pool (DRAFT_POOL_SIZE sounds
+// from the full catalog) as chips, claimed chips tinted by seat, a turn
 // banner with the pick countdown, and the pick-order strip (A B B A B A …). Tap
 // a chip to audition + arm it, then confirm — mispicks are forever. Timed-out
 // picks are auto-drafted server-side.

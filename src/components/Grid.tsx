@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { CSSProperties, ReactElement } from "react";
 import type { CellResult, Pattern, SoundId } from "../types";
@@ -31,6 +31,8 @@ interface GridProps {
   mini?: boolean;
   /** Per-cell scoring from scorePattern; green/red highlights on placed cells only. */
   cellResults?: CellResult[];
+  /** Daily hint/result feedback; colors labels without revealing which steps are missed. */
+  rowResults?: CellResult[];
   /** Result feedback on phone: stack 8+8 even when the modal lane would fit one row. */
   forceWrap8?: boolean;
   /** Phone build screens: scroll (one row) or stacked (auto 8+8 wrap). Desktop omits this. */
@@ -73,6 +75,20 @@ function syncScrollEdges(wrap: HTMLElement) {
   const atEnd = wrap.scrollLeft + wrap.clientWidth >= wrap.scrollWidth - 2;
   wrap.classList.toggle("grid-wrap--at-start", atStart);
   wrap.classList.toggle("grid-wrap--at-end", atEnd);
+}
+
+/** Normalize wheel deltas to CSS pixels (mice often report line mode). */
+function wheelDeltaPx(
+  e: WheelEvent,
+  axis: "x" | "y",
+  wrap: HTMLElement,
+): number {
+  const raw = axis === "x" ? e.deltaX : e.deltaY;
+  if (e.deltaMode === WheelEvent.DOM_DELTA_LINE) return raw * 16;
+  if (e.deltaMode === WheelEvent.DOM_DELTA_PAGE) {
+    return raw * (axis === "x" ? wrap.clientWidth : wrap.clientHeight);
+  }
+  return raw;
 }
 
 /** Soft ease with a tiny overshoot — reads as a bounce without a big sweep. */
@@ -386,6 +402,7 @@ export function Grid({
   readOnly,
   mini,
   cellResults,
+  rowResults,
   forceWrap8,
   phoneLayout,
   scrollHintNonce = 0,
@@ -496,13 +513,14 @@ export function Grid({
         // its right-only fade (the phone-scroll left fade would dissolve sticky labels).
         if (!hidePhoneScrollChrome) syncScrollEdges(wrap);
       };
+      // Wheel pan lives in a separate effect (maps vertical → horizontal); touch /
+      // pointer still cancel the load-time swipe hint here.
       const onUserSwipe = () => dismissSwipeHint();
 
       wrap.addEventListener("scroll", onScroll, { passive: true });
       wrap.addEventListener("touchstart", onUserSwipe, { passive: true });
       wrap.addEventListener("touchmove", onUserSwipe, { passive: true });
       wrap.addEventListener("pointerdown", onUserSwipe);
-      wrap.addEventListener("wheel", onUserSwipe, { passive: true });
       const ro = new ResizeObserver(() => {
         syncScrollEdges(wrap);
       });
@@ -513,7 +531,6 @@ export function Grid({
         wrap.removeEventListener("touchstart", onUserSwipe);
         wrap.removeEventListener("touchmove", onUserSwipe);
         wrap.removeEventListener("pointerdown", onUserSwipe);
-        wrap.removeEventListener("wheel", onUserSwipe);
         ro.disconnect();
         clearScrollClasses();
         wrap.classList.remove("grid-wrap--swipe-hint");
@@ -552,6 +569,42 @@ export function Grid({
     deferAutoSwipeHint,
     hidePhoneScrollChrome,
   ]);
+
+  // Hardware mice lack easy sideways scroll — while the pointer is over a
+  // horizontally overflowing step grid, map vertical wheel to scrollLeft
+  // (trackpad deltaX still wins when it's the dominant axis). Feature: versus
+  // / phone-scroll desktop pan without shift-key or trackpad.
+  useEffect(() => {
+    const grid = gridRef.current;
+    const wrap = grid?.closest<HTMLElement>(".grid-wrap");
+    if (!wrap) return;
+
+    const onWheel = (e: WheelEvent) => {
+      const maxScroll = wrap.scrollWidth - wrap.clientWidth;
+      if (maxScroll <= OVERFLOW_THRESHOLD) return;
+
+      const dx = wheelDeltaPx(e, "x", wrap);
+      const dy = wheelDeltaPx(e, "y", wrap);
+      // Dominant axis: trackpad sideways uses deltaX; mouse wheel / vertical
+      // trackpad swipe uses deltaY → horizontal pan. Shift+wheel is already
+      // "horizontal intent" on mice (overflow-y is hidden, so we apply it).
+      const delta = Math.abs(dx) > Math.abs(dy) ? dx : dy;
+      if (delta === 0) return;
+
+      const next = Math.max(0, Math.min(maxScroll, wrap.scrollLeft + delta));
+      // At an edge in that direction — don't trap the page scroll.
+      if (next === wrap.scrollLeft) return;
+
+      e.preventDefault();
+      swipeHintCancelRef.current?.();
+      swipeHintCancelRef.current = null;
+      // Instant: CSS scroll-behavior:smooth would ease every wheel tick.
+      wrap.scrollTo({ left: next, behavior: "auto" });
+    };
+
+    wrap.addEventListener("wheel", onWheel, { passive: false });
+    return () => wrap.removeEventListener("wheel", onWheel);
+  }, [phoneLayout, isWrapped, forceWrap8, steps, sounds.length, wide]);
 
   // How-to tour tap-to-place: two bounces then stop; any touch on the grid cancels.
   useLayoutEffect(() => {
@@ -750,6 +803,29 @@ export function Grid({
   const renderLabel = (id: SoundId) => {
     const sound = SOUNDS[id];
     const color = `var(${sound.colorVar})`;
+    // A daily lane is exact only when it has neither missed nor extra hits.
+    // Empty matches count because the player correctly left those steps blank.
+    const rowCorrect = rowResults
+      ? Array.from({ length: steps }, (_, step) =>
+          cellResultAt(rowResults, sounds, steps, id, step),
+        ).every((result) => result === "correct" || result === "emptyMatch")
+      : undefined;
+    const rowClass =
+      rowCorrect === undefined
+        ? ""
+        : rowCorrect
+          ? " grid__label--correct"
+          : " grid__label--incorrect";
+    const rowStatus =
+      rowCorrect === undefined
+        ? ""
+        : rowCorrect
+          ? " All steps correct."
+          : " This row still needs changes.";
+    const previewLabel = rowStatus
+      ? `Hear ${sound.label}.${rowStatus}`
+      : `Hear ${sound.label}`;
+    const staticLabel = rowStatus ? `${sound.label}.${rowStatus}` : sound.label;
     const glyph = (
       <Shape className="cell__shape" kind={sound.shape} color={color} />
     );
@@ -757,11 +833,14 @@ export function Grid({
       return (
         <button
           type="button"
-          className="grid__label grid__label--btn"
+          className={`grid__label grid__label--btn${rowClass}`}
           data-tour="grid-label"
+          data-row-result={
+            rowCorrect === undefined ? undefined : rowCorrect ? "correct" : "incorrect"
+          }
           onClick={() => onSoundPreview(id)}
-          aria-label={`Hear ${sound.label}`}
-          title={`Hear ${sound.label}`}
+          aria-label={previewLabel}
+          title={previewLabel}
         >
           <span className="grid__label-glyph" aria-hidden="true">
             {glyph}
@@ -771,7 +850,13 @@ export function Grid({
       );
     }
     return (
-      <div className="grid__label" aria-label={sound.label}>
+      <div
+        className={`grid__label${rowClass}`}
+        data-row-result={
+          rowCorrect === undefined ? undefined : rowCorrect ? "correct" : "incorrect"
+        }
+        aria-label={staticLabel}
+      >
         <span className="glyph">{glyph}</span>
         <span className="grid__label-text">{sound.label}</span>
       </div>

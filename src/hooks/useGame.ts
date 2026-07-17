@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { GamePhase, Pattern, Score, SoundId } from "../types";
+import type { CellResult, GamePhase, Pattern, Score, SoundId } from "../types";
 import { audioEngine, AUDIO_WAKE_EVENT } from "../audio/AudioEngine";
 import { Sequencer } from "../audio/Sequencer";
 import {
@@ -32,6 +32,8 @@ export interface AttemptFeedback {
   accuracy: number;
   /** Missed + extra hits — "how many spots are wrong" without saying which. */
   wrong: number;
+  /** Daily row feedback consumes this without revealing individual missing cells. */
+  perCell: CellResult[];
 }
 /** Layer peeks per attempt — half the kit size, rounded up (scales with instruments). */
 export function maxPeeksForSoundCount(soundCount: number): number {
@@ -455,7 +457,11 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
       setPhase("result");
       return { opensResult: true, accuracy: best.score.accuracy };
     }
-    setAttemptFeedback({ accuracy: s.accuracy, wrong: s.missed + s.extra });
+    setAttemptFeedback({
+      accuracy: s.accuracy,
+      wrong: s.missed + s.extra,
+      perCell: s.perCell,
+    });
     return { opensResult: false, accuracy: s.accuracy };
   }, [stop, target, player, config, isDaily, attemptsUsed]);
   const dismissAttemptFeedback = useCallback(() => setAttemptFeedback(null), []);

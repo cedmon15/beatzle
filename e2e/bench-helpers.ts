@@ -39,6 +39,38 @@ export async function gotoDaily(page: Page): Promise<void> {
   await expectBuilding(page);
 }
 
+/** Fill one daily lane exactly so row-feedback tests always exercise green and red. */
+export async function placeExactFirstDailyRow(page: Page): Promise<void> {
+  // Load through Vite in the page so the test uses the same date, config, and
+  // deterministic generator path as the mounted daily puzzle.
+  const row = await page.evaluate(async () => {
+    const loadModule = (path: string) => import(path);
+    const { getDailyLevel } = await loadModule("/src/game/levels.ts");
+    const { generateDailyPattern } = await loadModule("/src/game/generator.ts");
+    const level = getDailyLevel();
+    const target = generateDailyPattern(
+      level.seed,
+      level.genre,
+      level.steps,
+      level.sounds,
+    );
+    const sound = level.sounds[0] as string;
+    const hits = (target[sound] as boolean[])
+      .map((on, step) => (on ? step : -1))
+      .filter((step) => step >= 0);
+    return { sound, hits };
+  });
+
+  for (const step of row.hits) {
+    await page
+      .locator(
+        `[data-tour="grid"] button.cell[data-sound="${row.sound}"][data-step="${step}"]`,
+      )
+      .first()
+      .click();
+  }
+}
+
 /** Open practice level 1 and advance past its intro into building. */
 export async function gotoPracticeBuilding(page: Page): Promise<void> {
   await page.goto("/#/practice");

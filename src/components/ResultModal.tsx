@@ -234,6 +234,8 @@ export function ResultModal({
                 playhead={-1}
                 readOnly
                 cellResults={score.perCell}
+                // Daily results retain the same instrument-level hint shown between tries.
+                rowResults={daily ? score.perCell : undefined}
                 phoneLayout={resultPhoneLayout}
                 // Feature contract: preserve submitted layout without swipe-track fade chrome.
                 hidePhoneScrollChrome

@@ -145,8 +145,8 @@ function buildMutator(
           if (room.matchMode === "draft") {
             room.phase = "draft";
             room.draft = {
-              // A seeded 15-sound slice of the full catalog (not all ~40), so
-              // each match drafts from a fresh board. XOR keeps this stream
+              // Seeded DRAFT_POOL_SIZE slice of the catalog (not every voice),
+              // so each match drafts from a fresh board. XOR keeps this stream
               // apart from the auto-pick tie-break stream (roomStore).
               picks: [[], []],
               pool: pickDraftPool(DRAFT_POOL_SIZE, (room.seed ^ 0x1b873593) >>> 0),

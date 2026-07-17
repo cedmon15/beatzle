@@ -13,29 +13,46 @@ import { Header } from "./Header";
 import { EqIcon } from "./EqIcon";
 
 // Dev-only daily-beat sampler (mode === "dailylab"). Generates the next N days'
-// dailies through the exact shipping path — getDailyLevel (genre rotation + kit
-// reskin + spice FX) then generateDailyPattern + makeMelody — and plays each one
-// through the same Sequencer/voices the puzzle uses, so what you hear here is
-// bit-for-bit what players will get. Lets us audition a wide sample at once to
+// dailies through the exact shipping path — getDailyLevel (genre rotation +
+// same-role reskin + Friday spice FX) then generateDailyPattern + makeMelody — and
+// plays each one through the same Sequencer/voices the puzzle uses, so what you
+// hear here is bit-for-bit what players will get. Lets us audition a wide sample at once to
 // judge how fresh/good the rotation sounds. Vite strips the Home entry and the
 // route in production; this file never ships as a reachable screen.
 
-const COUNT = 50;
+const COUNT = 100;
+const VOTES_ROUTE = "/__daily-lab/votes";
 // Voices in the original single-player catalog; everything else is a "fresh"
 // multiplayer-expansion voice pulled in by the daily reskin.
 const CLASSIC = new Set<SoundId>(SINGLE_PLAYER_SOUND_IDS);
 
+type DailyVote = "good" | "meh" | "bad";
+
+interface DailyVoteRecord {
+  date: string;
+  vote: DailyVote;
+  seed: number;
+  genre: Genre;
+  bpm: number;
+  steps: number;
+  sounds: SoundId[];
+  fresh: SoundId[];
+  /** Free-text why — especially useful for meh/bad when iterating the generator. */
+  note?: string;
+}
+
 interface LabEntry {
   key: string;
   label: string;
+  seed: number;
   genre: Genre;
   bpm: number;
   steps: number;
   sounds: SoundId[];
   pattern: Pattern;
   melody: ReturnType<typeof makeMelody>;
-  fx: SoundId[]; // spice fills/builds in this kit
   fresh: SoundId[]; // non-classic voices swapped in by the reskin
+  fx: SoundId[]; // spice fills/builds in this kit (Fri always, Thu sometimes)
 }
 
 const fmtDate = (d: Date) =>
@@ -53,11 +70,18 @@ export function DailyLab({ onHome }: DailyLabProps) {
   const seqRef = useRef<Sequencer>();
   if (!seqRef.current) seqRef.current = new Sequencer();
 
-  const [startOffset, setStartOffset] = useState(0);
+  // Batch 7: open on the first fully un-voted window. Batches 1–6 covered
+  // offsets 0..499, so COUNT*5 (offset 500 ≈ 2027-11-29) is the first all-fresh
+  // day. Earlier/Later still let you page back to already-rated windows.
+  const [startOffset, setStartOffset] = useState(COUNT * 5);
   const [selected, setSelected] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [playingKey, setPlayingKey] = useState<string | null>(null);
   const [playhead, setPlayhead] = useState(-1);
+  const [votes, setVotes] = useState<Record<string, DailyVoteRecord>>({});
+  const [noteDraft, setNoteDraft] = useState("");
+  const [savingVoteFor, setSavingVoteFor] = useState<string | null>(null);
+  const [voteError, setVoteError] = useState<string | null>(null);
 
   // Build the COUNT-day window off today (+ startOffset). Uses the real shipping
   // generators so the sample is exactly what daily players will hear.
@@ -72,14 +96,15 @@ export function DailyLab({ onHome }: DailyLabProps) {
       list.push({
         key: date.toISOString().slice(0, 10),
         label: fmtDate(date),
+        seed: lvl.seed,
         genre: lvl.genre,
         bpm: lvl.bpm,
         steps: lvl.steps,
         sounds: lvl.sounds,
         pattern: generateDailyPattern(lvl.seed, lvl.genre, lvl.steps, lvl.sounds),
         melody: makeMelody(lvl.genre, lvl.steps, lvl.seed),
-        fx: lvl.sounds.filter(isSpiceFx),
         fresh: lvl.sounds.filter((id) => !CLASSIC.has(id)),
+        fx: lvl.sounds.filter(isSpiceFx),
       });
     }
     return list;
@@ -116,6 +141,12 @@ export function DailyLab({ onHome }: DailyLabProps) {
     setSelected(0);
   }, [startOffset, stop]);
 
+  // Keep the note box in sync when flipping days or when a prior vote loads.
+  useEffect(() => {
+    const key = entries[selected]?.key;
+    setNoteDraft(key ? (votes[key]?.note ?? "") : "");
+  }, [selected, entries, votes]);
+
   // Tidy up if the screen unmounts mid-loop.
   useEffect(() => () => seqRef.current?.stop(), []);
   // iOS lock/unlock: resync the look-ahead scheduler when audio wakes.
@@ -125,12 +156,75 @@ export function DailyLab({ onHome }: DailyLabProps) {
     return () => window.removeEventListener(AUDIO_WAKE_EVENT, onWake);
   }, []);
 
+  // Daily Lab is dev-only; its Vite middleware reloads prior ratings so each
+  // date has one durable vote even when the browser or sample window changes.
+  useEffect(() => {
+    let cancelled = false;
+    void fetch(VOTES_ROUTE)
+      .then(async (response) => {
+        if (!response.ok) throw new Error(`Vote store returned ${response.status}`);
+        return (await response.json()) as DailyVoteRecord[];
+      })
+      .then((records) => {
+        if (cancelled) return;
+        setVotes(
+          Object.fromEntries(records.map((record) => [record.date, record]))
+        );
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) setVoteError(`Could not load votes: ${String(error)}`);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const auditionSound = useCallback((sound: SoundId) => {
     void audioEngine.preview(sound);
   }, []);
 
   const current = entries[selected];
   const currentLive = playing && playingKey === current?.key;
+
+  const saveVote = useCallback(
+    async (vote: DailyVote, note = noteDraft) => {
+      if (!current) return;
+      const trimmed = note.trim();
+      const record: DailyVoteRecord = {
+        date: current.key,
+        vote,
+        seed: current.seed,
+        genre: current.genre,
+        bpm: current.bpm,
+        steps: current.steps,
+        sounds: current.sounds,
+        fresh: current.fresh,
+        ...(trimmed ? { note: trimmed } : {}),
+      };
+      setSavingVoteFor(current.key);
+      setVoteError(null);
+      try {
+        const response = await fetch(VOTES_ROUTE, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(record),
+        });
+        if (!response.ok) {
+          const detail = (await response.json().catch(() => null)) as {
+            error?: string;
+          } | null;
+          throw new Error(detail?.error ?? `Vote store returned ${response.status}`);
+        }
+        const saved = (await response.json()) as DailyVoteRecord;
+        setVotes((existing) => ({ ...existing, [saved.date]: saved }));
+      } catch (error) {
+        setVoteError(`Could not save vote: ${String(error)}`);
+      } finally {
+        setSavingVoteFor(null);
+      }
+    },
+    [current, noteDraft]
+  );
 
   const step = (delta: number) => {
     const next = Math.min(entries.length - 1, Math.max(0, selected + delta));
@@ -209,6 +303,76 @@ export function DailyLab({ onHome }: DailyLabProps) {
                 );
               })}
             </div>
+
+            <div
+              className="transport"
+              style={{
+                justifyContent: "flex-start",
+                margin: "0 0 0.45rem",
+                flexWrap: "wrap",
+              }}
+            >
+              <span className="label">Rate this daily:</span>
+              {(["good", "meh", "bad"] as const).map((vote) => {
+                const selectedVote = votes[current.key]?.vote === vote;
+                return (
+                  <button
+                    key={vote}
+                    type="button"
+                    className={`btn btn--sm${
+                      selectedVote ? " btn--primary" : " btn--ghost"
+                    }`}
+                    aria-pressed={selectedVote}
+                    disabled={savingVoteFor === current.key}
+                    onClick={() => void saveVote(vote)}
+                  >
+                    {vote[0].toUpperCase() + vote.slice(1)}
+                  </button>
+                );
+              })}
+              {savingVoteFor === current.key && (
+                <span className="label">Saving…</span>
+              )}
+              {voteError && (
+                <span role="alert" className="label">
+                  {voteError}
+                </span>
+              )}
+            </div>
+
+            <label
+              className="label"
+              style={{ display: "block", marginBottom: "0.75rem" }}
+            >
+              What&apos;s wrong / notes
+              <textarea
+                value={noteDraft}
+                rows={2}
+                placeholder="e.g. hats too busy, kick clashes with clap, empty-sounding…"
+                disabled={savingVoteFor === current.key}
+                onChange={(e) => setNoteDraft(e.target.value)}
+                // Re-save with the same rating when a note is edited after voting.
+                onBlur={() => {
+                  const existing = votes[current.key];
+                  if (!existing) return;
+                  const trimmed = noteDraft.trim();
+                  if ((existing.note ?? "") === trimmed) return;
+                  void saveVote(existing.vote, noteDraft);
+                }}
+                style={{
+                  display: "block",
+                  width: "100%",
+                  marginTop: "0.35rem",
+                  resize: "vertical",
+                  font: "inherit",
+                  padding: "0.45rem 0.55rem",
+                  borderRadius: 6,
+                  border: "1px solid currentColor",
+                  background: "var(--paper-2)",
+                  color: "inherit",
+                }}
+              />
+            </label>
 
             <GridWrap>
               <Grid
@@ -348,6 +512,9 @@ export function DailyLab({ onHome }: DailyLabProps) {
                     {e.fx.length > 0 && <span className="tag">✦ FX</span>}
                     {e.fresh.length > 0 && (
                       <span className="label">＋{e.fresh.length}</span>
+                    )}
+                    {votes[e.key] && (
+                      <span className="label">{votes[e.key].vote}</span>
                     )}
                   </button>
                 </li>

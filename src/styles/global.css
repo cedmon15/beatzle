@@ -1183,26 +1183,22 @@ button {
   width: auto;
   min-width: max-content;
 }
-/* Wide grid (32-step versus) in scroll mode on tablet/desktop: fill as many
-   columns as fit at a comfortable size (floor 30px) and scroll for the rest, so
-   a roomy monitor shows well over the single-player 16 before the scroll starts.
-   Phones keep the fixed touch size (their 640px media rule re-fixes .grid). */
+/* Wide grid (32-step versus) in scroll mode: shrink cells to fit the full
+   2-bar row on desktop when the panel is wide enough; only scroll the leftover
+   columns on narrower widths. Floor keeps taps usable on phones/tablets (the
+   calc bottoms out there so cells stay ~28px and the row overflows). Feature:
+   fit more of the versus step grid on big screens. */
 .grid-wrap--phone-scroll .grid--wide:not(.grid--mini) {
-  /* Versus 2-bar grid: size cells to fill the panel for ~16 visible columns, not
-     all 32. Dividing by --steps (32) forced cells to the floor even though the
-     row scrolls; targeting one bar's worth keeps them single-player-sized and lets
-     the extra columns overflow/scroll. On a roomy monitor 100cqw is large so cells
-     reach the 48px cap (more than 16 then fit before the scroll starts). */
-  --wide-cols: 16;
+  --wide-cols: var(--steps);
   --cell-size: clamp(
-    34px,
+    28px,
     calc(
       (
           100cqw - var(--label-w) - var(--s-3) -
             (var(--wide-cols) - 1) * var(--cell-gap)
         ) / var(--wide-cols)
     ),
-    48px
+    40px
   );
   --row-steps: var(--steps);
   width: auto;
@@ -1641,6 +1637,28 @@ button {
 .cell--wrong {
   border-color: var(--bad);
   background: color-mix(in srgb, var(--bad) 22%, var(--card));
+}
+/* Daily row hints: labels summarize the whole lane while individual missed
+   cells stay hidden between tries. Keep semantic fills in sticky/hover states. */
+.grid__label--correct {
+  --row-feedback-color: var(--good);
+  --row-feedback-bg: color-mix(in srgb, var(--good) 24%, var(--card));
+  border-color: var(--row-feedback-color);
+  background: var(--row-feedback-bg);
+}
+.grid__label--incorrect {
+  --row-feedback-color: var(--bad);
+  --row-feedback-bg: color-mix(in srgb, var(--bad) 22%, var(--card));
+  border-color: var(--row-feedback-color);
+  background: var(--row-feedback-bg);
+}
+.grid-wrap--scroll .grid__label.grid__label--correct,
+.grid-wrap--scroll .grid__label.grid__label--incorrect,
+.grid__label--btn.grid__label--correct:hover,
+.grid__label--btn.grid__label--incorrect:hover,
+.grid__label--btn.grid__label--correct:active,
+.grid__label--btn.grid__label--incorrect:active {
+  background: var(--row-feedback-bg);
 }
 
 /* Read-only mini grid (result reveal). */
@@ -2117,6 +2135,15 @@ button {
      versus-result. Label's own background covers cells scrolling underneath. */
   box-shadow: calc(-1 * var(--wrap-pad-x, 14px)) 0 0 0 var(--paper-2);
 }
+.result__feedback-wrap .grid__label--correct,
+.result__feedback-wrap .grid__label--incorrect {
+  background: var(--row-feedback-bg);
+}
+.result__feedback-wrap.grid-wrap--phone-scroll .grid__label--correct,
+.result__feedback-wrap.grid-wrap--phone-scroll .grid__label--incorrect {
+  box-shadow:
+    calc(-1 * var(--wrap-pad-x, 14px)) 0 0 0 var(--row-feedback-bg);
+}
 /* Gradient tail hanging into the row gap so a cell dissolves into the label
    instead of being hard-clipped by its edge. */
 .result__feedback-wrap.grid-wrap--phone-scroll .grid__label::after {
@@ -2130,6 +2157,10 @@ button {
   /* Sits in the row gap, above the scrolling cells (label is z-index:2). */
   background: linear-gradient(90deg, var(--paper-2), transparent);
   pointer-events: none;
+}
+.result__feedback-wrap.grid-wrap--phone-scroll
+  .grid__label:is(.grid__label--correct, .grid__label--incorrect)::after {
+  background: linear-gradient(90deg, var(--row-feedback-bg), transparent);
 }
 .result__feedback-wrap .grid__label-text {
   display: none;
@@ -2737,6 +2768,34 @@ button[data-tour].grid-layout-btn--scroll.tour-target--active {
   font-weight: 600;
   color: var(--ink-soft);
   white-space: nowrap;
+}
+.attempt-tip__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+.attempt-tip__key {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+.attempt-tip__key::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  flex: 0 0 auto;
+  border: 2px solid currentColor;
+  border-radius: 3px;
+  background: color-mix(in srgb, currentColor 22%, var(--card));
+}
+.attempt-tip__key--correct {
+  color: var(--good);
+}
+.attempt-tip__key--incorrect {
+  color: var(--bad);
 }
 .attempt-tip__help {
   color: var(--ink-soft);
@@ -3971,10 +4030,19 @@ button[data-tour].grid-layout-btn--scroll.tour-target--active {
   aspect-ratio: 1;
 }
 .versus-result__grid.grid-wrap--phone-scroll .grid:not(.grid--mini) {
-  /* Scroll mode: cells scale with the column width (cqw) so a wide screen shows
-     bigger beats, still overflowing into a scroll for the full 32 steps. Floor
-     keeps phones tappable; cap keeps huge monitors sane. */
-  --cell-size: clamp(26px, 6cqw, 46px);
+  /* Scroll mode: size to fit label + all 32 steps in the duel column when roomy
+     (label is one cell-wide square). Floor keeps phones tappable; leftover
+     columns scroll only when the calc hits it. */
+  --cell-size: clamp(
+    22px,
+    calc(
+      (
+          100cqw - var(--row-gap) -
+            (var(--steps, 32) - 1) * var(--cell-gap)
+        ) / (var(--steps, 32) + 1)
+    ),
+    36px
+  );
 }
 .versus-result__grid.grid-wrap--phone-scroll .grid__row {
   width: max-content;

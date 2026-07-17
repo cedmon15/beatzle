@@ -1,0 +1,95 @@
+# Daily Lab votes — one JSON record per date; updated by the dev-only Daily Lab.
+{"date":"2026-07-16","vote":"good","seed":3118512789,"genre":"trap","bpm":140,"steps":16,"sounds":["snare","hat","openHat","thud","roll"],"fresh":["thud","roll"]}
+{"date":"2026-07-17","vote":"bad","seed":4097212673,"genre":"house","bpm":124,"steps":16,"sounds":["clap","openHat","punch","bell","downer"],"fresh":["punch","bell","downer"],"note":"i think downer makes this worse"}
+{"date":"2026-07-20","vote":"good","seed":2693397799,"genre":"drill","bpm":142,"steps":16,"sounds":["snare","hat","openHat","punch"],"fresh":["punch"]}
+{"date":"2026-07-21","vote":"bad","seed":3672097683,"genre":"boombap","bpm":90,"steps":16,"sounds":["bass","snare","hat","cowbell"],"fresh":["cowbell"],"note":"cowbell is just here to be here"}
+{"date":"2026-07-22","vote":"good","seed":355838464,"genre":"disco","bpm":120,"steps":16,"sounds":["hat","clap","openHat","punch"],"fresh":["punch"],"note":"this is great"}
+{"date":"2026-07-23","vote":"bad","seed":1334546540,"genre":"trap","bpm":140,"steps":16,"sounds":["snare","hat","punch","clank","impact"],"fresh":["punch","clank","impact"],"note":"clank is awful"}
+{"date":"2026-07-24","vote":"good","seed":2313254616,"genre":"house","bpm":124,"steps":16,"sounds":["bass","hat","openHat","smack","roll","tomRun"],"fresh":["smack","roll","tomRun"],"note":"great"}
+{"date":"2026-07-25","vote":"good","seed":3291962692,"genre":"techno","bpm":130,"steps":16,"sounds":["bass","hat","clap","openHat"],"fresh":[]}
+{"date":"2026-07-28","vote":"good","seed":1933111433,"genre":"boombap","bpm":90,"steps":16,"sounds":["snare","hat","shaker","thud"],"fresh":["thud"]}
+{"date":"2026-07-29","vote":"good","seed":2911819509,"genre":"disco","bpm":120,"steps":16,"sounds":["clap","shaker","punch","cabasa"],"fresh":["punch","cabasa"]}
+{"date":"2026-07-31","vote":"good","seed":1823035575,"genre":"house","bpm":124,"steps":16,"sounds":["bass","smack","roll","tamb","cabasa","hatFill"],"fresh":["smack","roll","tamb","cabasa","hatFill"],"note":"this one is cool"}
+{"date":"2026-08-01","vote":"good","seed":1231286987,"genre":"disco","bpm":120,"steps":16,"sounds":["bass","clap","openHat","chord"],"fresh":[]}
+{"date":"2026-08-02","vote":"good","seed":4167403023,"genre":"trap","bpm":140,"steps":16,"sounds":["bass","clap","lead","maraca"],"fresh":["maraca"]}
+{"date":"2026-08-03","vote":"meh","seed":3188703139,"genre":"house","bpm":124,"steps":16,"sounds":["bass","openHat","clave","smack"],"fresh":["smack"],"note":"clave is a bit too overhwelking"}
+{"date":"2026-08-04","vote":"bad","seed":1829851880,"genre":"techno","bpm":130,"steps":16,"sounds":["bass","hat","clap","zap"],"fresh":["zap"],"note":"zap is too annoying"}
+{"date":"2026-08-05","vote":"good","seed":851143804,"genre":"dnb","bpm":172,"steps":16,"sounds":["bass","snare","shaker","china"],"fresh":["china"]}
+{"date":"2026-08-06","vote":"good","seed":3787268032,"genre":"drill","bpm":142,"steps":16,"sounds":["clap","openHat","shaker","thud"],"fresh":["thud"]}
+{"date":"2026-08-07","vote":"good","seed":2808559956,"genre":"boombap","bpm":90,"steps":16,"sounds":["snare","hat","thud","riser","block","whoosh"],"fresh":["thud","riser","block","whoosh"],"note":"whoosh and riser together sound pretty good here"}
+{"date":"2026-08-08","vote":"good","seed":1449708697,"genre":"disco","bpm":120,"steps":16,"sounds":["snare","hat","thud","cabasa"],"fresh":["thud","cabasa"]}
+{"date":"2026-08-09","vote":"bad","seed":471000621,"genre":"trap","bpm":140,"steps":16,"sounds":["hat","clap","thud","block"],"fresh":["thud","block"],"note":"block isnt working well here"}
+{"date":"2026-08-10","vote":"good","seed":2590235753,"genre":"house","bpm":124,"steps":16,"sounds":["bass","hat","openHat","smack"],"fresh":["smack"]}
+{"date":"2026-08-11","vote":"good","seed":1611527677,"genre":"techno","bpm":130,"steps":16,"sounds":["bass","clap","conga","tamb"],"fresh":["tamb"]}
+{"date":"2026-08-12","vote":"good","seed":252676418,"genre":"dnb","bpm":172,"steps":16,"sounds":["bass","hat","clap","sub"],"fresh":[]}
+{"date":"2026-08-13","vote":"good","seed":3568935637,"genre":"drill","bpm":142,"steps":16,"sounds":["snare","shaker","lead","punch","riser"],"fresh":["punch","riser"]}
+{"date":"2026-08-14","vote":"good","seed":2210092570,"genre":"boombap","bpm":90,"steps":16,"sounds":["bass","hat","brush","bell","subDrop","tomRun"],"fresh":["brush","bell","subDrop","tomRun"]}
+{"date":"2026-08-15","vote":"good","seed":1231384494,"genre":"disco","bpm":120,"steps":16,"sounds":["clap","punch","cabasa","bell"],"fresh":["punch","cabasa","bell"]}
+{"date":"2026-08-16","vote":"good","seed":4167500530,"genre":"trap","bpm":140,"steps":16,"sounds":["bass","snare","hat","clap"],"fresh":[],"note":"great"}
+{"date":"2026-08-17","vote":"good","seed":3188800646,"genre":"house","bpm":124,"steps":16,"sounds":["bass","sub","smack","cabasa"],"fresh":["smack","cabasa"]}
+{"date":"2026-08-18","vote":"good","seed":1829949387,"genre":"techno","bpm":130,"steps":16,"sounds":["bass","hat","rim","smack"],"fresh":["smack"]}
+{"date":"2026-08-19","vote":"good","seed":851241311,"genre":"dnb","bpm":172,"steps":16,"sounds":["bass","snare","hat","china"],"fresh":["china"]}
+{"date":"2026-08-20","vote":"meh","seed":1079669637,"genre":"drill","bpm":142,"steps":16,"sounds":["bass","snare","clap","tamb","downer"],"fresh":["tamb","downer"],"note":"this is fine. not great"}
+{"date":"2026-08-21","vote":"good","seed":2058377713,"genre":"boombap","bpm":90,"steps":16,"sounds":["snare","tom","thud","tamb","hatFill","noiseWash"],"fresh":["thud","tamb","hatFill","noiseWash"]}
+{"date":"2026-08-22","vote":"good","seed":3037077597,"genre":"disco","bpm":120,"steps":16,"sounds":["bass","clap","chord","cabasa"],"fresh":["cabasa"]}
+{"date":"2026-08-23","vote":"good","seed":4015785673,"genre":"trap","bpm":140,"steps":16,"sounds":["hat","sub","thud","smack"],"fresh":["thud","smack"]}
+{"date":"2026-08-24","vote":"good","seed":1459812820,"genre":"house","bpm":124,"steps":16,"sounds":["bass","hat","clap","openHat"],"fresh":[]}
+{"date":"2026-08-25","vote":"bad","seed":2438512704,"genre":"techno","bpm":130,"steps":16,"sounds":["bass","hat","smack","bongo"],"fresh":["smack","bongo"],"note":"this is a bad techno beat. I dont think ive rated any techno beat bad but this one is bad"}
+{"date":"2026-08-26","vote":"bad","seed":3417220780,"genre":"dnb","bpm":172,"steps":16,"sounds":["snare","shaker","punch","gong"],"fresh":["punch","gong"],"note":"Gong is completeyl overhwelking and prominent its crazy"}
+{"date":"2026-08-27","vote":"meh","seed":100961561,"genre":"drill","bpm":142,"steps":16,"sounds":["snare","punch","tamb","cabasa"],"fresh":["punch","tamb","cabasa"],"note":"jingle cant carry this much weight in the beat it cant have a prominent role like this"}
+{"date":"2026-08-28","vote":"good","seed":1839947811,"genre":"boombap","bpm":90,"steps":16,"sounds":["snare","pluck","thud","maraca","impact","tomRun"],"fresh":["thud","maraca","impact","tomRun"],"note":"fantastic"}
+{"date":"2026-08-29","vote":"good","seed":2818655887,"genre":"disco","bpm":120,"steps":16,"sounds":["clap","ride","punch","cabasa"],"fresh":["punch","cabasa"]}
+{"date":"2026-08-30","vote":"good","seed":3907439821,"genre":"trap","bpm":140,"steps":16,"sounds":["hat","openHat","thud","brush"],"fresh":["thud","brush"]}
+{"date":"2026-08-31","vote":"good","seed":2928731745,"genre":"house","bpm":124,"steps":16,"sounds":["bass","snare","shaker","cabasa"],"fresh":["cabasa"]}
+{"date":"2026-09-01","vote":"good","seed":3920400364,"genre":"disco","bpm":120,"steps":16,"sounds":["clap","openHat","chord","punch"],"fresh":["punch"]}
+{"date":"2026-09-02","vote":"bad","seed":984284328,"genre":"trap","bpm":140,"steps":16,"sounds":["clap","sub","thud","tamb"],"fresh":["thud","tamb"],"note":"dont like jingle like this"}
+{"date":"2026-09-03","vote":"good","seed":1962984212,"genre":"house","bpm":124,"steps":16,"sounds":["openHat","lead","punch","smack"],"fresh":["punch","smack"]}
+{"date":"2026-09-04","vote":"meh","seed":2561549105,"genre":"techno","bpm":130,"steps":16,"sounds":["bass","clap","openHat","shaker","revHat","subDrop"],"fresh":["revHat","subDrop"],"note":"its got good bones but its a little borning"}
+{"date":"2026-09-05","vote":"bad","seed":3540257181,"genre":"dnb","bpm":172,"steps":16,"sounds":["bass","openHat","smack","tamb"],"fresh":["smack","tamb"],"note":"bad with the jingle its annoying"}
+{"date":"2026-09-06","vote":"good","seed":604141145,"genre":"drill","bpm":142,"steps":16,"sounds":["bass","sub","smack","maraca"],"fresh":["smack","maraca"]}
+{"date":"2026-09-07","vote":"good","seed":1582849221,"genre":"boombap","bpm":90,"steps":16,"sounds":["bass","snare","hat","rim"],"fresh":[]}
+{"date":"2026-09-08","vote":"good","seed":3701978654,"genre":"disco","bpm":120,"steps":16,"sounds":["bass","hat","openHat","smack"],"fresh":["smack"],"note":"This is flames. Fantastic"}
+{"date":"2026-09-09","vote":"bad","seed":385719435,"genre":"trap","bpm":140,"steps":16,"sounds":["bass","hat","lead","brush"],"fresh":["brush"],"note":"bad use of brush"}
+{"date":"2026-09-10","vote":"good","seed":2136936161,"genre":"house","bpm":124,"steps":16,"sounds":["bass","clap","tamb","cabasa","impact"],"fresh":["tamb","cabasa","impact"],"note":"good stuff ehre"}
+{"date":"2026-09-11","vote":"good","seed":1158228085,"genre":"techno","bpm":130,"steps":16,"sounds":["bass","hat","brush","chime","impact","tomRun"],"fresh":["brush","chime","impact","tomRun"],"note":"chimes too loud and overwhelming but its good placement here"}
+{"date":"2026-09-12","vote":"good","seed":179520009,"genre":"dnb","bpm":172,"steps":16,"sounds":["bass","shaker","smack","reese"],"fresh":["smack","reese"]}
+{"date":"2026-09-13","vote":"meh","seed":3495787420,"genre":"drill","bpm":142,"steps":16,"sounds":["snare","punch","maraca","chime"],"fresh":["punch","maraca","chime"],"note":"chimes too loud and overwhelking but good placement"}
+{"date":"2026-09-14","vote":"meh","seed":2517079344,"genre":"boombap","bpm":90,"steps":16,"sounds":["bass","snare","hat","ride"],"fresh":[]}
+{"date":"2026-09-15","vote":"good","seed":1538371268,"genre":"disco","bpm":120,"steps":16,"sounds":["bass","clap","chord","cabasa"],"fresh":["cabasa"]}
+{"date":"2026-09-16","vote":"good","seed":559663192,"genre":"trap","bpm":140,"steps":16,"sounds":["clap","sub","punch","maraca"],"fresh":["punch","maraca"]}
+{"date":"2026-09-17","vote":"good","seed":3875922411,"genre":"house","bpm":124,"steps":16,"sounds":["bass","openHat","chord","brush","tomRun"],"fresh":["brush","tomRun"]}
+{"date":"2026-09-18","vote":"good","seed":1376649795,"genre":"techno","bpm":130,"steps":16,"sounds":["bass","shaker","brush","roll","cabasa","hatFill"],"fresh":["brush","roll","cabasa","hatFill"]}
+{"date":"2026-09-19","vote":"good","seed":397949911,"genre":"dnb","bpm":172,"steps":16,"sounds":["hat","clap","openHat","punch"],"fresh":["punch"]}
+{"date":"2026-09-20","vote":"good","seed":3985998269,"genre":"drill","bpm":142,"steps":16,"sounds":["bass","snare","hat","sub"],"fresh":[]}
+{"date":"2026-09-22","vote":"bad","seed":2028590309,"genre":"disco","bpm":120,"steps":16,"sounds":["bass","clap","openHat","bell"],"fresh":["bell"],"note":"dont love bell used like this"}
+{"date":"2026-09-23","vote":"good","seed":1049882233,"genre":"trap","bpm":140,"steps":16,"sounds":["bass","snare","maraca","cabasa"],"fresh":["maraca","cabasa"]}
+{"date":"2026-09-24","vote":"good","seed":3605863278,"genre":"house","bpm":124,"steps":16,"sounds":["clap","lead","thud","cabasa"],"fresh":["thud","cabasa"]}
+{"date":"2026-09-25","vote":"good","seed":2627155202,"genre":"techno","bpm":130,"steps":16,"sounds":["bass","snare","openHat","maraca","whoosh","subDrop"],"fresh":["maraca","whoosh","subDrop"]}
+{"date":"2026-09-26","vote":"meh","seed":1648447126,"genre":"dnb","bpm":172,"steps":16,"sounds":["bass","hat","tom","brush"],"fresh":["brush"],"note":"this many brushes doesnt sound great"}
+{"date":"2026-09-27","vote":"good","seed":669739050,"genre":"drill","bpm":142,"steps":16,"sounds":["snare","openHat","punch","maraca"],"fresh":["punch","maraca"]}
+{"date":"2026-09-28","vote":"good","seed":3225720095,"genre":"boombap","bpm":90,"steps":16,"sounds":["hat","clap","ride","punch"],"fresh":["punch"]}
+{"date":"2026-09-29","vote":"good","seed":2247012019,"genre":"disco","bpm":120,"steps":16,"sounds":["bass","snare","openHat","bongo"],"fresh":["bongo"]}
+{"date":"2026-09-30","vote":"bad","seed":2793931297,"genre":"trap","bpm":140,"steps":16,"sounds":["snare","shaker","thud","chime"],"fresh":["thud","chime"],"note":"chime sounds like random noises here its not great"}
+{"date":"2026-10-01","vote":"bad","seed":4146113372,"genre":"disco","bpm":120,"steps":16,"sounds":["clap","openHat","thud","organ","subDrop"],"fresh":["thud","organ","subDrop"],"note":"organ needs some love. Maybe turn it into a multi cell that plays a few notes cause this is not working"}
+{"date":"2026-10-02","vote":"good","seed":3167405296,"genre":"trap","bpm":140,"steps":16,"sounds":["bass","snare","hat","lead","noiseWash","tomRun"],"fresh":["noiseWash","tomRun"]}
+{"date":"2026-10-03","vote":"good","seed":2188705412,"genre":"house","bpm":124,"steps":16,"sounds":["clap","openHat","clave","thud"],"fresh":["thud"]}
+{"date":"2026-10-04","vote":"good","seed":449710970,"genre":"techno","bpm":130,"steps":16,"sounds":["bass","rim","brush","maraca"],"fresh":["brush","maraca"]}
+{"date":"2026-10-05","vote":"good","seed":3765970189,"genre":"dnb","bpm":172,"steps":16,"sounds":["bass","snare","hat","crash"],"fresh":[]}
+{"date":"2026-10-06","vote":"good","seed":2787270305,"genre":"drill","bpm":142,"steps":16,"sounds":["bass","lead","brush","maraca"],"fresh":["brush","maraca"]}
+{"date":"2026-10-07","vote":"good","seed":1808562229,"genre":"boombap","bpm":90,"steps":16,"sounds":["bass","hat","pluck","smack"],"fresh":["smack"]}
+{"date":"2026-10-08","vote":"good","seed":1590140519,"genre":"disco","bpm":120,"steps":16,"sounds":["hat","clap","openHat","thud","impact"],"fresh":["thud","impact"]}
+{"date":"2026-10-09","vote":"bad","seed":611432443,"genre":"trap","bpm":140,"steps":16,"sounds":["bass","snare","shaker","riser","chime","whoosh"],"fresh":["riser","chime","whoosh"],"note":"chime too overwhelming sound wise. Itd be nice to hear keys or organ here not always chime."}
+{"date":"2026-10-10","vote":"meh","seed":1649812671,"genre":"house","bpm":124,"steps":16,"sounds":["bass","clap","openHat","ride"],"fresh":[],"note":"i think ring is a bit too common"}
+{"date":"2026-10-11","vote":"meh","seed":2628520747,"genre":"techno","bpm":130,"steps":16,"sounds":["bass","snare","hat","rim"],"fresh":[],"note":"I think this could do with more concentrated knocks"}
+{"date":"2026-10-12","vote":"bad","seed":3987372006,"genre":"dnb","bpm":172,"steps":16,"sounds":["bass","brush","tamb","cabasa"],"fresh":["brush","tamb","cabasa"]}
+{"date":"2026-10-13","vote":"good","seed":671112787,"genre":"drill","bpm":142,"steps":16,"sounds":["bass","snare","hat","cabasa"],"fresh":["cabasa"]}
+{"date":"2026-10-14","vote":"good","seed":2029955854,"genre":"boombap","bpm":90,"steps":16,"sounds":["clap","tom","shaker","thud"],"fresh":["thud"]}
+{"date":"2026-10-15","vote":"good","seed":3008663930,"genre":"disco","bpm":120,"steps":16,"sounds":["bass","clap","openHat","clave","subDrop"],"fresh":["subDrop"]}
+{"date":"2026-10-16","vote":"bad","seed":72547894,"genre":"trap","bpm":140,"steps":16,"sounds":["clap","sub","thud","maraca","downer","whoosh"],"fresh":["thud","maraca","downer","whoosh"],"note":"something here just ist wokring well"}
+{"date":"2026-10-17","vote":"good","seed":1051247778,"genre":"house","bpm":124,"steps":16,"sounds":["clap","openHat","clave","thud"],"fresh":["thud"]}
+{"date":"2026-10-18","vote":"good","seed":2410099037,"genre":"techno","bpm":130,"steps":16,"sounds":["bass","hat","sub","smack"],"fresh":["smack"]}
+{"date":"2026-10-19","vote":"good","seed":3388807113,"genre":"dnb","bpm":172,"steps":16,"sounds":["hat","clap","thud","reese"],"fresh":["thud","reese"]}
+{"date":"2026-10-20","vote":"good","seed":182623752,"genre":"drill","bpm":142,"steps":16,"sounds":["snare","shaker","sub","thud"],"fresh":["thud"]}
+{"date":"2026-10-21","vote":"meh","seed":3498882971,"genre":"boombap","bpm":90,"steps":16,"sounds":["bass","snare","ride","maraca"],"fresh":["maraca"]}
+{"date":"2026-10-22","vote":"good","seed":2520174895,"genre":"disco","bpm":120,"steps":16,"sounds":["bass","clap","chord","cabasa"],"fresh":["cabasa"]}
+{"date":"2026-10-23","vote":"bad","seed":1541466819,"genre":"trap","bpm":140,"steps":16,"sounds":["bass","snare","roll","tamb","chime","tomRun"],"fresh":["roll","tamb","chime","tomRun"],"note":"baddd chimes badddd"}

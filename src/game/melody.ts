@@ -169,8 +169,10 @@ export function makeMelody(genre: Genre, steps: number, seed: number): MelodyRes
   return (soundId, step) => {
     // The Sub isn't a walking line — it's a fixed low root anchor. Hand it the
     // genre root one octave below the Bass so it reinforces the key everywhere
-    // instead of clashing against non-A genres.
-    if (soundId === "sub") return noteHz(key.root, key.scale, -1, 0);
+    // instead of clashing against non-A genres. The subDrop wobble bass shares that
+    // root so its resonant harmonics stay in key too.
+    if (soundId === "sub" || soundId === "subDrop")
+      return noteHz(key.root, key.scale, -1, 0);
     const role = MELODIC_ROLE[soundId];
     if (!role) return undefined;
     const contour = contours[role];

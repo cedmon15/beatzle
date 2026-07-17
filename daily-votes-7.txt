@@ -1,0 +1,1 @@
+# Daily Lab votes — one JSON record per date; updated by the dev-only Daily Lab.

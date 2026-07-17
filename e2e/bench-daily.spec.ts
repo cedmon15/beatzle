@@ -1,5 +1,9 @@
 import { test, expect } from "@playwright/test";
-import { gotoDaily, stepCells } from "./bench-helpers";
+import {
+  gotoDaily,
+  placeExactFirstDailyRow,
+  stepCells,
+} from "./bench-helpers";
 
 // Benchmark: the Daily Puzzle loop — the game's headline mode. Opens straight to
 // the grid, feeds back a per-attempt match %, exhausts three tries into the full
@@ -28,6 +32,47 @@ test("a non-final attempt reports a match percentage", async ({ page }) => {
   await expect(tip).toContainText(/%\s*match/i);
 });
 
+test("a non-final attempt marks exact and incorrect instrument rows", async ({
+  page,
+}) => {
+  await gotoDaily(page);
+  await placeExactFirstDailyRow(page);
+  await page.getByRole("button", { name: /check it/i }).click();
+
+  const grid = page.locator('[data-tour="grid"]');
+  await expect(grid.locator(".grid__label").first()).toHaveAttribute(
+    "data-row-result",
+    "correct",
+  );
+  await expect(
+    grid.locator('.grid__label[data-row-result="incorrect"]').first(),
+  ).toBeVisible();
+
+  const tip = page.locator(".attempt-tip");
+  await expect(tip).toContainText(/green = row correct/i);
+  await expect(tip).toContainText(/red = row needs changes/i);
+
+  // Editing dismisses the popup, but the prior verdict remains until the next Check.
+  await grid
+    .locator(".grid__row")
+    .first()
+    .locator(".cell:not(.cell--on):not(.cell--spacer)")
+    .first()
+    .click();
+  await expect(tip).not.toBeVisible();
+  await expect(grid.locator(".grid__label").first()).toHaveAttribute(
+    "data-row-result",
+    "correct",
+  );
+
+  // Submitting the edited lane replaces the retained verdict with its new result.
+  await page.getByRole("button", { name: /check it/i }).click();
+  await expect(grid.locator(".grid__label").first()).toHaveAttribute(
+    "data-row-result",
+    "incorrect",
+  );
+});
+
 test("three tries open the full result modal with share + remix", async ({
   page,
 }) => {
@@ -49,6 +94,14 @@ test("three tries open the full result modal with share + remix", async ({
   await expect(result.getByRole("button", { name: /^share$/i })).toBeVisible();
   await expect(result.getByRole("button", { name: /^remix$/i })).toBeVisible();
   await expect(result.getByRole("button", { name: /keep playing/i })).toBeVisible();
+  const feedbackGrids = result.locator(".result__feedback-wrap");
+  await expect(
+    feedbackGrids.first().locator(".grid__label[data-row-result]").first(),
+  ).toBeVisible();
+  // The target is reference-only; semantic labels describe the submitted beat.
+  await expect(
+    feedbackGrids.nth(1).locator(".grid__label[data-row-result]"),
+  ).toHaveCount(0);
 });
 
 test("keep playing returns to an editable grid and re-check reopens results", async ({

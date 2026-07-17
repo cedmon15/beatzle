@@ -58,14 +58,19 @@ const SOUND_ROLE: Record<SoundId, Role> = {
   gong: "cymbal",
   bell: "ride",
   reese: "bass",
-  keys: "stab",
-  organ: "stab",
+  // Keys moved stab → lead (daily-votes): keys was loved while Lead "appeared too
+  // much", so keys now substitutes for Lead as a moving melodic line (its melody
+  // contour was already "lead" in melody.ts). See DAILY_ROLE_ALIASES / gates.
+  // Keys and Organ share the lead slot — same role so dailies reskin between them.
+  keys: "lead",
+  organ: "lead",
   chime: "lead",
   zap: "accent",
   // Phrase FX stay sparse so their longer audio does not overwhelm a beat.
   downer: "cymbal",
   revHat: "accent",
-  impact: "accent",
+  // Daily-votes ask: Impact plays like Crack — a backbeat, not a sparse accent FX.
+  impact: "backbeat",
   whoosh: "accent",
   subDrop: "sub",
   hatFill: "perc", // span-2 accelerating hat fill
@@ -87,11 +92,12 @@ const SOUND_DENSITY: Record<SoundId, number> = {
   shaker: 0.5,
   openHat: 0.7,
   tom: 0.6,
-  rim: 0.7,
+  rim: 0.85, // Knock: high density so it clusters into concentrated runs (daily-votes)
   crash: 0.4,
   pluck: 0.55, // Bass: a moving bassline, moderately busy
   chord: 0.3, // Stab: sparse chordal pad
-  lead: 0.6, // Lead: a melodic line, fairly busy
+  // daily-votes-6: "4 leads ruin it" / Lead 83% neg — keep the rare phrase sparse.
+  lead: 0.3,
   ride: 0.8, // a steady timekeeper, so fairly busy within its role
   clave: 0.5,
   sub: 0.7,
@@ -116,17 +122,19 @@ const SOUND_DENSITY: Record<SoundId, number> = {
   clank: 0.45,
   china: 0.4,
   gong: 0.3, // dramatic, sparse bar-start colour
-  bell: 0.5, // sparse: a pitched bell rings, so keep it to the quarter-note pulse (below the busy-offbeat gate), never all 8 eighths
+  // daily-votes-5: "too much bell its dominating" — stay on the quarter pulse, fewer hits.
+  bell: 0.35,
   reese: 0.55, // a moving bassline
-  keys: 0.35, // sparse chordal stabs
-  organ: 0.3,
+  // Multi-cell arpeggio (span 4): lower density so ~1–2 riffs/bar land (daily-votes-5).
+  keys: 0.35,
+  organ: 0.35, // same density as keys — they share the slot
   chime: 0.5,
-  zap: 0.3, // sparse FX accent
+  zap: 0.8, // high density so it lands as a concentrated burst, not 2 lone blips (daily-votes)
   // Phrase FX: low density so one placement on a 32-step grid scores near ideal
   // (e.g. cymbal 0.1 × 0.3 × 32 ≈ 1 onset — same calibration as riser/roll).
   downer: 0.3,
   revHat: 0.35,
-  impact: 0.35,
+  impact: 0.9, // backbeat density (like Smack) — lands on 2&4 / half-time 3
   whoosh: 0.35,
   subDrop: 0.3,
   hatFill: 0.35,
@@ -147,6 +155,9 @@ export const SOUND_SPAN: Partial<Record<SoundId, number>> = {
   roll: 4, // beat-long snare buzz roll (fill/build)
   hatFill: 2, // accelerating closed-hat fill
   tomRun: 4, // descending tom fill
+  // Keys + organ share a beat-long arpeggio footprint (matches 4-step playback).
+  keys: 4,
+  organ: 4,
 };
 /** Cells a single note of this sound occupies (1 for ordinary one-step sounds). */
 export function spanOf(id: SoundId): number {
@@ -168,6 +179,8 @@ const SOUND_DURATION_STEPS: Partial<Record<SoundId, number>> = {
   whoosh: 2,
   subDrop: 4,
   noiseWash: 4,
+  keys: 4, // beat-long arpeggio — span matches playback
+  organ: 4,
 };
 
 /** Steps of audio produced by one note; multi-cell sounds fill their footprint. */
@@ -188,20 +201,41 @@ export function durationStepsOf(id: SoundId): number {
  * generateDailyPattern). Kept DOM-free like the rest of this module.
  */
 const SPICE_FX_ONSETS: Partial<Record<SoundId, number[]>> = {
-  roll: [8, 12], // snare fill resolving into beat 4 / the next "1" (back half only)
+  // daily-votes-6: onset at 12 read "bad at the end" / "out of place" — resolve into beat 4.
+  roll: [8],
   tomRun: [0, 4, 8, 12], // descending tom groove can anchor any beat
   hatFill: [4, 6, 10, 12, 14], // bright hat ornament — rolls sit anywhere
-  riser: [8, 12], // a build resolves on a strong beat
-  downer: [0, 8, 12], // a fall lands on a beat (a drop) or sweeps the turnaround
-  subDrop: [0, 8], // a bass drop arrives on a strong beat
+  // Phrase sweeps: strong-beat homes so we can stack 2–3 in one bar without
+  // changing how often the voice appears in a kit (daily-votes-3 ask).
+  riser: [0, 4, 8, 12],
+  downer: [0, 4, 8, 12],
+  subDrop: [0, 4, 8, 12],
   noiseWash: [0, 8], // sustained air over a half-bar
-  impact: [0, 8, 12], // a section-marker boom on a strong beat / turnaround
+  // Impact is no longer a spice-FX placer — it uses the backbeat role (like Crack).
   whoosh: [2, 6, 10, 14], // offbeat ear-candy sweep on any "&"
-  revHat: [6, 10, 14], // reverse-hat pickup into beat 3, 4, or the "1"
+  // daily-votes-5: onset at 6 (into beat 3) read "off"; keep pickups into 4 / the "1".
+  revHat: [10, 14],
 };
+
+/** Fast genres where multi-hit spice FX overwhelm (daily-votes-5: 2 tom runs / 2 risers). */
+const FAST_FX_GENRES: Genre[] = ["trap", "drill", "dnb"];
 
 /** Spice voices loose enough to place a second hit from their set (ornament feel). */
 const SPICE_FX_ORNAMENT = new Set<SoundId>(["hatFill", "tomRun", "whoosh", "revHat"]);
+
+/**
+ * Phrase sweeps that should often fire more than once when present (daily-votes-3):
+ * multiple risers / downers / sub drops in one bar. Frequency of appearing in the
+ * kit is unchanged — only the hit count when they do.
+ */
+const SPICE_FX_PHRASE_MULTI = new Set<SoundId>(["riser", "downer", "subDrop"]);
+/** Chance a phrase-multi FX places a second hit (after the first is locked in). */
+const PHRASE_MULTI_SECOND_PROB = 0.72;
+/** Chance it also places a third hit when the pool still has a free home. */
+const PHRASE_MULTI_THIRD_PROB = 0.35;
+// daily-votes-6: riser multi can read as a "zipper" — allow it, but much rarer than downer/subDrop.
+const RISER_MULTI_SECOND_PROB = 0.28;
+const RISER_MULTI_THIRD_PROB = 0.08;
 
 /**
  * Extra crowding weight a backbeat (snare/clap/…) column carries when a spice FX
@@ -268,6 +302,9 @@ function placeRole(
   // be written in familiar 16th-note terms and still scale to 4/8-step levels.
   const at = (p16: number) => Math.round((p16 / 16) * steps);
   const wide = steps >= 16; // 16th-note detail only reads on the full grid
+  // Daily-votes lock: cleaner trap/drill ghosts (kick-clean / clean-lowend won).
+  const gp = (p: number) => Math.min(1, Math.max(0, p * 0.6));
+  const fastGenre = genre === "dnb" || genre === "house" || genre === "techno";
 
   switch (role) {
     case "kick": {
@@ -286,16 +323,17 @@ function placeRole(
           maybe(arr, b * 3, 0.25, rng);
         }
       } else if (genre === "trap") {
-        maybe(arr, e * 3, 0.6, rng);
-        maybe(arr, b * 2 + e, 0.5, rng);
-        maybe(arr, b * 3, 0.4, rng);
-        if (wide) maybe(arr, at(13), 0.3, rng); // 808-style ghost kick
+        maybe(arr, e * 3, gp(0.6), rng);
+        maybe(arr, b * 2 + e, gp(0.5), rng);
+        maybe(arr, b * 3, gp(0.4), rng);
+        // Tail damp (daily-votes lock): skip the bar-end ghost kick so columns
+        // 13–15 don't pile up and sound "accidental".
       } else if (genre === "drill") {
         // drill: trap-adjacent but darker — the kick slides with the 808 around
         // beat 3 and pushes into the "a of 4".
-        maybe(arr, b * 2 + e, 0.6, rng); // the "and of 3"
-        maybe(arr, b * 3, 0.45, rng); // beat 4
-        if (wide) maybe(arr, at(13), 0.35, rng); // sliding ghost kick on the "a of 4"
+        maybe(arr, b * 2 + e, gp(0.6), rng); // the "and of 3"
+        maybe(arr, b * 3, gp(0.45), rng); // beat 4
+        // Tail damp: no sliding ghost on the "a of 4".
       } else if (genre === "dnb") {
         // breakbeat two-step: the kick on the "and of 3" is what makes it a break.
         set(arr, b * 2 + e);
@@ -310,9 +348,19 @@ function placeRole(
     }
 
     case "backbeat": {
+      // Soft backbeat colour (Brush, density < 0.8): always a clean 2 & 4 in every
+      // genre. daily-votes: brush's "good" shape was almost always this exact 2-hit
+      // on 2 & 4; the generic rules made it a lone half-time hit in trap/drill
+      // ("only one brush sounds off") or a 4-hit ghost pile in fast dnb ("noise").
+      // Snare/clap/smack (density ≥ 0.8) keep their genre-specific placement below.
+      if (density < 0.8) {
+        set(arr, b); // beat 2
+        set(arr, b * 3); // beat 4
+        break;
+      }
       if (genre === "trap" || genre === "drill") {
         set(arr, b * 2); // half-time snare/clap on beat 3
-        maybe(arr, b * 3 + e, 0.2, rng); // optional displaced ghost
+        // Tail damp (daily-votes lock): no displaced bar-end ghost.
       } else if (genre === "dnb") {
         // amen-style break: 2 & 4 with a displaced ghost snare for the broken feel.
         set(arr, b);
@@ -339,12 +387,18 @@ function placeRole(
       }
       if (
         (genre === "trap" || genre === "drill" || genre === "dnb") &&
-        wide &&
-        rng() < 0.6
+        wide
       ) {
-        // hi-hat roll: fill one random beat with 16ths (trap/drill/dnb fast feel)
-        const rollStart = Math.floor(rng() * 4) * b;
-        for (let i = rollStart; i < rollStart + b; i++) set(arr, i);
+        // Hi-hat roll: fill one random beat with 16ths for the fast trap/drill/dnb
+        // feel. daily-votes: the "good" drills almost all had this roll burst and
+        // the "boring" ones were plain 8ths, so drill leans on it hard; trap a bit
+        // more. dnb is dropped to 0.3 — at 172 it's already dense and the roll kept
+        // colliding with a Roll FX / the break ("too busy when this fast").
+        const rollProb = genre === "drill" ? 0.85 : genre === "trap" ? 0.7 : 0.3;
+        if (rng() < rollProb) {
+          const rollStart = Math.floor(rng() * 4) * b;
+          for (let i = rollStart; i < rollStart + b; i++) set(arr, i);
+        }
       }
       if (genre === "house" && wide) {
         // pumping house feel: thin some on-beat hats so the offbeats lead.
@@ -357,7 +411,10 @@ function placeRole(
       }
       // A low-density keep-time voice (e.g. shaker under a hat) drops to the
       // offbeats so the two layers interlock instead of doubling.
-      if (density < 0.6) {
+      // daily-votes-5: in techno, maraca (0.6) on relentless 16ths "dominates" —
+      // treat density < 0.65 as a secondary bright layer that interlocks instead.
+      const interlockCut = genre === "techno" ? 0.65 : 0.6;
+      if (density < interlockCut) {
         arr.fill(false);
         for (let i = e; i < steps; i += b) set(arr, i);
       }
@@ -365,6 +422,16 @@ function placeRole(
     }
 
     case "accent": {
+      // Concentrated accent (high density, e.g. Zap): a tight burst of consecutive
+      // 16ths on one beat. Votes: a lone pair of zaps feels "tacked on" and a
+      // spread-out zap reads like an annoying timekeeper — clustering makes it a
+      // deliberate figure ("zaps closer together").
+      if (density >= 0.75 && wide) {
+        const startBeat = Math.floor(rng() * 3) * b; // beat 1-3 so the 3-run stays in bar
+        for (let k = 0; k < 3; k++) set(arr, startBeat + k);
+        if (requirePresence || rng() < 0.5) set(arr, b * 3 + e); // late offbeat tag
+        break;
+      }
       if (genre === "house" || genre === "disco") {
         for (let i = e; i < steps; i += b) set(arr, i); // open hat on every offbeat
       } else if (genre === "techno") {
@@ -376,9 +443,10 @@ function placeRole(
           for (let i = e; i < steps; i += b) set(arr, i);
         }
       } else if (requirePresence) {
-        // Anchor beat-4 offbeat first, then optional secondary colour.
-        set(arr, b * 3 + e);
-        maybe(arr, b + e, 0.25, rng);
+        // Tail damp (daily-votes lock): anchor the "and of 2" so the accent
+        // doesn't pile onto the bar-end with other ghosts.
+        set(arr, b + e);
+        maybe(arr, b * 3 + e, 0.25, rng);
       } else {
         maybe(arr, b * 3 + e, 0.5, rng);
         maybe(arr, b + e, 0.25, rng);
@@ -403,6 +471,21 @@ function placeRole(
       shuffle(cand, rng);
       const cap = Math.max(1, Math.round(cand.length * 0.4 * density));
       for (let k = 0; k < cap; k++) set(arr, cand[k]);
+      // Concentrated perc (high density, e.g. Knock/rim): on top of the scatter,
+      // drop a tight run of consecutive 16ths just off a beat so knocks cluster
+      // instead of feeling sprinkled ("more concentrated knocks"). Only in genres
+      // that already ride 16ths so it stays on-grid.
+      if (
+        density >= 0.8 &&
+        wide &&
+        (genre === "trap" ||
+          genre === "drill" ||
+          genre === "techno" ||
+          genre === "dnb")
+      ) {
+        const startBeat = Math.floor(rng() * 3) * b;
+        for (let k = 1; k < 4; k++) set(arr, startBeat + k); // skip the downbeat itself
+      }
       break;
     }
 
@@ -457,14 +540,13 @@ function placeRole(
 
     case "lead": {
       set(arr, 0); // start the phrase on beat 1
-      for (const s of [b, b * 2, b * 3]) maybe(arr, s, 0.5, rng); // chord tones on beats
-      // a melodic line: offbeat eighths, plus 16ths for the busier genres.
+      // daily-votes-6: "the 4 leads ruin it" — fewer on-beat chord tones + leaner offbeats.
+      for (const s of [b, b * 2, b * 3]) maybe(arr, s, 0.35, rng);
       const cand: number[] = [];
       for (let i = e; i < steps; i += e) if (i % b !== 0) cand.push(i);
-      if (wide && (genre === "trap" || genre === "drill" || genre === "dnb"))
-        for (let i = 1; i < steps; i += 2) if (!cand.includes(i)) cand.push(i);
+      // Skip dense 16th sprinkles — those piled into the "4 leads" complaint.
       shuffle(cand, rng);
-      const cap = Math.max(1, Math.round(cand.length * 0.5 * density));
+      const cap = Math.max(1, Math.round(cand.length * 0.35 * density));
       for (let k = 0; k < cap; k++) set(arr, cand[k]);
       break;
     }
@@ -472,9 +554,15 @@ function placeRole(
     case "ride": {
       set(arr, 0); // bar-start ping anchor
       for (let i = 0; i < steps; i += b) set(arr, i); // steady quarter-note ride
-      if (density >= 0.7) {
-        // Busy ride fills in the offbeat eighths for a "ting-a-ting" shimmer.
+      // Daily-votes lock: busy "ting-a-ting" only in slow genres — Ring was rated
+      // annoying at house/dnb/techno tempos, fine in boombap/disco.
+      if (density >= 0.7 && !fastGenre) {
         for (let i = e; i < steps; i += b) maybe(arr, i, 0.7, rng);
+      }
+      // daily-votes-5: sparse bell (density ~0.35) dominated with 4 quarters —
+      // keep only 1 & 3 so it accents without ringing every beat.
+      if (density < 0.4) {
+        for (let i = b; i < steps; i += b * 2) set(arr, i, false);
       }
       if (genre === "boombap") {
         // Swung feel: drop the occasional offbeat so the ride lopes, not marches.
@@ -500,13 +588,13 @@ function placeRole(
       set(arr, 0); // the sub always anchors the low end on beat 1
       if (genre === "trap") {
         // 808 glide: the sub follows the kick's syncopation into beat 3.
-        maybe(arr, b * 2 + e, 0.6, rng);
-        if (wide) maybe(arr, at(11), 0.4, rng);
+        maybe(arr, b * 2 + e, gp(0.6), rng);
+        if (wide) maybe(arr, at(11), gp(0.4), rng);
       } else if (genre === "drill") {
         // drill's signature sliding 808: busier than trap, moving across beats 3-4.
-        maybe(arr, b * 2 + e, 0.7, rng);
-        maybe(arr, b * 3, 0.4, rng);
-        if (wide) maybe(arr, at(11), 0.5, rng);
+        maybe(arr, b * 2 + e, gp(0.7), rng);
+        maybe(arr, b * 3, gp(0.4), rng);
+        if (wide) maybe(arr, at(11), gp(0.5), rng);
       } else if (genre === "dnb") {
         set(arr, b * 2 + e); // tracks the two-step kick
       } else if (
@@ -574,17 +662,23 @@ function snapSpanLane(lane: boolean[], span: number): boolean[] {
  * than fusing onto an already-occupied beat — e.g. an Impact stacking on the
  * backbeat reads as one muddy clap, not a section marker. `occ[i]` is how many
  * other voices already hit step i; ties among equally-free onsets break by seed,
- * so the position still varies day to day. For the ornament voices we sometimes
- * add a second hit (the next-least-crowded onset). Always yields at least one hit.
+ * so the position still varies day to day. Ornament voices sometimes add a second
+ * hit; phrase-multi voices (riser/downer/subDrop) often add 2–3 hits spaced so
+ * their long audio tails don't overlap — except in fast genres (trap/drill/dnb)
+ * where multi-hits overwhelm (daily-votes-5). Always yields at least one hit.
  */
 function placeFxLane(
   id: SoundId,
   steps: number,
   rng: Rng,
-  occ?: number[]
+  occ?: number[],
+  genre?: Genre
 ): boolean[] {
   const arr = row(steps);
   const span = spanOf(id);
+  // Audio length in steps — used to keep multi-hits from stacking on top of each
+  // other (riser/downer/subDrop ring for ~4 steps even though they occupy 1 cell).
+  const audioSteps = durationStepsOf(id);
   const candidates = Array.from(
     new Set(
       (SPICE_FX_ONSETS[id] ?? [])
@@ -607,9 +701,43 @@ function placeFxLane(
   // wins, with the seeded order breaking ties within a crowding tier.
   shuffle(candidates, rng);
   candidates.sort((a, b) => crowd(a) - crowd(b));
-  set(arr, candidates[0]);
-  if (SPICE_FX_ORNAMENT.has(id) && candidates.length > 1 && rng() < 0.35) {
-    set(arr, candidates[1]);
+
+  const placed: number[] = [];
+  // Phrase sweeps need ~half-bar gaps so two long tails don't smear into each other;
+  // ornaments just avoid their own short span footprint.
+  const minGap = SPICE_FX_PHRASE_MULTI.has(id)
+    ? Math.max(audioSteps, Math.floor(steps / 2))
+    : audioSteps;
+  const overlapsAudio = (onset: number): boolean =>
+    placed.some((p) => Math.abs(p - onset) < minGap);
+
+  const takeNext = (): boolean => {
+    const next = candidates.find((c) => !placed.includes(c) && !overlapsAudio(c));
+    if (next === undefined) return false;
+    set(arr, next);
+    placed.push(next);
+    return true;
+  };
+
+  takeNext(); // always at least one
+
+  // daily-votes-5: at trap/drill/dnb tempos, a second tom-run / riser / hat-fill
+  // overwhelms — keep one hit max in those genres.
+  const singleHitOnly = genre !== undefined && FAST_FX_GENRES.includes(genre);
+  if (!singleHitOnly) {
+    if (SPICE_FX_PHRASE_MULTI.has(id)) {
+      // Riser multi is rarer (zipper complaint); downer/subDrop keep the higher rates.
+      const secondP = id === "riser" ? RISER_MULTI_SECOND_PROB : PHRASE_MULTI_SECOND_PROB;
+      const thirdP = id === "riser" ? RISER_MULTI_THIRD_PROB : PHRASE_MULTI_THIRD_PROB;
+      if (rng() < secondP) takeNext();
+      if (rng() < thirdP) takeNext();
+    } else if (
+      SPICE_FX_ORNAMENT.has(id) &&
+      candidates.length > 1 &&
+      rng() < 0.35
+    ) {
+      takeNext();
+    }
   }
   return arr;
 }
@@ -647,6 +775,45 @@ export function generateDailyPattern(
     );
     pattern[id] = snapSpanLane(lane, spanOf(id));
   }
+  // Sub guard (daily-votes lock): two low sines on adjacent steps mask/clip each
+  // other. Drop a sub onset next to another kept sub or a kick — never silence
+  // the lane entirely (beat-1 anchor stays).
+  {
+    const kickHits = new Set<number>();
+    for (const id of Object.keys(pattern) as SoundId[]) {
+      if (SOUND_ROLE[id] !== "kick") continue;
+      pattern[id]!.forEach((on, i) => {
+        if (on) kickHits.add(i);
+      });
+    }
+    for (const id of Object.keys(pattern) as SoundId[]) {
+      if (SOUND_ROLE[id] !== "sub") continue;
+      const lane = pattern[id]!;
+      let remaining = lane.filter(Boolean).length;
+      let lastKept = -10;
+      for (let i = 0; i < lane.length; i++) {
+        if (!lane[i]) continue;
+        const nextToKick = kickHits.has(i - 1) || kickHits.has(i + 1);
+        const nextToSub = i - lastKept === 1;
+        if ((nextToKick || nextToSub) && remaining > 1) {
+          lane[i] = false;
+          remaining--;
+        } else {
+          lastKept = i;
+        }
+      }
+    }
+  }
+  // Impact tail guard (daily-votes): Impact is a heavy boom; a hit on the very last
+  // step (e.g. disco's beat-4 backbeat pickup at step 15) collides with the beat-1
+  // downbeat when the loop wraps and reads as "misplaced". Drop that final-step hit
+  // as long as Impact still sounds elsewhere.
+  {
+    const lane = pattern["impact" as SoundId];
+    if (lane && lane[steps - 1] && lane.filter(Boolean).length > 1) {
+      lane[steps - 1] = false;
+    }
+  }
   // Weighted occupancy: a backbeat column counts much heavier so a transient FX
   // avoids fusing onto the snare/clap (see FX_BACKBEAT_WEIGHT) before it avoids a
   // mere kick/hat stack.
@@ -658,7 +825,7 @@ export function generateDailyPattern(
     });
   }
   for (const id of fxIds) {
-    const lane = placeFxLane(id, steps, rng, occ);
+    const lane = placeFxLane(id, steps, rng, occ, genre);
     pattern[id] = lane;
     // Fold this FX into occupancy so a second (rare) FX also steers clear.
     lane.forEach((on, i) => {
