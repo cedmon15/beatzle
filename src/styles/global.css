@@ -2528,9 +2528,10 @@ button[data-tour].grid-layout-btn--scroll.tour-target--active {
   display: flex;
   flex-direction: column;
   box-shadow: var(--sh-lg);
-  /* Cap height so Match-it can sit under the grid on short desktop viewports
-     (1280×720) without burying Crack cells — body already scrolls internally. */
-  max-height: min(180px, calc(100dvh - 2 * var(--s-4)));
+  /* Grow to fit the step copy — a fixed cap turned every desktop/tablet card into
+     a 44px scroll box. The viewport is the only limit; placeCallout measures the
+     rendered height and re-docks the card so it still clears its target. */
+  max-height: calc(100dvh - 2 * var(--s-4));
   overflow: hidden;
 }
 .howto__top {
