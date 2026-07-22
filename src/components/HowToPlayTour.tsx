@@ -833,6 +833,9 @@ interface PlaceCalloutOpts {
   calloutBelow?: boolean;
   /** Extra space under the measured hole (Match it ↔ grid breathing room on phone). */
   extraBottomGap?: number;
+  /** Aim the bounce arrow at this control instead of the dock reference — desktop
+   *  Hear yours docks under the grid but must still point at Play yours. */
+  arrowRect?: TargetRect | null;
 }
 
 /** Pick a callout position that stays clear of the highlighted target. */
@@ -918,9 +921,20 @@ function placeCallout(
     } else {
       top = maxTop;
     }
+    const arrowTarget = opts.arrowRect ?? rect;
     const arrow =
-      rect && opts.pinArrow
-        ? resolveTourArrow(rect, top, left, cw, calloutH, vw, vh, arrowSize, opts)
+      arrowTarget && opts.pinArrow
+        ? resolveTourArrow(
+            arrowTarget,
+            top,
+            left,
+            cw,
+            calloutH,
+            vw,
+            vh,
+            arrowSize,
+            opts
+          )
         : null;
     return {
       top,
@@ -1568,6 +1582,14 @@ export function HowToPlayTour({
     const coverPlayTarget = Boolean(current.coverPlayTarget) && isMobile;
     const compactBottomDock =
       matchBottomDock || (tourCompactLayout && columnWithPlayLesson);
+    // Hear yours off phone: docking straight under Play yours parks the card on the
+    // step grid the step also spotlights. Dock under the grid instead — the slot
+    // Match it uses — and keep the arrow on Play yours. Phones keep coverPlayTarget
+    // (deliberately over Play the beat), which forceAbove handles below.
+    const playerDockBelowGrid =
+      !isMobile &&
+      effectiveTarget === "play-player" &&
+      Boolean(effectiveAlsoHighlight?.includes("grid-body"));
     // Measure the primary control only when also-lit regions are decorative spotlights
     // (Hear yours lights the grid too — unioning it aimed the arrow at empty cells).
     const measurePrimaryOnly =
@@ -1583,6 +1605,8 @@ export function HowToPlayTour({
             overlapStep,
             requiredIsolateSound
           ) ?? measureTarget("check", overlapStep, requiredIsolateSound)
+        : playerDockBelowGrid
+        ? measureTarget("grid-body", overlapStep, requiredIsolateSound)
         : compactBottomDock
         ? measureTarget(
             columnWithPlayLesson ? effectiveTarget : "grid-body",
@@ -1604,14 +1628,21 @@ export function HowToPlayTour({
         wide: useWideCallout,
         // Row-label step + short desktop Match-it: pin under the header.
         forceTop: effectiveTarget === "grid-labels" || matchTopDock,
-        // Phone Match-it / tall desktop Match-it / phone column+Play: bottom-dock.
-        forceBottom: compactBottomDock,
+        // Phone Match-it / tall desktop Match-it / phone column+Play / desktop
+        // Hear yours: bottom-dock under the grid.
+        forceBottom: compactBottomDock || playerDockBelowGrid,
+        // …but the bounce arrow stays on Play yours, not on the grid it docks under.
+        arrowRect: playerDockBelowGrid
+          ? measureTarget("play-player", overlapStep, requiredIsolateSound)
+          : undefined,
         // Mobile Hear yours: sit over Play the beat, arrow on Play yours.
         forceAbove: coverPlayTarget,
         // L3+ Match it: sit on Check it / Loop / Clear — leave Your kit clear.
         forceCover: matchCoverChrome,
-        // Match it (L1–L2): extra inset under the grid so the card never reads flush.
-        extraBottomGap: matchLocked && !matchCoverChrome ? 20 : 0,
+        // Match it (L1–L2) + desktop Hear yours: extra inset under the grid so the
+        // card never reads flush (and both steps dock in the same slot).
+        extraBottomGap:
+          (matchLocked && !matchCoverChrome) || playerDockBelowGrid ? 20 : 0,
         // Layout-toggle pins only before wrap; loop-marker pins for the whole step.
         pinArrow:
           current.pinArrow && (!layoutToggleLit || layoutTogglePhase),
