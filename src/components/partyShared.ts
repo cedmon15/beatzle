@@ -7,7 +7,7 @@ export function formatCountdown(seconds: number): string {
   return `${m}:${String(s).padStart(2, "0")}`;
 }
 
-/** A distinct hue per seat so a player's chips, dots, and duel tiles all match. */
+/** A distinct hue per seat so a player's chips, dots, and standings row all match. */
 export function seatColorFor(seat: number, n: number): string {
   return `hsl(${Math.round((seat * 360) / Math.max(1, n))} 70% 55%)`;
 }

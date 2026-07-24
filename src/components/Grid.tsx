@@ -5,8 +5,11 @@ import type { CellResult, Pattern, SoundId } from "../types";
 import { cellResultAt } from "../game/scoring";
 import { barSlotsFor } from "../game/grid";
 import { spanOf } from "../game/generator";
+import type { CellRef } from "../game/patternEdit";
+import type { StampMode } from "../hooks/useGridSelection";
 import { SOUNDS } from "../game/sounds";
 import { Cell } from "./Cell";
+import { GridSelectionLayer } from "./GridSelectionLayer";
 import { Shape } from "./Shape";
 
 // The step sequencer surface: one row per sound, one column per step. Used both
@@ -50,6 +53,46 @@ interface GridProps {
    * Defaults true so phone/result scroll layouts still track the playhead.
    */
   followPlayhead?: boolean;
+  /**
+   * Party heat voting: keep the phone-scroll overflow look (large cells) and let
+   * the playhead drive scrollLeft, but block user pan (wheel/touch) so the page
+   * still scrolls. Adds `grid-wrap--lock-scroll`.
+   */
+  lockScroll?: boolean;
+  /**
+   * Build grids only: arm the desktop marquee tool (drag a box to select shapes,
+   * then drag the box to move them / Ctrl+V to repeat them). Ignored on touch,
+   * on read-only grids, and in the stacked 8+8 layout, where a unit has no
+   * single bounding box.
+   */
+  selectable?: boolean;
+  /**
+   * Commit a marquee edit: write `cells` at an offset of `dRow` lanes / `dStep`
+   * steps. `"move"` (a drag) vacates the originals, `"copy"` (Ctrl+V) keeps
+   * them. Returning the cells actually written lets the block keep the selection.
+   */
+  onStampCells?: (
+    cells: CellRef[],
+    dRow: number,
+    dStep: number,
+    mode: StampMode,
+  ) => CellRef[] | void;
+  /** Delete on a live selection — turns those cells off. */
+  onClearCells?: (cells: CellRef[]) => void;
+  /**
+   * Ctrl+Z — walk back one grid edit. Returns the selection to restore, if the
+   * undone edit had one. Armed wherever the grid is editable on a fine pointer,
+   * including layouts where the marquee itself can't run.
+   */
+  onUndo?: () => CellRef[] | null | void;
+}
+
+/** Mouse-driven pointer with hover: the marquee is meaningless without one. */
+function hasFinePointer(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    window.matchMedia("(hover: hover) and (pointer: fine)").matches
+  );
 }
 
 const OVERFLOW_THRESHOLD = 28;
@@ -410,6 +453,11 @@ export function Grid({
   deferAutoSwipeHint = false,
   hidePhoneScrollChrome = false,
   followPlayhead = true,
+  lockScroll = false,
+  selectable = false,
+  onStampCells,
+  onClearCells,
+  onUndo,
 }: GridProps) {
   const gridRef = useRef<HTMLDivElement>(null);
   const swipeHintCancelRef = useRef<(() => void) | null>(null);
@@ -432,6 +480,7 @@ export function Grid({
   // than clip, and stacked splits into 16-step bars (barSlots/2) not 8+8.
   const wide = !mini && barSlots > 16;
   const [isWrapped, setIsWrapped] = useState(false);
+  const [finePointer, setFinePointer] = useState(hasFinePointer);
   // Versus multi-cell hover: which span group (`${id}:${onset}`) the mouse is
   // over, so every tile in that hold can light its shared capsule. null = none.
   const [hoverSpan, setHoverSpan] = useState<string | null>(null);
@@ -447,6 +496,7 @@ export function Grid({
       wrap.classList.remove(
         "grid-wrap--scroll",
         "grid-wrap--phone-scroll",
+        "grid-wrap--lock-scroll",
         "grid-wrap--overflow",
         "grid-wrap--at-start",
         "grid-wrap--at-end",
@@ -471,7 +521,8 @@ export function Grid({
       return;
     }
 
-    // Phone scroll mode: single row, horizontal scroll, sticky labels.
+    // Phone scroll mode: single row, large cells, horizontal overflow. lockScroll
+    // keeps that overflow look but clips the row so the page can still scroll.
     if (phoneLayout === "scroll") {
       const dismissSwipeHint = () => {
         window.clearTimeout(swipeHintTimerRef.current);
@@ -499,12 +550,13 @@ export function Grid({
       flushSync(() => setIsWrapped(false));
       grid.classList.remove("grid--wrap-8");
       wrap.classList.add("grid-wrap--scroll", "grid-wrap--phone-scroll");
+      wrap.classList.toggle("grid-wrap--lock-scroll", lockScroll);
       if (enteringScroll) wrap.scrollLeft = 0;
       // Always mark overflow — playhead follow + versus-result right-fades need the class.
       // hidePhoneScrollChrome only suppresses swipe-hint / scroll-edge chrome updates.
       syncScrollEdges(wrap);
-      // Tour tap-to-place (step 4) schedules its own bounce — avoid a double jiggle.
-      if (!hidePhoneScrollChrome && !deferAutoSwipeHint) {
+      // Locked voting rows stay clipped at scrollLeft 0 — no bounce hint.
+      if (!lockScroll && !hidePhoneScrollChrome && !deferAutoSwipeHint) {
         scheduleSwipeHint();
       }
 
@@ -517,20 +569,24 @@ export function Grid({
       // pointer still cancel the load-time swipe hint here.
       const onUserSwipe = () => dismissSwipeHint();
 
-      wrap.addEventListener("scroll", onScroll, { passive: true });
-      wrap.addEventListener("touchstart", onUserSwipe, { passive: true });
-      wrap.addEventListener("touchmove", onUserSwipe, { passive: true });
-      wrap.addEventListener("pointerdown", onUserSwipe);
+      if (!lockScroll) {
+        wrap.addEventListener("scroll", onScroll, { passive: true });
+        wrap.addEventListener("touchstart", onUserSwipe, { passive: true });
+        wrap.addEventListener("touchmove", onUserSwipe, { passive: true });
+        wrap.addEventListener("pointerdown", onUserSwipe);
+      }
       const ro = new ResizeObserver(() => {
         syncScrollEdges(wrap);
       });
       ro.observe(wrap);
       return () => {
         dismissSwipeHint();
-        wrap.removeEventListener("scroll", onScroll);
-        wrap.removeEventListener("touchstart", onUserSwipe);
-        wrap.removeEventListener("touchmove", onUserSwipe);
-        wrap.removeEventListener("pointerdown", onUserSwipe);
+        if (!lockScroll) {
+          wrap.removeEventListener("scroll", onScroll);
+          wrap.removeEventListener("touchstart", onUserSwipe);
+          wrap.removeEventListener("touchmove", onUserSwipe);
+          wrap.removeEventListener("pointerdown", onUserSwipe);
+        }
         ro.disconnect();
         clearScrollClasses();
         wrap.classList.remove("grid-wrap--swipe-hint");
@@ -565,6 +621,7 @@ export function Grid({
     sounds.length,
     forceWrap8,
     phoneLayout,
+    lockScroll,
     placementBlocked,
     deferAutoSwipeHint,
     hidePhoneScrollChrome,
@@ -574,10 +631,32 @@ export function Grid({
   // horizontally overflowing step grid, map vertical wheel to scrollLeft
   // (trackpad deltaX still wins when it's the dominant axis). Feature: versus
   // / phone-scroll desktop pan without shift-key or trackpad.
+  // lockScroll: block user pan only — playhead follow still drives scrollLeft.
   useEffect(() => {
     const grid = gridRef.current;
     const wrap = grid?.closest<HTMLElement>(".grid-wrap");
     if (!wrap) return;
+
+    if (lockScroll) {
+      // Kill native trackpad/shift-wheel horizontal pans so page scroll wins;
+      // leave vertical alone (overflow-y is hidden, so it chains to the page).
+      const onWheel = (e: WheelEvent) => {
+        const maxScroll = wrap.scrollWidth - wrap.clientWidth;
+        if (maxScroll <= OVERFLOW_THRESHOLD) return;
+        const dx = wheelDeltaPx(e, "x", wrap);
+        const dy = wheelDeltaPx(e, "y", wrap);
+        if (Math.abs(dx) > Math.abs(dy) && dx !== 0) e.preventDefault();
+      };
+      wrap.addEventListener("wheel", onWheel, { passive: false });
+      return () => wrap.removeEventListener("wheel", onWheel);
+    }
+
+    // While a pan is live the gesture belongs to the grid, edge or no edge (see
+    // the latch below). Long enough to bridge the gaps between mouse-wheel
+    // clicks and to ride out trackpad momentum; short enough that a deliberate
+    // second scroll a moment later still gets the page.
+    const LATCH_MS = 1000;
+    let latchUntil = 0;
 
     const onWheel = (e: WheelEvent) => {
       const maxScroll = wrap.scrollWidth - wrap.clientWidth;
@@ -585,26 +664,49 @@ export function Grid({
 
       const dx = wheelDeltaPx(e, "x", wrap);
       const dy = wheelDeltaPx(e, "y", wrap);
-      // Dominant axis: trackpad sideways uses deltaX; mouse wheel / vertical
-      // trackpad swipe uses deltaY → horizontal pan. Shift+wheel is already
-      // "horizontal intent" on mice (overflow-y is hidden, so we apply it).
-      const delta = Math.abs(dx) > Math.abs(dy) ? dx : dy;
-      if (delta === 0) return;
-
-      const next = Math.max(0, Math.min(maxScroll, wrap.scrollLeft + delta));
-      // At an edge in that direction — don't trap the page scroll.
-      if (next === wrap.scrollLeft) return;
-
-      e.preventDefault();
+      // Any wheel activity ends the load-time bounce hint.
       swipeHintCancelRef.current?.();
       swipeHintCancelRef.current = null;
-      // Instant: CSS scroll-behavior:smooth would ease every wheel tick.
-      wrap.scrollTo({ left: next, behavior: "auto" });
+
+      // Trackpad sideways / shift+wheel already report a dominant deltaX, and the
+      // browser scrolls this overflow row horizontally on its own — natively, with
+      // momentum and 1:1 tracking. Leave those alone (don't preventDefault, don't
+      // re-drive scrollLeft) so the feel matches plain native horizontal scroll.
+      // (overscroll-behavior-x: contain on the wrap keeps those from chaining.)
+      // We only step in for a vertical wheel (mouse / vertical trackpad, no
+      // sideways axis) to translate it into a horizontal pan.
+      if (Math.abs(dx) > Math.abs(dy)) return;
+      if (dy === 0) return;
+
+      const now = performance.now();
+      const panning = now < latchUntil;
+      const next = Math.max(0, Math.min(maxScroll, wrap.scrollLeft + dy));
+
+      if (next === wrap.scrollLeft) {
+        // Out of grid in this direction. Handing the wheel straight to the page
+        // here meant a pan that ran to the end threw the whole page down mid-
+        // flick. So the gesture stays latched to the grid: keep swallowing until
+        // the wheel goes quiet, then the next scroll is free to move the page.
+        // A gesture that STARTS at the edge was never a pan, so it passes
+        // through immediately and the page scrolls as usual.
+        if (panning) {
+          e.preventDefault();
+          latchUntil = now + LATCH_MS;
+        }
+        return;
+      }
+
+      e.preventDefault();
+      latchUntil = now + LATCH_MS;
+      // Assign directly for an instant 1:1 pan. scroll-behavior is auto on this
+      // wrap, so the pan never eases (smooth turned every wheel tick into a laggy,
+      // catch-up animation — the "super unresponsive" feel).
+      wrap.scrollLeft = next;
     };
 
     wrap.addEventListener("wheel", onWheel, { passive: false });
     return () => wrap.removeEventListener("wheel", onWheel);
-  }, [phoneLayout, isWrapped, forceWrap8, steps, sounds.length, wide]);
+  }, [phoneLayout, isWrapped, forceWrap8, lockScroll, steps, sounds.length, wide]);
 
   // How-to tour tap-to-place: two bounces then stop; any touch on the grid cancels.
   useLayoutEffect(() => {
@@ -682,11 +784,29 @@ export function Grid({
 
   useLayoutEffect(() => () => playheadScrollRef.current?.stop(), []);
 
+  // Plugging in a mouse (or a tablet leaving desktop mode) arms/disarms the marquee.
+  useEffect(() => {
+    if (!selectable) return;
+    const mq = window.matchMedia("(hover: hover) and (pointer: fine)");
+    const sync = () => setFinePointer(mq.matches);
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }, [selectable]);
+
   // The row is sized in slots, not steps. When stacked 8+8, the visible half is
   // half the bar (8 slots) so cells fit; otherwise the full bar's worth of slots.
   // phoneLayout === "scroll" wins over stale isWrapped so how-to never flashes 8+8.
   const showWrappedHalves = splitLanes && isWrapped && phoneLayout !== "scroll";
   const rowSteps = showWrappedHalves ? barSlots / 2 : barSlots;
+  // Desktop pointer on an editable grid: enough for Ctrl+Z, which cares about
+  // edits, not geometry.
+  const canEdit =
+    selectable && finePointer && !readOnly && !mini && !!onToggle && !!onStampCells;
+  // Marquee select + stamp additionally needs one flat row per sound. The
+  // stacked 8+8 layout is excluded because a selected block that straddles both
+  // halves has no single on-screen bounding box.
+  const canSelect = canEdit && !showWrappedHalves;
   const laneVars = {
     "--steps": barSlots,
     "--row-steps": rowSteps,
@@ -877,9 +997,24 @@ export function Grid({
   return (
     <div
       ref={gridRef}
-      className={`grid${mini ? " grid--mini" : ""}${splitLanes ? " grid--split-16" : ""}${wide ? " grid--wide" : ""}`}
+      className={`grid${mini ? " grid--mini" : ""}${splitLanes ? " grid--split-16" : ""}${wide ? " grid--wide" : ""}${canSelect ? " grid--selectable" : ""}`}
       style={mini ? undefined : laneVars}
     >
+      {/* Mounted on canEdit, not canSelect: the marquee stays disarmed in the
+          stacked layout but Ctrl+Z keeps working there. */}
+      {canEdit && onStampCells && (
+        <GridSelectionLayer
+          gridRef={gridRef}
+          sounds={sounds}
+          pattern={pattern}
+          steps={steps}
+          slotSpan={slotSpan}
+          enabled={canSelect}
+          onStamp={onStampCells}
+          onClearCells={onClearCells}
+          onUndo={onUndo}
+        />
+      )}
       {showWrappedHalves ? (
         <>
           <div className="grid__half">

@@ -15,10 +15,26 @@ npm run build        # tsc -b then vite build -> dist/
 npm run typecheck    # tsc --noEmit for src/ AND api/ (run this to verify changes; there are no unit tests)
 npm run test:e2e     # Playwright visual QA / smoke tests (boots dev server itself)
 npm run preview      # preview the production build
+npm run dev:api      # local backend without vercel dev: runs api/*.ts on :3000, proxies the rest to Vite :5173
+npm run party:bots -- --create   # fill a Beat Party lobby with bots (see "Playing a party solo" below)
 node scripts/versus-smoke.mjs [baseUrl]   # versus API end-to-end smoke (needs a running backend, default localhost:3000)
 ```
 
 There is **no unit-test runner and no linter**. Correctness is verified with `npm run typecheck`. The Playwright suite (`e2e/`) is *visual QA / smoke tests* — it drives the game through its phases on three viewports (`desktop`, `tablet`, `phone`, all Chromium) and writes screenshots to `e2e/screenshots/`, prefixed by project name. Run one project with `npx playwright test --project=desktop`, a single file with `npx playwright test e2e/ui.spec.ts`. The config reuses an already-running dev server.
+
+### Playing a party (or a versus match) solo
+
+Multiplayer needs a backend and other humans; two dev-only scripts stand in for both.
+
+```bash
+npm run dev                          # terminal 1 — Vite on :5173
+npm run dev:api                      # terminal 2 — api/ on :3000, proxying the app through
+npm run party:bots -- --create       # terminal 3 — 8 bots create a room and wait for you
+# then open the printed http://localhost:3000/#/party?room=XXXXXX
+```
+
+- [scripts/dev-api.ts](scripts/dev-api.ts) runs the real `api/**.ts` handlers (real Upstash Redis, real CAS, real rate limits) behind a plain Node server, so the app and `/api` share one origin the way `vercel dev` arranges. It exists because `vercel dev` spawns a child process per invocation and on Windows that has been seen spraying libuv assertion failures and wedging for minutes under the ~1.5s polling a match does. `vercel dev` is still the higher-fidelity option for checking routing itself.
+- [scripts/party-bots.ts](scripts/party-bots.ts) drives up to 9 bot players as ordinary API clients — they join, draft, build a beat with the real generator, submit, and vote. `--create` makes them host and wait for you; pass a room id instead to have them join a party you host. `--bots 9 --start-at 9` runs a headless bots-only tournament, which is a fast way to see how the quality grader ranks a spread of beats. Bot tokens are derived from the room id, so re-running against the same room re-takes the same seats instead of duplicating players.
 
 ## Architecture
 
@@ -72,3 +88,15 @@ Live 1v1: two players build beats simultaneously under a shared timer; a winner 
 - **Voting** — vote-judged rooms go to a public `#/vote?room=` page: beats anonymized A/B (side = `hashString("groovle-vote-"+roomId) % 2`), one vote per device token + soft per-room IP cap, tallies in separate `INCR` keys, names revealed only after BOTH players press "close voting" (or a 24h deadline).
 - **Client** — [src/hooks/useVersus.ts](src/hooks/useVersus.ts) is the match state machine (modeled on useSandbox: one Sequencer, ref-guarded `toggleCell`); grid mirrors to `groovle-versus-grid-{roomId}` and tempo to `groovle-versus-bpm-{roomId}` for refresh-rejoin; the build screen auto-submits at countdown 0 (sending the player's chosen `bpm`). Melody parity across clients/voters via `makeMelody(VERSUS_MELODY_GENRE, steps, room.seed)`. **No Generate/Fill/Variation in versus** — assists would trivialize the grader; the only build control is the per-player tempo slider. The 32-step grid uses the same responsive engine as single-player but the scroll/stacked toggle is offered on **desktop too** (`grid--wide` in [Grid.tsx](src/components/Grid.tsx) + [global.css](src/styles/global.css)): default is a scrolling row; stacked splits into two 16-step bars that scroll horizontally on phones. `e2e/versus.spec.ts` covers every screen state with a mocked `/api` (hermetic, all three viewports).
 - New seed namespaces keep the `groovle-` prefix convention: `groovle-quality-*`, `groovle-vote-*`, and localStorage `groovle-device-token` / `groovle-player-name` / `groovle-versus-grid-*` / `groovle-versus-bpm-*`.
+
+### Beat Party (3–9 players)
+
+A parallel N-player mode built on the same pure logic (quality grader, codec, kit builder, melody) with its own room shape: `api/party.ts` + `api/party-action.ts` + [api/_lib/partyStore.ts](api/_lib/partyStore.ts) (key `pty:room:{id}`, same CAS-Lua and lazy-timer philosophy as versus), driven by [src/hooks/useParty.ts](src/hooks/useParty.ts). Kits come from one of three modes (`shared` / `randomEach` / `draft` — an N-player snake draft).
+
+- **Voting is by *heat*, not by duel.** [src/game/partyTournament.ts](src/game/partyTournament.ts) shuffles the lobby off the room seed and chunks it into balanced group heats of at most `MAX_HEAT_SIZE` (4) via `heatSizes(n)`: 8 → `[4,4]`, 7 → `[4,3]`, 5 → `[3,2]`, 9 → `[3,3,3]`. Heats are judged **one at a time**; when the last group heat settles, `pickFinalists` takes the two strongest winners (by group-stage vote strength) into a 1v1 `"final"` heat — so a 9-player lobby's three heat winners are cut to two before the final. A lobby with a single group heat (3–4 players) is decided outright by it.
+- **Everyone votes in every heat, once, and never for themselves.** That is the whole reason heats replaced simultaneous duels — nobody sits idle watching a match they're in. `heatComplete` waits only on *connected* players, and `voteSecondsForHeat(size)` (`20 + 15·size`) is a cap, not a floor: a heat settles the instant everyone has voted. `settleHeat` takes the most-voted beat; ties (including 0–0) go to `roboBest`, the quality grader generalized from a pair to a set.
+- **Beats are anonymous during a heat** — rendered `BEAT A/B/C/D` in `heat.seats` order (server-shuffled, so letters never leak seat order), your own marked `yours` and locked out. Tallies are hidden until you vote; names reveal when the heat settles. This is presentational only — `players[].name` is still on the wire.
+- **Shared result chrome** — [src/components/BeatPanel.tsx](src/components/BeatPanel.tsx) holds the anatomy of a finished-beat panel (`AlgoScore`, `BreakdownBars`, `ScoringLegend`, `BeatGrid`), lifted out of `VersusResult` so the 1v1 result and the party champion/standings render from one implementation. `BeatGrid` keeps the `versus-result__grid*` class names, so the tuned sticky-label gutter / edge-mask / container-query cell sizing applies everywhere it's used. **Reuse it for any new "show a submitted beat" surface** rather than re-wrapping `<Grid>`.
+- **Heats deliberately do NOT use `BeatGrid`.** A vote is a judgement, so each beat gets a full-width row rendering the plain `GridWrap` + `Grid` the build screen uses — same cell size, same named row labels, same scroll/stacked toggle (`.stage:has(.party-heat)` shares the `stage--versus-build` 1320px cap). The compact review-card chrome was rejected as too small to judge on. Don't "unify" these back together.
+- **Two failure modes worth knowing** (both fixed, both easy to reintroduce): `ResultConfetti` keys its rAF simulation on the `onDone` identity, so passing an inline arrow restarts the fall every render — under ~2s polling plus playhead ticks the pieces never move and read as frozen. Always pass a `useCallback`. And because a heat settles on its own the moment the last vote lands, `useParty` watches a `heatCursor` and stops the sequencer on every heat change — without it, a beat left auditioning keeps looping over the next heat.
+- Wire shape lives in [src/game/partyTypes.ts](src/game/partyTypes.ts) (`PartyHeat` server-side, `RedactedPartyHeat` on the wire — `tallies` is an array parallel to `seats`). Client screens guard on `t?.heats` so a pre-heats room left in Redis lapses instead of crashing.

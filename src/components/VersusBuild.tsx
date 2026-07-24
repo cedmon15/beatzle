@@ -1,5 +1,7 @@
 import { useCallback, type ReactNode } from "react";
 import type { Pattern, SoundId } from "../types";
+import type { CellRef } from "../game/patternEdit";
+import type { StampMode } from "../hooks/useGridSelection";
 import {
   VERSUS_BPM_MAX,
   VERSUS_BPM_MIN,
@@ -34,6 +36,15 @@ interface VersusBuildProps {
   phoneLayout?: PhoneGridLayout;
   layoutToggle?: ReactNode;
   onToggle: (sound: SoundId, step: number) => void;
+  onStampCells: (
+    cells: CellRef[],
+    dRow: number,
+    dStep: number,
+    mode: StampMode,
+  ) => CellRef[] | void;
+  onClearCells: (cells: CellRef[]) => void;
+  /** Ctrl+Z — reports the notes it removes so they can tumble off the grid. */
+  onUndo: (onRemoved?: (cells: CellRef[]) => void) => CellRef[] | null;
   onSelect: (id: SoundId) => void;
   onAudition: (id: SoundId) => void;
   onBpmChange: (bpm: number) => void;
@@ -63,6 +74,9 @@ export function VersusBuild({
   phoneLayout,
   layoutToggle,
   onToggle,
+  onStampCells,
+  onClearCells,
+  onUndo,
   onSelect,
   onAudition,
   onBpmChange,
@@ -77,7 +91,7 @@ export function VersusBuild({
   // Same tumble-burst as single-player: clearing rains every shape down, and
   // toggling one cell off detaches just that shape. Snapshot the cell rect
   // before onToggle's state update removes it from the DOM.
-  const { gridRef, handleClear, spawnCellFall, bursts, dismissBurst } =
+  const { gridRef, handleClear, spawnCellFall, spawnCellsFall, bursts, dismissBurst } =
     useClearAnimation(onClear);
   const handleToggle = useCallback(
     (sound: SoundId, step: number) => {
@@ -85,6 +99,11 @@ export function VersusBuild({
       onToggle(sound, step);
     },
     [pattern, spawnCellFall, onToggle]
+  );
+  // Ctrl+Z: undone shapes tumble off, restored ones stamp back in.
+  const handleUndo = useCallback(
+    () => onUndo(spawnCellsFall),
+    [onUndo, spawnCellsFall]
   );
 
   return (
@@ -150,7 +169,9 @@ export function VersusBuild({
 
       <div className="panel">
         <div className="panel__head">
-          <span className="label">Step grid</span>
+          <span className="panel__head-grid-left">
+            <span className="label">Step grid</span>
+          </span>
           <button
             type="button"
             className="btn btn--sm btn--clear"
@@ -171,6 +192,12 @@ export function VersusBuild({
             phoneLayout={phoneLayout}
             // Multiplayer build: players pan the 32-step row themselves while previewing.
             followPlayhead={false}
+            // Desktop marquee: drag a box round a block, then drag it to move it
+            // or Ctrl+V to repeat it — fastest way to work a punch across 2 bars.
+            selectable
+            onStampCells={onStampCells}
+            onClearCells={onClearCells}
+            onUndo={handleUndo}
             onToggle={handleToggle}
             onSoundPreview={onAudition}
           />

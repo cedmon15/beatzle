@@ -70,7 +70,10 @@ export function Versus({ roomId, onHome }: VersusProps) {
   return (
     <>
       <Header mode="versus" onHome={onHome} />
-      <main className="stage">
+      {/* The 32-step build grid wants width — let the stage breathe wider here so
+          more of the 2-bar row is visible before you scroll (result screen has its
+          own wide stage via :has(.versus-result)). */}
+      <main className={`stage${screen === "build" ? " stage--versus-build" : ""}`}>
         {unreachable && (
           <div className="versus-offline" role="alert">
             Reconnecting to the battle server…
@@ -173,6 +176,9 @@ export function Versus({ roomId, onHome }: VersusProps) {
               ) : undefined
             }
             onToggle={actions.toggleCell}
+            onStampCells={actions.stampCells}
+            onClearCells={actions.clearCells}
+            onUndo={actions.undo}
             onSelect={actions.selectSound}
             onAudition={actions.auditionSound}
             onBpmChange={actions.setBpm}

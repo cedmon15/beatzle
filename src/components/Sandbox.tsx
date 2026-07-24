@@ -42,7 +42,7 @@ export function Sandbox({ onHome, remix }: SandboxProps) {
     hasHits,
     actions,
   } = useSandbox(remix);
-  const { gridRef, handleClear, spawnCellFall, bursts, dismissBurst } =
+  const { gridRef, handleClear, spawnCellFall, spawnCellsFall, bursts, dismissBurst } =
     useClearAnimation(actions.clear);
 
   // Toggling an occupied cell off makes its shape detach, fall, and bounce —
@@ -53,6 +53,12 @@ export function Sandbox({ onHome, remix }: SandboxProps) {
       actions.toggleCell(sound, step);
     },
     [pattern, spawnCellFall, actions.toggleCell]
+  );
+  // Ctrl+Z: shapes the undo takes away tumble off the grid, shapes it brings
+  // back stamp in on their own — the same two moves as clicking a cell.
+  const handleUndo = useCallback(
+    () => actions.undo(spawnCellsFall),
+    [actions.undo, spawnCellsFall]
   );
   const { toast, share } = useBeatShare({
     pattern,
@@ -126,7 +132,9 @@ export function Sandbox({ onHome, remix }: SandboxProps) {
 
         <div className="panel">
           <div className="panel__head">
-            <span className="label">Step grid</span>
+            <span className="panel__head-grid-left">
+              <span className="label">Step grid</span>
+            </span>
             <button
               type="button"
               className="btn btn--sm btn--clear"
@@ -145,6 +153,11 @@ export function Sandbox({ onHome, remix }: SandboxProps) {
               steps={steps}
               playhead={source === "player" ? playhead : -1}
               phoneLayout={showPhoneGridToggle ? phoneGridLayout : undefined}
+              // Desktop marquee: select a block, drag it to move it, Ctrl+V to repeat it.
+              selectable
+              onStampCells={actions.stampCells}
+              onClearCells={actions.clearCells}
+              onUndo={handleUndo}
               onToggle={handleToggle}
               onSoundPreview={actions.auditionSound}
             />

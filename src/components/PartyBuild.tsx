@@ -1,6 +1,8 @@
 import { useCallback, type ReactNode } from "react";
 import type { Pattern, SoundId } from "../types";
 import { VERSUS_BPM_MAX, VERSUS_BPM_MIN } from "../game/versusTypes";
+import type { CellRef } from "../game/patternEdit";
+import type { StampMode } from "../hooks/useGridSelection";
 import type { RedactedPartyRoom } from "../game/partyTypes";
 import type { PartyPlaying } from "../hooks/useParty";
 import type { PhoneGridLayout } from "../hooks/usePhoneGridLayout";
@@ -31,6 +33,15 @@ interface PartyBuildProps {
   phoneLayout?: PhoneGridLayout;
   layoutToggle?: ReactNode;
   onToggle: (sound: SoundId, step: number) => void;
+  onStampCells: (
+    cells: CellRef[],
+    dRow: number,
+    dStep: number,
+    mode: StampMode,
+  ) => CellRef[] | void;
+  onClearCells: (cells: CellRef[]) => void;
+  /** Ctrl+Z — reports the notes it removes so they can tumble off the grid. */
+  onUndo: (onRemoved?: (cells: CellRef[]) => void) => CellRef[] | null;
   onSelect: (id: SoundId) => void;
   onAudition: (id: SoundId) => void;
   onBpmChange: (bpm: number) => void;
@@ -55,6 +66,9 @@ export function PartyBuild({
   phoneLayout,
   layoutToggle,
   onToggle,
+  onStampCells,
+  onClearCells,
+  onUndo,
   onSelect,
   onAudition,
   onBpmChange,
@@ -69,8 +83,13 @@ export function PartyBuild({
   const submittedCount = room.players.filter((p) => p.submitted).length;
   const total = room.players.length;
 
-  const { gridRef, handleClear, spawnCellFall, bursts, dismissBurst } =
+  const { gridRef, handleClear, spawnCellFall, spawnCellsFall, bursts, dismissBurst } =
     useClearAnimation(onClear);
+  // Ctrl+Z: undone shapes tumble off, restored ones stamp back in.
+  const handleUndo = useCallback(
+    () => onUndo(spawnCellsFall),
+    [onUndo, spawnCellsFall]
+  );
   const handleToggle = useCallback(
     (sound: SoundId, step: number) => {
       if (pattern[sound]?.[step]) spawnCellFall(sound, step);
@@ -148,7 +167,9 @@ export function PartyBuild({
 
       <div className="panel">
         <div className="panel__head">
-          <span className="label">Step grid</span>
+          <span className="panel__head-grid-left">
+            <span className="label">Step grid</span>
+          </span>
           <button
             type="button"
             className="btn btn--sm btn--clear"
@@ -169,6 +190,11 @@ export function PartyBuild({
             phoneLayout={phoneLayout}
             // Multiplayer build: players pan the 32-step row themselves while previewing.
             followPlayhead={false}
+            // Desktop marquee: select a block, drag it to move it, Ctrl+V to repeat it.
+            selectable
+            onStampCells={onStampCells}
+            onClearCells={onClearCells}
+            onUndo={handleUndo}
             onToggle={handleToggle}
             onSoundPreview={onAudition}
           />

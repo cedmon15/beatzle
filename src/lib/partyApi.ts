@@ -35,7 +35,8 @@ export type PartyActionMsg =
   | { action: "start" }
   | { action: "pick"; sound: string }
   | { action: "submit"; pattern: string; bpm: number }
-  | { action: "vote"; duel: number; choice: "a" | "b" }
+  | { action: "vote"; heat: number; seat: number }
+  | { action: "unvote"; heat: number }
   | { action: "forceVote" }
   | { action: "leave" };
 

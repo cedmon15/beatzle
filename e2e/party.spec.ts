@@ -71,6 +71,7 @@ const breakdown = (total: number): Record<string, unknown> => ({
 function partyFix(over: Record<string, unknown> = {}) {
   return {
     id: ROOM_ID,
+    v: 1,
     phase: "lobby",
     kitMode: "shared",
     kitSize: 5,
@@ -190,7 +191,7 @@ test("party build: grid + roster count", async ({ page }) => {
   await page.screenshot({ path: shot("03-build.png"), fullPage: true });
 });
 
-test("party voting: group-stage duels", async ({ page }) => {
+test("party voting: one heat of four beats", async ({ page }) => {
   await serveParty(page, {
     getRoom: () =>
       partyFix({
@@ -203,24 +204,35 @@ test("party voting: group-stage duels", async ({ page }) => {
         ],
         patterns: [BEAT_A, BEAT_B, BEAT_A, BEAT_B],
         tournament: {
-          stage: "group",
-          duels: [
-            { a: 0, b: 1, stage: "group", tallies: { a: 1, b: 0 } },
-            { a: 2, b: 3, stage: "group", tallies: { a: 0, b: 2 } },
+          heats: [
+            {
+              seats: [2, 0, 3, 1],
+              stage: "group",
+              tallies: [0, 0, 0, 0],
+            },
           ],
-          rounds: [[0, 1]],
-          roundIndex: 0,
+          heatIndex: 0,
           deadline: Date.now() + 40_000,
         },
       }),
   });
   await page.goto(`/#/party?room=${ROOM_ID}`);
   await expect(page.getByText(/the crowd decides/i)).toBeVisible();
-  await expect(page.getByText(/your duel — others vote/i)).toBeVisible();
-  await expect(page.locator(".party-vs").first()).toBeVisible();
-  // You (seat 0) are in duel 0, so you can vote in duel 1 (Cy vs Dot).
-  const secondDuel = page.locator(".party-duel").nth(1);
-  await expect(secondDuel.getByRole("button", { name: /vote/i }).first()).toBeEnabled();
+  await expect(page.getByText(/heat 1 of 1/i)).toBeVisible();
+  // Four anonymous beats, each a full-width row carrying a real build grid.
+  await expect(page.locator(".party-heat__beat")).toHaveCount(4);
+  await expect(page.getByText("Beat A", { exact: true })).toBeVisible();
+  await expect(page.locator(".party-heat .grid-wrap")).toHaveCount(4);
+  // Real build grid, not the compact review card: it has per-lane row labels.
+  await expect(page.locator(".party-heat .grid__label").first()).toBeVisible();
+  // You are seat 0 = the second column, which is locked out; the first isn't.
+  const mine = page.locator(".party-heat__beat").nth(1);
+  await expect(mine.getByText(/yours/i)).toBeVisible();
+  await expect(mine.getByRole("button", { name: /your beat/i })).toBeDisabled();
+  const other = page.locator(".party-heat__beat").first();
+  await expect(other.getByRole("button", { name: /^vote/i })).toBeEnabled();
+  // Tallies stay hidden until you commit.
+  await expect(page.locator(".party-heat__tally")).toHaveCount(0);
   await page.screenshot({ path: shot("04-voting.png"), fullPage: true });
 });
 
@@ -238,14 +250,12 @@ test("party result: champion crowned", async ({ page }) => {
         ],
         patterns: [BEAT_A, BEAT_B, BEAT_A, BEAT_B],
         tournament: {
-          stage: "knockout",
-          duels: [
-            { a: 0, b: 1, stage: "group", tallies: { a: 2, b: 1 }, winner: 0, resolvedBy: "vote" },
-            { a: 2, b: 3, stage: "group", tallies: { a: 2, b: 1 }, winner: 2, resolvedBy: "vote" },
-            { a: 0, b: 2, stage: "final", tallies: { a: 3, b: 1 }, winner: 0, resolvedBy: "vote" },
+          heats: [
+            { seats: [0, 1], stage: "group", tallies: [2, 1], winner: 0, resolvedBy: "vote" },
+            { seats: [2, 3], stage: "group", tallies: [2, 1], winner: 2, resolvedBy: "vote" },
+            { seats: [0, 2], stage: "final", tallies: [3, 1], winner: 0, resolvedBy: "vote" },
           ],
-          rounds: [[0, 1], [2]],
-          roundIndex: 1,
+          heatIndex: 2,
           standings: [0, 2, 1, 3],
           championSeat: 0,
         },
@@ -254,9 +264,78 @@ test("party result: champion crowned", async ({ page }) => {
   await page.goto(`/#/party?room=${ROOM_ID}`);
   await expect(page.locator(".party-result")).toHaveAttribute("data-reveal", "crowned");
   await expect(page.getByText(/you win/i)).toBeVisible();
+  // Champion rides the shared result panel: score hero, grid, breakdown bars.
+  const champ = page.locator(".party-champion");
+  await expect(champ.locator(".versus-result__score")).toBeVisible();
+  await expect(champ.locator(".versus-result__grid")).toBeVisible();
+  await expect(champ.locator(".versus-breakdown__row").first()).toBeVisible();
   await expect(page.getByText(/final standings/i)).toBeVisible();
+  // A standings row expands its beat in place.
+  const row = page.locator(".party-standings__row").nth(1);
+  await row.getByRole("button", { name: /play/i }).click();
+  await expect(row.locator(".party-standings__beat .versus-result__grid")).toBeVisible();
   await expect(page.getByRole("button", { name: /new party/i })).toBeVisible();
   await page.screenshot({ path: shot("05-result.png"), fullPage: true });
+});
+
+/** Desktop-only mid-reveal frames for the drumroll → grade → crown climax. */
+test("party result: climax frames", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "desktop-only climax QA");
+
+  await serveParty(page, {
+    getRoom: () =>
+      partyFix({
+        phase: "done",
+        players: [
+          pplayer({ you: true, isHost: true, name: "You", kit: KIT, quality: breakdown(84) }),
+          pplayer({ name: "Bea", kit: KIT, quality: breakdown(71) }),
+          pplayer({ name: "Cy", kit: KIT, quality: breakdown(66) }),
+          pplayer({ name: "Dot", kit: KIT, quality: breakdown(59) }),
+        ],
+        patterns: [BEAT_A, BEAT_B, BEAT_A, BEAT_B],
+        tournament: {
+          heats: [
+            { seats: [0, 1], stage: "group", tallies: [2, 1], winner: 0, resolvedBy: "vote" },
+            { seats: [2, 3], stage: "group", tallies: [2, 1], winner: 2, resolvedBy: "vote" },
+            { seats: [0, 2], stage: "final", tallies: [3, 1], winner: 0, resolvedBy: "vote" },
+          ],
+          heatIndex: 2,
+          standings: [0, 2, 1, 3],
+          championSeat: 0,
+        },
+      }),
+  });
+  await page.goto(`/#/party?room=${ROOM_ID}`);
+  await expect(page.locator(".party-result")).toBeVisible();
+  await page.mouse.move(5, 5);
+
+  const root = page.locator(".party-result");
+  // Drumroll churn (~4s) then locked pause — sample frames, then click Next.
+  for (let i = 0; i < 10; i++) {
+    await page.screenshot({
+      path: shot(`result-climax-${String(i).padStart(2, "0")}.png`),
+      fullPage: true,
+    });
+    if (i < 9) await page.waitForTimeout(500);
+  }
+  await expect(root).toHaveAttribute("data-reveal", "drumroll");
+  const next = page.getByRole("button", { name: /^next/i });
+  await expect(next).toBeVisible({ timeout: 8_000 });
+  await page.screenshot({ path: shot("result-climax-locked.png"), fullPage: true });
+  await next.click();
+  // Grade climax after Next.
+  for (let i = 0; i < 6; i++) {
+    await page.screenshot({
+      path: shot(`result-climax-grade-${String(i).padStart(2, "0")}.png`),
+      fullPage: true,
+    });
+    if (i < 5) await page.waitForTimeout(320);
+  }
+  await expect(root).toHaveAttribute("data-reveal", "crowned", {
+    timeout: 12_000,
+  });
+  await expect(page.getByText(/you win/i)).toBeVisible();
+  await page.screenshot({ path: shot("result-climax-final.png"), fullPage: true });
 });
 
 test("party unreachable banner", async ({ page }) => {

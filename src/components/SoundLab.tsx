@@ -39,8 +39,13 @@ export function SoundLab({ onHome }: SoundLabProps) {
     hasHits,
     actions,
   } = useSoundLab();
-  const { gridRef, handleClear, spawnCellFall, bursts, dismissBurst } =
+  const { gridRef, handleClear, spawnCellFall, spawnCellsFall, bursts, dismissBurst } =
     useClearAnimation(actions.clear);
+  // Ctrl+Z: undone shapes tumble off, restored ones stamp back in.
+  const handleUndo = useCallback(
+    () => actions.undo(spawnCellsFall),
+    [actions.undo, spawnCellsFall]
+  );
 
   const handleToggle = useCallback(
     (sound: SoundId, step: number) => {
@@ -113,7 +118,9 @@ export function SoundLab({ onHome }: SoundLabProps) {
 
         <div className="panel">
           <div className="panel__head">
-            <span className="label">Step grid</span>
+            <span className="panel__head-grid-left">
+              <span className="label">Step grid</span>
+            </span>
             <button
               type="button"
               className="btn btn--sm btn--clear"
@@ -132,6 +139,11 @@ export function SoundLab({ onHome }: SoundLabProps) {
               steps={steps}
               playhead={playing ? playhead : -1}
               phoneLayout={buildLayout}
+              // Desktop marquee: select a block, drag it to move it, Ctrl+V to repeat it.
+              selectable
+              onStampCells={actions.stampCells}
+              onClearCells={actions.clearCells}
+              onUndo={handleUndo}
               onToggle={handleToggle}
               onSoundPreview={actions.auditionSound}
             />

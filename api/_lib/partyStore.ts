@@ -14,16 +14,17 @@ import {
   type PartyPlayer,
   type PartyRoom,
   type PartyTournament,
-  type RedactedPartyDuel,
+  type RedactedPartyHeat,
   type RedactedPartyPlayer,
   type RedactedPartyRoom,
   type RedactedPartyTournament,
 } from "../../src/game/partyTypes.js";
 import {
-  PARTY_VOTE_SECONDS,
   advancePartyTournament,
   computeStandings,
-  scheduleGroupStage,
+  scheduleHeats,
+  tallyHeat,
+  voteSecondsForHeat,
 } from "../../src/game/partyTournament.js";
 import {
   buildPartyDraftState,
@@ -120,7 +121,7 @@ function qualityFor(room: PartyRoom, seat: number) {
 }
 
 /** Build phase over: grade everyone and open the voting tournament (or decide it
- * outright if too few players remain to run duels). */
+ * outright if too few players remain to run a heat). */
 export function settleToVoting(room: PartyRoom, now: number): void {
   room.players.forEach((p, seat) => (p.quality = qualityFor(room, seat)));
   room.buildDeadline = undefined;
@@ -135,10 +136,8 @@ export function settleToVoting(room: PartyRoom, now: number): void {
     // No voter pool possible — rank by the robo judge and crown immediately.
     const standings = computeStandings([], n, quality, submittedAt);
     room.tournament = {
-      stage: "group",
-      duels: [],
-      rounds: [],
-      roundIndex: 0,
+      heats: [],
+      heatIndex: 0,
       deadline: now,
       standings,
       championSeat: standings[0],
@@ -146,13 +145,11 @@ export function settleToVoting(room: PartyRoom, now: number): void {
     room.phase = "done";
     return;
   }
-  const { duels, rounds } = scheduleGroupStage(n, room.seed);
+  const heats = scheduleHeats(n, room.seed);
   room.tournament = {
-    stage: "group",
-    duels,
-    rounds,
-    roundIndex: 0,
-    deadline: now + PARTY_VOTE_SECONDS * 1000,
+    heats,
+    heatIndex: 0,
+    deadline: now + voteSecondsForHeat(heats[0].seats.length) * 1000,
   };
   room.phase = "voting";
 }
@@ -289,28 +286,17 @@ function redactTournament(
   t: PartyTournament,
   you: number | null
 ): RedactedPartyTournament {
-  const duels: RedactedPartyDuel[] = t.duels.map((d) => {
-    let a = 0;
-    let b = 0;
-    for (const seat of Object.keys(d.votes)) {
-      if (d.votes[Number(seat)] === "a") a++;
-      else b++;
-    }
-    return {
-      a: d.a,
-      b: d.b,
-      stage: d.stage,
-      tallies: { a, b },
-      myVote: you !== null ? d.votes[you] : undefined,
-      winner: d.winner,
-      resolvedBy: d.resolvedBy,
-    };
-  });
+  const heats: RedactedPartyHeat[] = t.heats.map((h) => ({
+    seats: h.seats,
+    stage: h.stage,
+    tallies: tallyHeat(h),
+    myVote: you !== null ? h.votes[you] : undefined,
+    winner: h.winner,
+    resolvedBy: h.resolvedBy,
+  }));
   return {
-    stage: t.stage,
-    duels,
-    rounds: t.rounds,
-    roundIndex: t.roundIndex,
+    heats,
+    heatIndex: t.heatIndex,
     deadline: t.deadline,
     standings: t.standings,
     championSeat: t.championSeat,
@@ -339,6 +325,9 @@ export function redactPartyRoom(
 
   return {
     id: room.id,
+    // Feature: party vote-cancel — wire the CAS version so a late poll can't
+    // resurrect a ballot after unvote already bumped `v`.
+    v: room.v,
     phase: room.phase,
     kitMode: room.kitMode,
     kitSize: room.kitSize,

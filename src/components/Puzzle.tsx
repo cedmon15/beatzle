@@ -128,6 +128,11 @@ export function Puzzle({
       : source === "target" && playhead === 0
         ? 0
         : -1;
+  // ...and because that anchor blinks 0 → -1 → 0 rather than sweeping, the phone
+  // scroll-follow driver must stay out of it: it re-anchors scrollLeft whenever it
+  // (re-)engages, so every loop repeat yanked a player who had panned to steps
+  // 9–16 back to the start of the bar. Only follow the player's own playback.
+  const followPlayhead = source === "player";
   const paletteHint = (() => {
     if (!canPeek) return "Tap a shape to hear it";
     if (canArmMore) {
@@ -148,6 +153,7 @@ export function Puzzle({
     gridRef,
     handleClear,
     spawnCellFall,
+    spawnCellsFall,
     collectLaunch,
     spawnLaunch,
     bursts,
@@ -162,6 +168,12 @@ export function Puzzle({
       actions.toggleCell(sound, step);
     },
     [player, spawnCellFall, actions.toggleCell]
+  );
+  // Ctrl+Z: shapes the undo takes away tumble off the grid, shapes it brings
+  // back stamp in on their own — the same two moves as clicking a cell.
+  const handleUndo = useCallback(
+    () => actions.undo(spawnCellsFall),
+    [actions.undo, spawnCellsFall]
   );
 
   // Launch the guided tutorial when How to play is pressed (App bumps the nonce).
@@ -523,6 +535,7 @@ export function Puzzle({
                 pattern={player}
                 steps={config.steps}
                 playhead={gridPlayhead}
+                followPlayhead={followPlayhead}
                 phoneLayout={effectivePhoneLayout}
                 scrollHintNonce={gridScrollHintNonce}
                 placementBlocked={tourDimGridCells}
@@ -534,6 +547,12 @@ export function Puzzle({
                     ? undefined
                     : handleToggle
                 }
+                // Desktop marquee: select a block, drag it to move it, Ctrl+V to repeat it.
+                // The how-to tour owns the grid while it runs, so it wins here.
+                selectable={phase !== "result" && !tourBlocksGridPlacement}
+                onStampCells={actions.stampCells}
+                onClearCells={actions.clearCells}
+                onUndo={handleUndo}
                 onSoundPreview={phase === "result" ? undefined : handleSoundPreview}
                 readOnly={phase === "result" || tourBlocksGridPlacement}
                 cellResults={phase === "result" && score ? score.perCell : undefined}

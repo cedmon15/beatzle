@@ -10,10 +10,14 @@ import type { BuildSeconds } from "./versusTypes.js";
 //
 // Beat Party is a parallel system to the 1v1 versus mode: it reuses all the pure
 // game logic (quality grader, codec, kit builder, melody) but has its own
-// N-player room shape and an in-game group-stage + knockout voting tournament,
-// rather than versus's public A/B ballot page.
+// N-player room shape and an in-game voting tournament of sequential *heats*
+// (3–4 beats judged together, one vote each), rather than versus's public A/B
+// ballot page.
 
-/** A duel needs at least one non-participant to vote → minimum three players. */
+/**
+ * Below three, a heat can only ever tie: each of two players may vote solely for
+ * the other, so every heat would fall to the robo judge and the vote is theatre.
+ */
 export const PARTY_MIN_PLAYERS = 3;
 export const PARTY_MAX_PLAYERS = 9;
 
@@ -33,8 +37,7 @@ export type PartyPhase =
  */
 export type PartyKitMode = "shared" | "randomEach" | "draft";
 
-export type DuelStage = "group" | "semi" | "final";
-export type DuelChoice = "a" | "b";
+export type HeatStage = "group" | "final";
 
 // ---------- draft ----------
 
@@ -56,30 +59,30 @@ export interface PartyDraftState {
 
 // ---------- tournament ----------
 
-export interface PartyDuel {
-  /** Seats whose beats are facing off. */
-  a: number;
-  b: number;
-  stage: DuelStage;
-  /** voterSeat → choice. Presence enforces one vote per voter per duel. */
-  votes: Record<number, DuelChoice>;
-  /** Winning seat once resolved (ties are resolved to a concrete seat by the robo judge). */
+export interface PartyHeat {
+  /**
+   * Competing seats in display order (Beat A, B, C, D). Seeded-shuffled by the
+   * server so the letters never leak seat order (seat 0 is always the host).
+   */
+  seats: number[];
+  stage: HeatStage;
+  /** voterSeat → the seat they backed. Presence enforces one vote per player. */
+  votes: Record<number, number>;
+  /** Winning seat once resolved (ties resolved to a concrete seat by the robo judge). */
   winner?: number;
   resolvedBy?: "vote" | "robo";
 }
 
 export interface PartyTournament {
-  stage: "group" | "knockout";
-  /** Flat, indexed list of every duel across both stages. */
-  duels: PartyDuel[];
-  /** rounds[r] = indices into `duels` shown concurrently in round r of the current stage. */
-  rounds: number[][];
-  roundIndex: number;
-  /** ms epoch deadline for the current round's voting. */
+  /** Group heats in play order, then (for 5+ lobbies) a 1v1 final of the top two winners. */
+  heats: PartyHeat[];
+  /** The heat currently open for voting. */
+  heatIndex: number;
+  /** ms epoch deadline for the current heat's voting. */
   deadline: number;
-  /** Seats ranked best-first after the group stage (drives knockout seeding + podium). */
+  /** Seats ranked best-first, set when the champion is crowned. */
   standings?: number[];
-  /** Set once the final is decided. */
+  /** Set once the final heat is decided. */
   championSeat?: number;
 }
 
@@ -148,22 +151,20 @@ export interface RedactedPartyPlayer {
   quality?: QualityBreakdown;
 }
 
-export interface RedactedPartyDuel {
-  a: number;
-  b: number;
-  stage: DuelStage;
-  tallies: { a: number; b: number };
-  /** The caller's own vote in this duel, if cast. */
-  myVote?: DuelChoice;
+export interface RedactedPartyHeat {
+  seats: number[];
+  stage: HeatStage;
+  /** Vote counts, parallel to `seats`. */
+  tallies: number[];
+  /** The seat the caller backed in this heat, if they voted. */
+  myVote?: number;
   winner?: number;
   resolvedBy?: "vote" | "robo";
 }
 
 export interface RedactedPartyTournament {
-  stage: "group" | "knockout";
-  duels: RedactedPartyDuel[];
-  rounds: number[][];
-  roundIndex: number;
+  heats: RedactedPartyHeat[];
+  heatIndex: number;
   deadline: number;
   standings?: number[];
   championSeat?: number;
@@ -171,6 +172,8 @@ export interface RedactedPartyTournament {
 
 export interface RedactedPartyRoom {
   id: string;
+  /** CAS version from the server room — clients drop snapshots with an older `v`. */
+  v: number;
   phase: PartyPhase;
   kitMode: PartyKitMode;
   kitSize: number;

@@ -3,6 +3,13 @@ import type { Pattern, SoundId } from "../types";
 import { audioEngine, AUDIO_WAKE_EVENT } from "../audio/AudioEngine";
 import { Sequencer } from "../audio/Sequencer";
 import { makeMelody } from "../game/melody";
+import {
+  clearCells as clearPatternCells,
+  moveCells as movePatternCells,
+  stampCells as stampPatternCells,
+  type CellRef,
+} from "../game/patternEdit";
+import type { StampMode } from "./useGridSelection";
 // Dev Sound Lab: full multiplayer catalog so every versus-expansion voice can
 // be auditioned on a free-build grid (sandbox stays single-player 16).
 import { ALL_SOUND_IDS } from "../game/soundIds";
@@ -11,6 +18,7 @@ import {
   VERSUS_MELODY_GENRE,
   VERSUS_STEPS,
 } from "../game/versusTypes";
+import { usePatternHistory } from "./usePatternHistory";
 
 function emptyPattern(): Pattern {
   const p: Pattern = {};
@@ -63,28 +71,74 @@ export function useSoundLab() {
     });
   }, [pattern, bpm, melody]);
 
-  const toggleCell = useCallback((sound: SoundId, step: number) => {
-    const row = (
-      patternRef.current[sound] ?? new Array(VERSUS_STEPS).fill(false)
-    ).slice();
-    const turningOn = !row[step];
-    row[step] = turningOn;
-    patternRef.current = { ...patternRef.current, [sound]: row };
-    // Keep the live loop in sync between setState and the play effect (~25ms scan).
+  // One write path for every grid edit: ref first (Strict Mode), then the live
+  // loop (~25ms scan, so an edit must not wait for the play effect), then state.
+  const applyPattern = useCallback((next: Pattern) => {
+    patternRef.current = next;
     if (seqRef.current?.isPlaying && playingRef.current) {
-      seqRef.current.updatePattern(patternRef.current);
+      seqRef.current.updatePattern(next);
     }
-    setPattern((prev) => {
-      const r = (prev[sound] ?? new Array(VERSUS_STEPS).fill(false)).slice();
-      r[step] = turningOn;
-      return { ...prev, [sound]: r };
-    });
-    if (turningOn && !seqRef.current?.isPlaying) {
-      void audioEngine.preview(sound);
-    }
+    setPattern(next);
   }, []);
 
-  const clear = useCallback(() => setPattern(emptyPattern()), []);
+  const history = usePatternHistory({
+    read: () => patternRef.current,
+    apply: applyPattern,
+    sounds: ALL_SOUND_IDS,
+    steps: VERSUS_STEPS,
+  });
+
+  const toggleCell = useCallback(
+    (sound: SoundId, step: number) => {
+      history.record(patternRef.current);
+      const row = (
+        patternRef.current[sound] ?? new Array(VERSUS_STEPS).fill(false)
+      ).slice();
+      const turningOn = !row[step];
+      row[step] = turningOn;
+      applyPattern({ ...patternRef.current, [sound]: row });
+      if (turningOn && !seqRef.current?.isPlaying) {
+        void audioEngine.preview(sound);
+      }
+    },
+    [applyPattern, history]
+  );
+
+  // Desktop marquee tool — move a selected block (a drag) or repeat it (Ctrl+V).
+  // The written cells go back to the overlay so the block keeps the selection.
+  const stampCells = useCallback(
+    (cells: CellRef[], dRow: number, dStep: number, mode: StampMode) => {
+      const write = mode === "move" ? movePatternCells : stampPatternCells;
+      const { pattern: next, stamped } = write(
+        patternRef.current,
+        ALL_SOUND_IDS,
+        VERSUS_STEPS,
+        cells,
+        dRow,
+        dStep
+      );
+      if (next === patternRef.current) return [];
+      history.record(patternRef.current, cells);
+      applyPattern(next);
+      return stamped;
+    },
+    [applyPattern, history]
+  );
+
+  const clearCells = useCallback(
+    (cells: CellRef[]) => {
+      const next = clearPatternCells(patternRef.current, cells);
+      if (next === patternRef.current) return;
+      history.record(patternRef.current, cells);
+      applyPattern(next);
+    },
+    [applyPattern, history]
+  );
+
+  const clear = useCallback(() => {
+    history.record(patternRef.current);
+    applyPattern(emptyPattern());
+  }, [applyPattern, history]);
 
   const selectSound = useCallback((id: SoundId) => {
     setSelected(id);
@@ -119,6 +173,9 @@ export function useSoundLab() {
       play,
       stop,
       toggleCell,
+      stampCells,
+      clearCells,
+      undo: history.undo,
       selectSound,
       auditionSound,
       clear,

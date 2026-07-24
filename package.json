@@ -7,6 +7,8 @@
   "scripts": {
     "dev": "vite",
     "dev:full": "vercel dev",
+    "dev:api": "npx tsx scripts/dev-api.ts",
+    "party:bots": "npx tsx scripts/party-bots.ts",
     "build": "tsc -b && vite build",
     "generate:favicons": "node scripts/generate-favicons.mjs",
     "preview": "vite preview",

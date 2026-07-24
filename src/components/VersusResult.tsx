@@ -5,17 +5,17 @@ import {
   useState,
 } from "react";
 import type { Pattern, SoundId } from "../types";
-import {
-  COMPONENT_HELP,
-  COMPONENT_LABELS,
-  type QualityBreakdown,
-  type QualityComponentKey,
-} from "../game/quality";
 import { hashString } from "../game/rng";
 import type { RedactedRoom } from "../game/versusTypes";
-import { useCountUp } from "../hooks/useCountUp";
 import type { VersusPlaying } from "../hooks/useVersus";
-import { Grid } from "./Grid";
+import {
+  activeComponents,
+  AlgoScore,
+  BeatGrid,
+  BreakdownBars,
+  COMPONENT_ORDER,
+  ScoringLegend,
+} from "./BeatPanel";
 import { ResultConfetti } from "./ResultConfetti";
 
 // Post-match reveal: both beats side by side. Algo matches get a staged grading
@@ -34,15 +34,6 @@ interface VersusResultProps {
   onNewMatch: () => void;
 }
 
-const COMPONENT_ORDER: QualityComponentKey[] = [
-  "foundation",
-  "vibe",
-  "timekeeping",
-  "groove",
-  "density",
-  "coverage",
-];
-
 /** ms between each robo-judge category bar filling in lockstep across both sides. */
 const BAR_REVEAL_MS = 280;
 /** Extra delay before the rival score starts counting (your side leads). */
@@ -54,87 +45,6 @@ function prefersReducedMotion(): boolean {
   return (
     typeof window !== "undefined" &&
     window.matchMedia("(prefers-reduced-motion: reduce)").matches
-  );
-}
-
-/** Keys with a non-zero max for this kit (draft can exclude whole categories). */
-function activeComponents(breakdown: QualityBreakdown): QualityComponentKey[] {
-  return COMPONENT_ORDER.filter((key) => breakdown.max[key] > 0);
-}
-
-function BreakdownBars({
-  breakdown,
-  /** How many leading categories are filled; Infinity = all (settled / vote skip). */
-  revealedCount,
-}: {
-  breakdown: QualityBreakdown;
-  revealedCount: number;
-}) {
-  const active = activeComponents(breakdown);
-  return (
-    <div className="versus-breakdown">
-      {active.map((key, i) => {
-        const max = breakdown.max[key];
-        const value = breakdown.components[key];
-        const shown = i < revealedCount;
-        const pct = shown ? Math.round((value / max) * 100) : 0;
-        return (
-          <div
-            className={`versus-breakdown__row${shown ? " versus-breakdown__row--in" : ""}`}
-            key={key}
-          >
-            <span
-              className="versus-breakdown__label"
-              title={COMPONENT_HELP[key]}
-            >
-              {COMPONENT_LABELS[key]}
-            </span>
-            <span className="versus-breakdown__bar" aria-hidden="true">
-              <i style={{ width: `${pct}%` }} />
-            </span>
-            <span className="versus-breakdown__value">
-              {shown ? `${Math.round(value)}/${max}` : "—"}
-            </span>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
-/** One-time legend explaining what each robo-judge category rewards. */
-function ScoringLegend() {
-  return (
-    <details className="panel versus-legend">
-      <summary className="versus-legend__summary">How the robo-judge scores</summary>
-      <dl className="versus-legend__list">
-        {COMPONENT_ORDER.map((key) => (
-          <div className="versus-legend__item" key={key}>
-            <dt>{COMPONENT_LABELS[key]}</dt>
-            <dd>{COMPONENT_HELP[key]}</dd>
-          </div>
-        ))}
-      </dl>
-    </details>
-  );
-}
-
-/** Algo score hero — useCountUp handles reduced-motion (snaps to total + onDone). */
-function AlgoScore({
-  total,
-  delay,
-  onDone,
-}: {
-  total: number;
-  delay: number;
-  onDone?: () => void;
-}) {
-  const shown = useCountUp(total, { duration: 700, delay, onDone });
-  return (
-    <div className="versus-result__score score-readout">
-      <b>{shown}</b>
-      <span>/100</span>
-    </div>
   );
 }
 
@@ -297,26 +207,12 @@ export function VersusResult({
               )}
 
               {beat ? (
-                // Frame wraps the scroll container so a non-scrolling beige strip
-                // (frame ::before) can cover the gutter left of the sticky row
-                // labels — external to overflow:auto, so scrolled cells can't peek.
-                <div className="versus-result__grid-frame">
-                  <div className="grid-wrap versus-result__grid">
-                    <Grid
-                      sounds={beat.kit}
-                      pattern={beat.pattern}
-                      steps={room.steps}
-                      playhead={playing === idx ? playhead : -1}
-                      readOnly
-                      // Always the scrolling row on the results page (no stack).
-                      phoneLayout="scroll"
-                      // Results should track the playhead across the 32-step row.
-                      followPlayhead
-                      // Passive mirror — no swipe hint / edge-fade chrome.
-                      hidePhoneScrollChrome
-                    />
-                  </div>
-                </div>
+                <BeatGrid
+                  kit={beat.kit}
+                  pattern={beat.pattern}
+                  steps={room.steps}
+                  playhead={playing === idx ? playhead : -1}
+                />
               ) : (
                 <div className="versus-result__empty">
                   <p>No beat was submitted.</p>

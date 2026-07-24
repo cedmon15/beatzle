@@ -9,7 +9,6 @@ import {
 import {
   PARTY_MAX_PLAYERS,
   PARTY_MIN_PLAYERS,
-  type DuelChoice,
   type PartyRoom,
 } from "../src/game/partyTypes.js";
 import { advancePartyTournament } from "../src/game/partyTournament.js";
@@ -30,8 +29,8 @@ import {
 } from "./_lib/partyStore.js";
 
 // POST /api/party-action — every in-room mutation for Beat Party, dispatched by
-// `action`: join | start | pick | submit | vote | forceVote | leave. All run
-// under the room CAS, so join races, draft turns, double submits, and
+// `action`: join | start | pick | submit | vote | unvote | forceVote | leave.
+// All run under the room CAS, so join races, draft turns, double submits, and
 // concurrent votes across up to nine players resolve deterministically.
 
 type ActionBody = {
@@ -42,8 +41,8 @@ type ActionBody = {
   sound?: unknown;
   pattern?: unknown;
   bpm?: unknown;
-  duel?: unknown;
-  choice?: unknown;
+  heat?: unknown;
+  seat?: unknown;
 };
 
 function clampBpm(raw: unknown, fallback: number): number {
@@ -193,24 +192,39 @@ function buildMutator(
         if (typeof seat !== "number") return seat;
         const t = room.tournament;
         if (room.phase !== "voting" || !t) return err(409, "Voting is not open");
-        const duelIndex = Number(body.duel);
-        const choice = body.choice as DuelChoice;
-        if (choice !== "a" && choice !== "b") return err(400, "Invalid choice");
-        if (!t.rounds[t.roundIndex]?.includes(duelIndex)) {
-          return err(409, "That duel is not up for voting");
+        const heatIndex = Number(body.heat);
+        const forSeat = Number(body.seat);
+        if (heatIndex !== t.heatIndex) return err(409, "That heat is not open");
+        const heat = t.heats[heatIndex];
+        if (!heat || heat.winner !== undefined) return err(409, "Heat already decided");
+        if (!heat.seats.includes(forSeat)) {
+          return err(400, "That beat is not in this heat");
         }
-        const duel = t.duels[duelIndex];
-        if (duel.winner !== undefined) return err(409, "Duel already decided");
-        if (seat === duel.a || seat === duel.b) {
-          return err(403, "You can't vote on your own duel");
-        }
-        if (duel.votes[seat] !== undefined) {
-          return duel.votes[seat] === choice ? "unchanged" : err(409, "Already voted");
+        if (forSeat === seat) return err(403, "You can't vote for your own beat");
+        if (heat.votes[seat] !== undefined) {
+          return heat.votes[seat] === forSeat ? "unchanged" : err(409, "Already voted");
         }
         touch(room, token, now);
-        duel.votes[seat] = choice;
-        // Settle the round immediately if everyone eligible has now voted.
+        heat.votes[seat] = forSeat;
+        // Settle the heat immediately if everyone eligible has now voted.
         advancePartyTournament(room, now);
+      };
+
+    // Pull a cast while the heat is still open — lets a player change their mind
+    // before the last vote / deadline settles the heat.
+    case "unvote":
+      return (room, now) => {
+        const seat = requireSeat(room, token);
+        if (typeof seat !== "number") return seat;
+        const t = room.tournament;
+        if (room.phase !== "voting" || !t) return err(409, "Voting is not open");
+        const heatIndex = Number(body.heat);
+        if (heatIndex !== t.heatIndex) return err(409, "That heat is not open");
+        const heat = t.heats[heatIndex];
+        if (!heat || heat.winner !== undefined) return err(409, "Heat already decided");
+        if (heat.votes[seat] === undefined) return "unchanged";
+        touch(room, token, now);
+        delete heat.votes[seat];
       };
 
     case "forceVote":
@@ -228,7 +242,7 @@ function buildMutator(
         const seat = requireSeat(room, token);
         if (typeof seat !== "number") return "unchanged";
         // Only safe in the lobby — after start, seats are referenced by the
-        // draft order and tournament duels, so a leaver just goes disconnected
+        // draft order and tournament heats, so a leaver just goes disconnected
         // (their beat still competes; the vote deadlines cover their silence).
         if (room.phase !== "lobby") {
           touch(room, token, now);

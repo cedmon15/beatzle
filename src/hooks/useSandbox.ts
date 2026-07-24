@@ -14,8 +14,16 @@ import {
 } from "../game/generator";
 import { getDailyLevel } from "../game/levels";
 import { makeMelody } from "../game/melody";
+import {
+  clearCells as clearPatternCells,
+  moveCells as movePatternCells,
+  stampCells as stampPatternCells,
+  type CellRef,
+} from "../game/patternEdit";
+import type { StampMode } from "./useGridSelection";
 import { decodeRemix, encodeRemix } from "../game/share";
 import type { PlaySource } from "./useGame";
+import { usePatternHistory } from "./usePatternHistory";
 import { formatHash } from "./useRoute";
 
 // State machine for the Remix screen (reached from the daily's Remix button, or
@@ -92,7 +100,12 @@ export function useSandbox(remixCode?: string) {
     if (!state) return;
     setGenre(state.genre);
     setBpm(state.bpm);
-    setPattern(normalize(state.pattern));
+    const loaded = normalize(state.pattern);
+    patternRef.current = loaded;
+    setPattern(loaded);
+    // Arriving with a shared beat isn't an edit — there's nothing behind it to
+    // undo back to.
+    history.reset();
     // Mount-only: later edits must not be clobbered by re-applying the link.
   }, []);
 
@@ -137,53 +150,105 @@ export function useSandbox(remixCode?: string) {
     });
   }, [dailyTarget, daily.bpm, dailyMelody]);
 
-  const toggleCell = useCallback((sound: SoundId, step: number) => {
-    const row = (patternRef.current[sound] ?? new Array(STEPS).fill(false)).slice();
-    const turningOn = !row[step];
-    row[step] = turningOn;
-    patternRef.current = { ...patternRef.current, [sound]: row };
+  // One write path for every grid edit: ref first (Strict Mode double-invokes
+  // setState updaters), then the live loop, then state.
+  const applyPattern = useCallback((next: Pattern) => {
+    patternRef.current = next;
     // Sync the sequencer immediately so the edit is not lost between setState
     // and the live-editing effect (scheduler scans every ~25ms while playing).
     // Only while playing the remix — never push edits into the daily loop.
     if (seqRef.current?.isPlaying && sourceRef.current === "player") {
-      seqRef.current.updatePattern(patternRef.current);
+      seqRef.current.updatePattern(next);
     }
-    setPattern((prev) => {
-      const r = (prev[sound] ?? new Array(STEPS).fill(false)).slice();
-      r[step] = turningOn;
-      return { ...prev, [sound]: r };
-    });
-    if (turningOn) {
-      // Preview on placement only when idle — the running loop already plays hits.
-      if (!seqRef.current?.isPlaying) {
-        void audioEngine.preview(sound);
-      }
-    }
+    setPattern(next);
   }, []);
+
+  const history = usePatternHistory({
+    read: () => patternRef.current,
+    apply: applyPattern,
+    sounds: SINGLE_PLAYER_SOUND_IDS,
+    steps: STEPS,
+  });
+
+  const toggleCell = useCallback(
+    (sound: SoundId, step: number) => {
+      history.record(patternRef.current);
+      const row = (patternRef.current[sound] ?? new Array(STEPS).fill(false)).slice();
+      const turningOn = !row[step];
+      row[step] = turningOn;
+      applyPattern({ ...patternRef.current, [sound]: row });
+      if (turningOn) {
+        // Preview on placement only when idle — the running loop already plays hits.
+        if (!seqRef.current?.isPlaying) {
+          void audioEngine.preview(sound);
+        }
+      }
+    },
+    [applyPattern, history]
+  );
+
+  // Desktop marquee tool: move a selected block (a drag) or repeat it (Ctrl+V).
+  // The written cells go back to the overlay so the block keeps the selection.
+  const stampCells = useCallback(
+    (cells: CellRef[], dRow: number, dStep: number, mode: StampMode) => {
+      const write = mode === "move" ? movePatternCells : stampPatternCells;
+      const { pattern: next, stamped } = write(
+        patternRef.current,
+        SINGLE_PLAYER_SOUND_IDS,
+        STEPS,
+        cells,
+        dRow,
+        dStep
+      );
+      if (next === patternRef.current) return [];
+      history.record(patternRef.current, cells);
+      applyPattern(next);
+      return stamped;
+    },
+    [applyPattern, history]
+  );
+
+  const clearCells = useCallback(
+    (cells: CellRef[]) => {
+      const next = clearPatternCells(patternRef.current, cells);
+      if (next === patternRef.current) return;
+      history.record(patternRef.current, cells);
+      applyPattern(next);
+    },
+    [applyPattern, history]
+  );
 
   // Fill the whole grid with a fresh good-sounding beat for the current genre.
   const generate = useCallback(() => {
-    setPattern(
+    history.record(patternRef.current);
+    applyPattern(
       normalize(generatePattern(nextSeed(), genre, STEPS, SINGLE_PLAYER_SOUND_IDS))
     );
-  }, [genre, nextSeed]);
+  }, [applyPattern, genre, history, nextSeed]);
 
   // Replace just the selected lane with a genre-appropriate part for that sound.
   const fillSelected = useCallback(() => {
-    setPattern((prev) => ({
-      ...prev,
+    history.record(patternRef.current);
+    applyPattern({
+      ...patternRef.current,
       [selected]: fillLayer(selected, genre, STEPS, nextSeed()),
-    }));
-  }, [selected, genre, nextSeed]);
+    });
+  }, [applyPattern, selected, genre, history, nextSeed]);
 
   // Small musical tweaks to whatever is currently on the grid.
   const variation = useCallback(() => {
-    setPattern((prev) =>
-      normalize(mutatePattern(prev, SINGLE_PLAYER_SOUND_IDS, STEPS, nextSeed()))
+    history.record(patternRef.current);
+    applyPattern(
+      normalize(
+        mutatePattern(patternRef.current, SINGLE_PLAYER_SOUND_IDS, STEPS, nextSeed())
+      )
     );
-  }, [nextSeed]);
+  }, [applyPattern, history, nextSeed]);
 
-  const clear = useCallback(() => setPattern(emptyPattern()), []);
+  const clear = useCallback(() => {
+    history.record(patternRef.current);
+    applyPattern(emptyPattern());
+  }, [applyPattern, history]);
 
   const selectSound = useCallback((id: SoundId) => {
     setSelected(id);
@@ -242,6 +307,9 @@ export function useSandbox(remixCode?: string) {
       playPlayer,
       stop,
       toggleCell,
+      stampCells,
+      clearCells,
+      undo: history.undo,
       selectSound,
       auditionSound,
       generate,

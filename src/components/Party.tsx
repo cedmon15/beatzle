@@ -49,6 +49,7 @@ export function Party({ roomId, onHome }: PartyProps) {
   const wideGrid = room != null && barSlotsFor(room.steps) > 16;
   const gridNeedsToggle =
     room != null && (wideGrid || (isMobile && barSlotsFor(room.steps) >= 16));
+  // Voting locks the step row (no horizontal pan), so the toggle is build-only.
   const showGridToggle = screen === "build" && gridNeedsToggle;
   const buildLayout = showGridToggle ? gridLayout : undefined;
 
@@ -66,7 +67,9 @@ export function Party({ roomId, onHome }: PartyProps) {
   return (
     <>
       <Header mode="party" onHome={onHome} />
-      <main className="stage">
+      {/* Build gets the wide stage, same as a 1v1 build — it's the same single
+          full-width 32-step grid, and the heats that follow already use it. */}
+      <main className={`stage${screen === "build" ? " stage--party-build" : ""}`}>
         {unreachable && (
           <div className="versus-offline" role="alert">
             Reconnecting to the party server…
@@ -146,6 +149,9 @@ export function Party({ roomId, onHome }: PartyProps) {
               ) : undefined
             }
             onToggle={actions.toggleCell}
+            onStampCells={actions.stampCells}
+            onClearCells={actions.clearCells}
+            onUndo={actions.undo}
             onSelect={actions.selectSound}
             onAudition={actions.auditionSound}
             onBpmChange={actions.setBpm}
@@ -175,10 +181,14 @@ export function Party({ roomId, onHome }: PartyProps) {
             room={room}
             you={you}
             countdown={party.countdown}
+            playhead={party.playhead}
             playing={party.playing}
+            onAudition={actions.auditionSound}
+            revealedBeat={party.revealedBeat}
             onPlayBeat={(seat) => void actions.playBeat(seat)}
             onStop={actions.stopPlayback}
             onVote={actions.vote}
+            onUnvote={actions.unvote}
           />
         )}
 

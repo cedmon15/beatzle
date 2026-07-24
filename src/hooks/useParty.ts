@@ -5,6 +5,13 @@ import { audioEngine, AUDIO_WAKE_EVENT } from "../audio/AudioEngine";
 import { Sequencer } from "../audio/Sequencer";
 import { getDeviceToken, savePlayerName } from "../game/deviceToken";
 import { makeMelody } from "../game/melody";
+import {
+  clearCells as clearPatternCells,
+  moveCells as movePatternCells,
+  stampCells as stampPatternCells,
+  type CellRef,
+} from "../game/patternEdit";
+import type { StampMode } from "./useGridSelection";
 import { decodeVersusPattern, encodeVersusPattern } from "../game/versusCodec";
 import {
   VERSUS_BPM_MAX,
@@ -12,11 +19,7 @@ import {
   VERSUS_DEFAULT_BPM,
   VERSUS_MELODY_GENRE,
 } from "../game/versusTypes";
-import {
-  PARTY_MIN_PLAYERS,
-  type DuelChoice,
-  type RedactedPartyRoom,
-} from "../game/partyTypes";
+import { PARTY_MIN_PLAYERS, type RedactedPartyRoom } from "../game/partyTypes";
 import { ALL_SOUND_IDS } from "../game/soundIds";
 import {
   buildPartyDraftState,
@@ -26,12 +29,17 @@ import {
 import { pickVersusKit } from "../game/versusKit";
 import { ApiError, getClockOffset } from "../lib/versusApi";
 import {
+  isLocalPartyRoomId,
+  makeLocalPartyResult,
+} from "../lib/partyLocalMock";
+import {
   createParty as apiCreateParty,
   getParty as apiGetParty,
   partyAction,
   type CreatePartyOpts,
   type PartyActionMsg,
 } from "../lib/partyApi";
+import { usePatternHistory } from "./usePatternHistory";
 import { usePoll } from "./usePoll";
 import type { PhoneGridLayout } from "./usePhoneGridLayout";
 import { formatHash } from "./useRoute";
@@ -40,7 +48,7 @@ import { formatHash } from "./useRoute";
 // arrives via polling (the backend applies expired draft/build/voting timers
 // lazily on every poll), local state is the in-progress grid, playback, tempo,
 // and countdown. Generalized from two seats to N (3–9) and with an in-game
-// round-robin voting tournament instead of a public A/B ballot.
+// voting tournament of sequential heats instead of a public A/B ballot.
 
 export type PartyScreen =
   | "home"
@@ -215,37 +223,89 @@ function applyOptimisticPick(
 function applyOptimisticVote(
   room: RedactedPartyRoom,
   you: number,
-  duelIndex: number,
-  choice: DuelChoice
+  heatIndex: number,
+  forSeat: number
 ): RedactedPartyRoom | null {
   const t = room.tournament;
-  if (!t || room.phase !== "voting") return null;
-  const duel = t.duels[duelIndex];
-  if (!duel) return null;
-  if (you === duel.a || you === duel.b) return null;
-  if (duel.myVote !== undefined) return null;
-  if (!t.rounds[t.roundIndex]?.includes(duelIndex)) return null;
+  if (!t?.heats || room.phase !== "voting") return null;
+  if (heatIndex !== t.heatIndex) return null;
+  const heat = t.heats[heatIndex];
+  if (!heat || heat.winner !== undefined) return null;
+  if (!heat.seats.includes(forSeat) || forSeat === you) return null;
+  if (heat.myVote !== undefined) return null;
 
-  const duels = t.duels.map((d, i) => {
-    if (i !== duelIndex) return d;
-    const tallies = { ...d.tallies, [choice]: d.tallies[choice] + 1 };
-    return { ...d, myVote: choice, tallies };
+  const slot = heat.seats.indexOf(forSeat);
+  const heats = t.heats.map((h, i) => {
+    if (i !== heatIndex) return h;
+    const tallies = h.tallies.map((v, s) => (s === slot ? v + 1 : v));
+    return { ...h, myVote: forSeat, tallies };
   });
-  return { ...room, tournament: { ...t, duels } };
+  return { ...room, tournament: { ...t, heats } };
+}
+
+/** Drop a cast while the heat is still open (mirror of server `unvote`). */
+function applyOptimisticUnvote(
+  room: RedactedPartyRoom,
+  _you: number,
+  heatIndex: number
+): RedactedPartyRoom | null {
+  const t = room.tournament;
+  if (!t?.heats || room.phase !== "voting") return null;
+  if (heatIndex !== t.heatIndex) return null;
+  const heat = t.heats[heatIndex];
+  if (!heat || heat.winner !== undefined) return null;
+  if (heat.myVote === undefined) return null;
+
+  const slot = heat.seats.indexOf(heat.myVote);
+  const heats = t.heats.map((h, i) => {
+    if (i !== heatIndex) return h;
+    const tallies =
+      slot < 0
+        ? h.tallies
+        : h.tallies.map((v, s) => (s === slot ? Math.max(0, v - 1) : v));
+    // Omit myVote entirely — `{ myVote: undefined }` still serializes oddly in
+    // some paths and `in` checks treat the key as present.
+    const { myVote: _cleared, ...rest } = h;
+    return { ...rest, tallies };
+  });
+  return { ...room, tournament: { ...t, heats } };
 }
 
 type PendingMutation = { kind: "start" } | { kind: "pick"; sound: SoundId };
 
-/** Re-apply every in-flight duel vote onto a fresh server snapshot. */
+/** heatIndex → seat backed, or `null` while an unvote POST is in flight. */
+type InFlightVote = number | null;
+
+/** True when the redacted heat already reflects the in-flight vote/unvote intent. */
+function serverMatchesVoteIntent(
+  server: RedactedPartyRoom,
+  heatIndex: number,
+  intent: InFlightVote
+): boolean {
+  const t = server.tournament;
+  if (!t?.heats || server.phase !== "voting") return false;
+  if (heatIndex !== t.heatIndex) return true; // heat moved on — drop the intent
+  const heat = t.heats[heatIndex];
+  if (!heat) return true;
+  if (heat.winner !== undefined) return true; // settled — Cancel no longer applies
+  if (intent === null) return heat.myVote === undefined;
+  return heat.myVote === intent;
+}
+
+/** Re-apply every in-flight heat vote/unvote onto a fresh server snapshot. */
 function mergeWithInFlightVotes(
   server: RedactedPartyRoom,
-  inFlight: Map<number, DuelChoice>
+  inFlight: Map<number, InFlightVote>
 ): RedactedPartyRoom {
   let merged = server;
   const you = merged.you;
   if (you === null) return merged;
-  for (const [duel, choice] of inFlight) {
-    merged = applyOptimisticVote(merged, you, duel, choice) ?? merged;
+  for (const [heat, forSeat] of inFlight) {
+    if (forSeat === null) {
+      merged = applyOptimisticUnvote(merged, you, heat) ?? merged;
+    } else {
+      merged = applyOptimisticVote(merged, you, heat, forSeat) ?? merged;
+    }
   }
   return merged;
 }
@@ -293,16 +353,44 @@ export function useParty(roomId: string | undefined) {
   // In-flight optimistic start/pick/vote — polls must not rewind the UI.
   const pendingMutationRef = useRef<PendingMutation | null>(null);
   const optimisticRoomRef = useRef<RedactedPartyRoom | null>(null);
-  /** Party voting: several duels can be voted on before earlier POSTs return. */
-  const votesInFlightRef = useRef<Map<number, DuelChoice>>(new Map());
+  /** heatIndex → seat backed (or null = unvote) while that POST is in flight. */
+  const votesInFlightRef = useRef<Map<number, InFlightVote>>(new Map());
+  // Feature: party vote-cancel — serialize vote/unvote POSTs so a Cancel that
+  // fires while Vote is still in flight can't land first (server no-op) and
+  // then get overwritten when the Vote response arrives.
+  const voteGateRef = useRef(Promise.resolve());
+  /** Highest CAS `v` applied — drop late polls that still carry a cancelled ballot. */
+  const lastAppliedVRef = useRef(0);
 
   const applyServerRoom = useCallback((serverRoom: RedactedPartyRoom) => {
+    const incomingV = serverRoom.v;
+    // Feature: party vote-cancel — drop late polls older than a Cancel we already
+    // applied. Missing `v` (old fixtures) always applies.
+    if (
+      typeof incomingV === "number" &&
+      incomingV > 0 &&
+      incomingV < lastAppliedVRef.current
+    ) {
+      return;
+    }
+    if (typeof incomingV === "number" && incomingV > lastAppliedVRef.current) {
+      lastAppliedVRef.current = incomingV;
+    }
+
     const inFlight = votesInFlightRef.current;
     if (inFlight.size > 0) {
-      const merged = mergeWithInFlightVotes(serverRoom, inFlight);
-      optimisticRoomRef.current = merged;
-      setRoom(merged);
-      return;
+      // Drop intents the server has already caught up with (or heat settled).
+      for (const [heat, intent] of [...inFlight]) {
+        if (serverMatchesVoteIntent(serverRoom, heat, intent)) {
+          inFlight.delete(heat);
+        }
+      }
+      if (inFlight.size > 0) {
+        const merged = mergeWithInFlightVotes(serverRoom, inFlight);
+        optimisticRoomRef.current = merged;
+        setRoom(merged);
+        return;
+      }
     }
     const pending = pendingMutationRef.current;
     const opt = optimisticRoomRef.current;
@@ -331,6 +419,9 @@ export function useParty(roomId: string | undefined) {
     pendingMutationRef.current = null;
     optimisticRoomRef.current = null;
     votesInFlightRef.current.clear();
+    // Drop any queued vote/unvote from a previous room join.
+    voteGateRef.current = Promise.resolve();
+    lastAppliedVRef.current = 0;
   }, []);
 
   const [pattern, setPattern] = useState<Pattern>({});
@@ -379,6 +470,27 @@ export function useParty(roomId: string | undefined) {
     [room?.steps, room?.seed] // eslint-disable-line react-hooks/exhaustive-deps
   );
 
+  // One write path for every grid edit — see useVersus.applyPattern. Declared up
+  // here so the grid-init effect below can reset the undo stack alongside it.
+  const applyPattern = useCallback(
+    (next: Pattern) => {
+      patternRef.current = next;
+      if (seqRef.current?.isPlaying && playingRef.current === "mine") {
+        seqRef.current.updatePattern(next);
+      }
+      setPattern(next);
+      if (roomId && room) saveLocalGrid(roomId, next, kit, room.steps);
+    },
+    [kit, room, roomId]
+  );
+
+  const history = usePatternHistory({
+    read: () => patternRef.current,
+    apply: applyPattern,
+    sounds: kit,
+    steps: room?.steps ?? 0,
+  });
+
   // ---------- polling ----------
 
   const pollRoom = useCallback(async () => {
@@ -396,6 +508,14 @@ export function useParty(roomId: string | undefined) {
     }
   }, [roomId, token, applyServerRoom]);
 
+  // Dev preview: `#/party?room=local-result` fabricates a finished tournament so
+  // the champion climax can be eyeballed without running a lobby.
+  const local = isLocalPartyRoomId(roomId);
+  useEffect(() => {
+    if (!isLocalPartyRoomId(roomId) || roomRef.current) return;
+    setRoom(makeLocalPartyResult(roomId));
+  }, [roomId]);
+
   const pollMs = !roomId
     ? 0
     : !room
@@ -405,7 +525,10 @@ export function useParty(roomId: string | undefined) {
         : room.phase === "voting"
           ? 2_000
           : 1_500;
-  const { unreachable } = usePoll(roomId && !error ? pollRoom : null, pollMs);
+  const { unreachable } = usePoll(
+    roomId && !error && !local ? pollRoom : null,
+    pollMs,
+  );
 
   // ---------- local grid lifecycle ----------
 
@@ -417,8 +540,12 @@ export function useParty(roomId: string | undefined) {
       ? decodeVersusPattern(room.myPattern, kit, room.steps)
       : null;
     const fromLocal = loadLocalGrid(roomId, kit, room.steps);
-    setPattern(fromServer ?? fromLocal ?? emptyPattern(kit, room.steps));
-  }, [room, roomId, you, kit]);
+    const initial = fromServer ?? fromLocal ?? emptyPattern(kit, room.steps);
+    patternRef.current = initial;
+    setPattern(initial);
+    // Opening the grid (or rejoining onto one) isn't an edit.
+    history.reset();
+  }, [room, roomId, you, kit, history]);
 
   useEffect(() => {
     if (kit.length > 0 && !kit.includes(selected)) setSelected(kit[0]);
@@ -498,6 +625,20 @@ export function useParty(roomId: string | undefined) {
     setPlayhead(-1);
   }, []);
 
+  // The tournament moves on by itself (a heat settles the moment the last vote
+  // lands, or the timer expires), so an audition left running would keep looping
+  // the previous heat's beat over the new one. Silence playback whenever the
+  // heat we're looking at changes, and on the way out of voting.
+  const heatCursor =
+    room?.phase === "voting" ? `heat-${room.tournament?.heatIndex ?? 0}` : room?.phase;
+  const heatCursorRef = useRef(heatCursor);
+  useEffect(() => {
+    if (heatCursorRef.current === heatCursor) return;
+    const wasVoting = String(heatCursorRef.current ?? "").startsWith("heat-");
+    heatCursorRef.current = heatCursor;
+    if (wasVoting) stopPlayback();
+  }, [heatCursor, stopPlayback]);
+
   const playMine = useCallback(async () => {
     if (!room) return;
     await audioEngine.resume();
@@ -546,38 +687,69 @@ export function useParty(roomId: string | undefined) {
 
   // ---------- grid editing ----------
 
+  /** A submitted beat is frozen, and only the build phase is editable at all. */
+  const canEditGrid = !!room && !!roomId && room.phase === "build" && !me?.submitted;
+
   const toggleCell = useCallback(
     (sound: SoundId, step: number) => {
-      if (!room || !roomId || room.phase !== "build" || me?.submitted) return;
-      const steps = room.steps;
-      const row = (patternRef.current[sound] ?? new Array(steps).fill(false)).slice();
+      if (!canEditGrid || !room) return;
+      history.record(patternRef.current);
+      const row = (
+        patternRef.current[sound] ?? new Array(room.steps).fill(false)
+      ).slice();
       const turningOn = !row[step];
       row[step] = turningOn;
-      patternRef.current = { ...patternRef.current, [sound]: row };
-      if (seqRef.current?.isPlaying && playingRef.current === "mine") {
-        seqRef.current.updatePattern(patternRef.current);
-      }
-      setPattern((prev) => {
-        const r = (prev[sound] ?? new Array(steps).fill(false)).slice();
-        r[step] = turningOn;
-        return { ...prev, [sound]: r };
-      });
-      saveLocalGrid(roomId, patternRef.current, kit, steps);
+      applyPattern({ ...patternRef.current, [sound]: row });
       if (turningOn && !seqRef.current?.isPlaying) void audioEngine.preview(sound);
     },
-    [room, roomId, me?.submitted, kit]
+    [applyPattern, canEditGrid, history, room]
+  );
+
+  // Desktop marquee tool — see useVersus.stampCells; the written cells go back
+  // to the overlay so the block keeps the selection.
+  const stampCells = useCallback(
+    (cells: CellRef[], dRow: number, dStep: number, mode: StampMode) => {
+      if (!canEditGrid || !room) return [];
+      const write = mode === "move" ? movePatternCells : stampPatternCells;
+      const { pattern: next, stamped } = write(
+        patternRef.current,
+        kit,
+        room.steps,
+        cells,
+        dRow,
+        dStep
+      );
+      if (next === patternRef.current) return [];
+      history.record(patternRef.current, cells);
+      applyPattern(next);
+      return stamped;
+    },
+    [applyPattern, canEditGrid, history, kit, room]
+  );
+
+  const clearCells = useCallback(
+    (cells: CellRef[]) => {
+      if (!canEditGrid) return;
+      const next = clearPatternCells(patternRef.current, cells);
+      if (next === patternRef.current) return;
+      history.record(patternRef.current, cells);
+      applyPattern(next);
+    },
+    [applyPattern, canEditGrid, history]
+  );
+
+  /** Ctrl+Z — frozen once the beat is in, like every other edit. */
+  const undo = useCallback(
+    (onRemoved?: (cells: CellRef[]) => void) =>
+      canEditGrid ? history.undo(onRemoved) : null,
+    [canEditGrid, history]
   );
 
   const clearGrid = useCallback(() => {
     if (!room || !roomId) return;
-    const empty = emptyPattern(kit, room.steps);
-    patternRef.current = empty;
-    setPattern(empty);
-    saveLocalGrid(roomId, empty, kit, room.steps);
-    if (seqRef.current?.isPlaying && playingRef.current === "mine") {
-      seqRef.current.updatePattern(empty);
-    }
-  }, [room, roomId, kit]);
+    history.record(patternRef.current);
+    applyPattern(emptyPattern(kit, room.steps));
+  }, [applyPattern, history, kit, room, roomId]);
 
   const selectSound = useCallback((id: SoundId) => setSelected(id), []);
   const setBpm = useCallback(
@@ -703,30 +875,33 @@ export function useParty(roomId: string | undefined) {
     [runOptimisticAction]
   );
 
-  const vote = useCallback(
-    (duel: number, choice: "a" | "b") => {
+  const runVoteMutation = useCallback(
+    (
+      heat: number,
+      expected: InFlightVote,
+      body: Extract<PartyActionMsg, { action: "vote" | "unvote" }>
+    ) => {
       if (!roomId) return;
-      // Same as runOptimisticAction: don't put in-flight bookkeeping inside a
-      // setState updater (React may defer it past the POST / next poll).
-      const prev = roomRef.current;
-      if (!prev || prev.you === null) return;
-      const next = applyOptimisticVote(prev, prev.you, duel, choice);
-      if (!next) return;
-      optimisticRoomRef.current = next;
-      votesInFlightRef.current.set(duel, choice);
-      setRoom(next);
-      void (async () => {
+      const run = async () => {
         try {
-          const res = await partyAction(roomId, token, {
-            action: "vote",
-            duel,
-            choice,
-          });
-          votesInFlightRef.current.delete(duel);
+          const res = await partyAction(roomId, token, body);
+          // Keep the intent until the server snapshot matches — clearing on the
+          // HTTP 200 alone lets a late poll (older `v`) resurrect the ballot.
+          if (
+            votesInFlightRef.current.get(heat) === expected &&
+            serverMatchesVoteIntent(res.room, heat, expected)
+          ) {
+            votesInFlightRef.current.delete(heat);
+          }
           applyServerRoom(res.room);
         } catch (err) {
-          votesInFlightRef.current.delete(duel);
+          if (votesInFlightRef.current.get(heat) === expected) {
+            votesInFlightRef.current.delete(heat);
+          }
           if (err instanceof ApiError && err.status !== 0) {
+            // Don't setError — that swaps the whole party to the error screen.
+            // A rejected Cancel just reconciles from the server (ballot stays).
+            console.warn(`[party] ${body.action} failed:`, err.message);
             try {
               const res = await apiGetParty(roomId, token);
               applyServerRoom(res.room);
@@ -737,14 +912,51 @@ export function useParty(roomId: string | undefined) {
           }
           throw err;
         }
-      })();
+      };
+      // `.then(run, run)` keeps the gate alive if a prior POST rejected.
+      voteGateRef.current = voteGateRef.current.then(run, run);
     },
     [roomId, token, applyServerRoom]
   );
+
+  const vote = useCallback(
+    (heat: number, seat: number) => {
+      if (!roomId) return;
+      // Same as runOptimisticAction: don't put in-flight bookkeeping inside a
+      // setState updater (React may defer it past the POST / next poll).
+      const prev = roomRef.current;
+      if (!prev || prev.you === null) return;
+      const next = applyOptimisticVote(prev, prev.you, heat, seat);
+      if (!next) return;
+      optimisticRoomRef.current = next;
+      votesInFlightRef.current.set(heat, seat);
+      setRoom(next);
+      runVoteMutation(heat, seat, { action: "vote", heat, seat });
+    },
+    [roomId, runVoteMutation]
+  );
+
+  const unvote = useCallback(
+    (heat: number) => {
+      if (!roomId) return;
+      const prev = roomRef.current;
+      if (!prev || prev.you === null) return;
+      const next = applyOptimisticUnvote(prev, prev.you, heat);
+      if (!next) return;
+      optimisticRoomRef.current = next;
+      votesInFlightRef.current.set(heat, null);
+      setRoom(next);
+      runVoteMutation(heat, null, { action: "unvote", heat });
+    },
+    [roomId, runVoteMutation]
+  );
   const leave = useCallback(async () => {
     stopPlayback();
+    // Local preview has no server seat to vacate — just stop audio; callers
+    // navigate home/new-party via hash.
+    if (isLocalPartyRoomId(roomId)) return;
     await doAction({ action: "leave" });
-  }, [doAction, stopPlayback]);
+  }, [doAction, stopPlayback, roomId]);
 
   // ---------- links ----------
 
@@ -810,7 +1022,11 @@ export function useParty(roomId: string | undefined) {
       forceVote,
       pick,
       vote,
+      unvote,
       toggleCell,
+      stampCells,
+      clearCells,
+      undo,
       clearGrid,
       selectSound,
       setBpm,

@@ -179,7 +179,10 @@ export function Cell({
               sit inert at opacity 0. */}
           <span
             className="cell__sparks"
-            /* Remount on each playhead hit so spark-fly restarts reliably. */
+            /* Remount on each playhead hit so spark-fly restarts reliably. Keyed on
+               hitFx (not a rising-edge counter) on purpose: the remount when the
+               playhead *leaves* re-fires the base .cell__spark animation, giving a
+               second burst a step later. That trailing burst is the look — keep it. */
             key={hitFx ? "hit" : "rest"}
             aria-hidden="true"
           >

@@ -9,6 +9,13 @@ import {
 } from "../game/dailyProgress";
 import { generateDailyPattern, generatePattern } from "../game/generator";
 import { makeMelody } from "../game/melody";
+import {
+  clearCells as clearPatternCells,
+  moveCells as movePatternCells,
+  stampCells as stampPatternCells,
+  type CellRef,
+} from "../game/patternEdit";
+import type { StampMode } from "./useGridSelection";
 import { isPracticeLevelUnlocked, MAX_PRACTICE_LEVEL } from "../game/dev";
 import { getDailyLevel, getLevel, levelSeed } from "../game/levels";
 import {
@@ -19,6 +26,7 @@ import {
 } from "../game/practiceProgress";
 import { scorePattern } from "../game/scoring";
 import { markSubmitted } from "../game/firstVisit";
+import { usePatternHistory } from "./usePatternHistory";
 export type PlaySource = "target" | "player" | null;
 /** Daily puzzle: number of submits allowed before the final result locks in. */
 export const DAILY_MAX_TRIES = 3;
@@ -168,6 +176,29 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
     () => (isDaily ? daily : getLevel(level)),
     [isDaily, daily, level]
   );
+  // One write path for every grid edit. Reads the live grid from a ref (not
+  // inside setState): Strict Mode double-invokes updaters, and deriving the new
+  // value in there flips a re-add back off. Editing the grid also dismisses the
+  // inline attempt feedback (they're fixing it).
+  const applyPlayer = useCallback((next: Pattern) => {
+    setAttemptFeedback(null);
+    playerRef.current = next;
+    // Sync the sequencer immediately so the edit is not lost between setState
+    // and the live-editing effect (scheduler scans every ~25ms while playing).
+    if (seqRef.current?.isPlaying && sourceRef.current === "player") {
+      seqRef.current.updatePattern(next);
+    }
+    setPlayer(next);
+  }, []);
+  // Ctrl+Z stack. Declared up here (not next to the edit actions) because the
+  // effects below reset it whenever the grid is replaced by something that
+  // isn't a player edit.
+  const history = usePatternHistory({
+    read: () => playerRef.current,
+    apply: applyPlayer,
+    sounds: config.sounds,
+    steps: config.steps,
+  });
   // Level 1 practice: one-shot playback only — Loop unlocks from level 2 onward.
   const loopEnabled = isDaily || config.level > 1;
   const seed = isDaily ? daily.seed : levelSeed(level);
@@ -223,6 +254,9 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
   // Reset the working grid and selection whenever we move to a new level.
   // Daily: skip once when hydrating today's save; fresh days still reset.
   useEffect(() => {
+    // A new puzzle is a new kit and a new step count — undoing into the old
+    // one would restore lanes this grid no longer renders.
+    history.reset();
     if (isDaily && skipDailyResetRef.current) {
       skipDailyResetRef.current = false;
       setSelected(config.sounds[0]);
@@ -238,7 +272,7 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
     setFinalResultShown(false);
     setAttemptFeedback(null);
     resetPeeks();
-  }, [config, resetPeeks, isDaily]);
+  }, [config, history, resetPeeks, isDaily]);
   // Sync loop mode to the level: L1 one-shot; L2–L3 off until the player toggles; L4+ on.
   useEffect(() => {
     if (isDaily) return;
@@ -373,24 +407,11 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
   // placing a shape always makes the sound it represents.
   const toggleCell = useCallback(
     (sound: SoundId, step: number) => {
-      // Read live grid from ref (not inside setState). Strict Mode double-invokes
-      // updaters; mutating a outer `turningOn` there flips true→false and silences re-adds.
-      // Editing the grid dismisses the inline attempt feedback (they're fixing it).
-      setAttemptFeedback(null);
+      history.record(playerRef.current);
       const row = (playerRef.current[sound] ?? []).slice();
       const turningOn = !row[step];
       row[step] = turningOn;
-      playerRef.current = { ...playerRef.current, [sound]: row };
-      // Sync the sequencer immediately so the edit is not lost between setState
-      // and the live-editing effect (scheduler scans every ~25ms while playing).
-      if (seqRef.current?.isPlaying && sourceRef.current === "player") {
-        seqRef.current.updatePattern(playerRef.current);
-      }
-      setPlayer((prev) => {
-        const r = (prev[sound] ?? []).slice();
-        r[step] = turningOn;
-        return { ...prev, [sound]: r };
-      });
+      applyPlayer({ ...playerRef.current, [sound]: row });
       if (turningOn) {
         // Preview on placement only when idle — suppress while any loop plays
         // so reference + placement don't stack into noise.
@@ -400,8 +421,39 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
         }
       }
     },
-    []
+    [applyPlayer, history]
   );
+  // Desktop marquee tool: move a selected block (a drag) or repeat it (Ctrl+V).
+  // The written cells go back to the overlay so the block keeps the selection.
+  const stampCells = useCallback(
+    (cells: CellRef[], dRow: number, dStep: number, mode: StampMode) => {
+      const write = mode === "move" ? movePatternCells : stampPatternCells;
+      const { pattern: next, stamped } = write(
+        playerRef.current,
+        config.sounds,
+        config.steps,
+        cells,
+        dRow,
+        dStep
+      );
+      if (next === playerRef.current) return [];
+      history.record(playerRef.current, cells);
+      applyPlayer(next);
+      return stamped;
+    },
+    [applyPlayer, config.sounds, config.steps, history]
+  );
+
+  const clearCells = useCallback(
+    (cells: CellRef[]) => {
+      const next = clearPatternCells(playerRef.current, cells);
+      if (next === playerRef.current) return;
+      history.record(playerRef.current, cells);
+      applyPlayer(next);
+    },
+    [applyPlayer, history]
+  );
+
   const begin = useCallback(() => {
     void audioEngine.resume();
     setPhase("building");
@@ -467,10 +519,11 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
   const dismissAttemptFeedback = useCallback(() => setAttemptFeedback(null), []);
   const clear = useCallback(() => {
     stop();
+    history.record(playerRef.current);
     const empty = emptyPattern(config.sounds, config.steps);
     playerRef.current = empty;
     setPlayer(empty);
-  }, [stop, config]);
+  }, [stop, config, history]);
   const retry = useCallback(() => {
     stop();
     setScore(null);
@@ -546,6 +599,9 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
       if (e.key !== DAILY_PROGRESS_STORAGE_KEY) return;
       const saved = loadDailyProgress(config.sounds, config.steps);
       if (!saved) return;
+      // Another tab's edits arrive here; undoing across them would clobber work
+      // this tab never saw.
+      history.reset();
       playerRef.current = saved.player;
       setPlayer(saved.player);
       setAttemptsUsed(saved.attemptsUsed);
@@ -563,7 +619,7 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
     };
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
-  }, [isDaily, config.sounds, config.steps, target]);
+  }, [isDaily, config.sounds, config.steps, history, target]);
   // Tidy up the scheduler if the component tree unmounts mid-loop.
   useEffect(() => () => seqRef.current?.stop(), []);
   // iPhone lock/unlock: resync the look-ahead scheduler when audio wakes.
@@ -607,6 +663,9 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
       toggleLoop,
       stop,
       toggleCell,
+      stampCells,
+      clearCells,
+      undo: history.undo,
       selectSound: setSelected,
       isolateLayer,
       auditionSound,

@@ -5,6 +5,13 @@ import { audioEngine, AUDIO_WAKE_EVENT } from "../audio/AudioEngine";
 import { Sequencer } from "../audio/Sequencer";
 import { getDeviceToken, loadPlayerName, savePlayerName } from "../game/deviceToken";
 import { makeMelody } from "../game/melody";
+import {
+  clearCells as clearPatternCells,
+  moveCells as movePatternCells,
+  stampCells as stampPatternCells,
+  type CellRef,
+} from "../game/patternEdit";
+import type { StampMode } from "./useGridSelection";
 import { decodeVersusPattern, encodeVersusPattern } from "../game/versusCodec";
 import { DRAFT_POOL_SIZE, pickDraftPool } from "../game/versusKit";
 import {
@@ -26,6 +33,14 @@ import {
   roomAction,
   type CreateRoomOpts,
 } from "../lib/versusApi";
+import {
+  isBackendMissing,
+  isLocalRoomId,
+  makeLocalRoom,
+  newLocalRoom,
+  resolveLocalMatch,
+} from "../lib/versusLocalMock";
+import { usePatternHistory } from "./usePatternHistory";
 import { usePoll } from "./usePoll";
 import type { PhoneGridLayout } from "./usePhoneGridLayout";
 import { formatHash } from "./useRoute";
@@ -369,6 +384,39 @@ export function useVersus(roomId: string | undefined) {
     [room?.steps, room?.seed] // eslint-disable-line react-hooks/exhaustive-deps
   );
 
+  // One write path for every grid edit: ref first (Strict Mode), then the live
+  // loop, then state, then the refresh-rejoin mirror. Declared up here so the
+  // grid-init effect below can reset the undo stack alongside it.
+  const applyPattern = useCallback(
+    (next: Pattern) => {
+      patternRef.current = next;
+      if (seqRef.current?.isPlaying && playingRef.current === "mine") {
+        seqRef.current.updatePattern(next);
+      }
+      setPattern(next);
+      if (roomId && room) saveLocalGrid(roomId, next, kit, room.steps);
+    },
+    [kit, room, roomId]
+  );
+
+  const history = usePatternHistory({
+    read: () => patternRef.current,
+    apply: applyPattern,
+    sounds: kit,
+    steps: room?.steps ?? 0,
+  });
+
+  // ---------- local-dev mock (no backend) ----------
+
+  // Plain `npm run dev` has no api/ functions, so real matches are unreachable.
+  // A create/quick-match in DEV falls back to a "local-" room id; here we
+  // fabricate that room entirely on the client and skip all polling.
+  const local = isLocalRoomId(roomId);
+  useEffect(() => {
+    if (!isLocalRoomId(roomId) || roomRef.current) return;
+    setRoom(makeLocalRoom(roomId));
+  }, [roomId]);
+
   // ---------- polling ----------
 
   const pollRoom = useCallback(async () => {
@@ -396,7 +444,7 @@ export function useVersus(roomId: string | undefined) {
           ? 3_000
           : 1_500;
   const { unreachable } = usePoll(
-    roomId && !error ? pollRoom : null,
+    roomId && !error && !local ? pollRoom : null,
     pollMs
   );
 
@@ -424,8 +472,13 @@ export function useVersus(roomId: string | undefined) {
       ? decodeVersusPattern(room.myPattern, kit, room.steps)
       : null;
     const fromLocal = loadLocalGrid(roomId, kit, room.steps);
-    setPattern(fromServer ?? fromLocal ?? emptyPattern(kit, room.steps));
-  }, [room, roomId, you, kit]);
+    const initial = fromServer ?? fromLocal ?? emptyPattern(kit, room.steps);
+    patternRef.current = initial;
+    setPattern(initial);
+    // Opening the grid (or rejoining onto one) isn't an edit — nothing behind
+    // it to walk back to, and the old kit's lanes wouldn't render here anyway.
+    history.reset();
+  }, [room, roomId, you, kit, history]);
 
   // Keep the brush on a sound that exists in this kit.
   useEffect(() => {
@@ -457,6 +510,17 @@ export function useVersus(roomId: string | undefined) {
     const submitLayout = layout ?? buildPhoneLayoutRef.current;
     setSubmittedPhoneLayout(submitLayout);
     const code = encodeVersusPattern(patternRef.current, kit, room.steps);
+
+    // Local-dev mock: grade against a bot on-device and jump straight to result.
+    if (isLocalRoomId(roomId)) {
+      setRoom(resolveLocalMatch(room, code, bpmRef.current, patternRef.current));
+      clearLocalGrid(roomId);
+      seqRef.current?.stop();
+      setPlaying(null);
+      setPlayhead(-1);
+      return;
+    }
+
     setBusy(true);
     try {
       const res = await roomAction(roomId, token, {
@@ -550,42 +614,72 @@ export function useVersus(roomId: string | undefined) {
 
   // ---------- grid editing ----------
 
+  /** A submitted beat is frozen, and only the build phase is editable at all. */
+  const canEditGrid = !!room && !!roomId && room.phase === "build" && !me?.submitted;
+
   const toggleCell = useCallback(
     (sound: SoundId, step: number) => {
-      if (!room || !roomId || room.phase !== "build" || me?.submitted) return;
-      const steps = room.steps;
-      const row = (patternRef.current[sound] ?? new Array(steps).fill(false)).slice();
+      if (!canEditGrid || !room) return;
+      history.record(patternRef.current);
+      const row = (
+        patternRef.current[sound] ?? new Array(room.steps).fill(false)
+      ).slice();
       const turningOn = !row[step];
       row[step] = turningOn;
-      patternRef.current = { ...patternRef.current, [sound]: row };
-      // Sync the running loop immediately (edits are heard, not lost between
-      // renders) — same strict-mode-safe pattern as useSandbox.
-      if (seqRef.current?.isPlaying && playingRef.current === "mine") {
-        seqRef.current.updatePattern(patternRef.current);
-      }
-      setPattern((prev) => {
-        const r = (prev[sound] ?? new Array(steps).fill(false)).slice();
-        r[step] = turningOn;
-        return { ...prev, [sound]: r };
-      });
-      saveLocalGrid(roomId, patternRef.current, kit, steps);
+      applyPattern({ ...patternRef.current, [sound]: row });
       if (turningOn && !seqRef.current?.isPlaying) {
         void audioEngine.preview(sound);
       }
     },
-    [room, roomId, me?.submitted, kit]
+    [applyPattern, canEditGrid, history, room]
+  );
+
+  // Desktop marquee tool: move a selected block (a drag) or repeat it (Ctrl+V).
+  // The written cells go back to the overlay so the block keeps the selection.
+  // No preview: a block of voices firing at once is noise.
+  const stampCells = useCallback(
+    (cells: CellRef[], dRow: number, dStep: number, mode: StampMode) => {
+      if (!canEditGrid || !room) return [];
+      const write = mode === "move" ? movePatternCells : stampPatternCells;
+      const { pattern: next, stamped } = write(
+        patternRef.current,
+        kit,
+        room.steps,
+        cells,
+        dRow,
+        dStep
+      );
+      if (next === patternRef.current) return [];
+      history.record(patternRef.current, cells);
+      applyPattern(next);
+      return stamped;
+    },
+    [applyPattern, canEditGrid, history, kit, room]
+  );
+
+  const clearCells = useCallback(
+    (cells: CellRef[]) => {
+      if (!canEditGrid) return;
+      const next = clearPatternCells(patternRef.current, cells);
+      if (next === patternRef.current) return;
+      history.record(patternRef.current, cells);
+      applyPattern(next);
+    },
+    [applyPattern, canEditGrid, history]
+  );
+
+  /** Ctrl+Z — frozen once the beat is in, like every other edit. */
+  const undo = useCallback(
+    (onRemoved?: (cells: CellRef[]) => void) =>
+      canEditGrid ? history.undo(onRemoved) : null,
+    [canEditGrid, history]
   );
 
   const clearGrid = useCallback(() => {
     if (!room || !roomId) return;
-    const empty = emptyPattern(kit, room.steps);
-    patternRef.current = empty;
-    setPattern(empty);
-    saveLocalGrid(roomId, empty, kit, room.steps);
-    if (seqRef.current?.isPlaying && playingRef.current === "mine") {
-      seqRef.current.updatePattern(empty);
-    }
-  }, [room, roomId, kit]);
+    history.record(patternRef.current);
+    applyPattern(emptyPattern(kit, room.steps));
+  }, [applyPattern, history, kit, room, roomId]);
 
   const selectSound = useCallback((id: SoundId) => setSelected(id), []);
   const setBpm = useCallback(
@@ -681,6 +775,18 @@ export function useVersus(roomId: string | undefined) {
         track("versus_create", { matchMode: opts.matchMode, judge: opts.judge });
         window.location.hash = formatHash({ mode: "versus", room: res.roomId });
       } catch (err) {
+        if (
+          import.meta.env.DEV &&
+          err instanceof ApiError &&
+          isBackendMissing(err.status)
+        ) {
+          // No backend under `npm run dev` — drop into an on-device mock match.
+          window.location.hash = formatHash({
+            mode: "versus",
+            room: newLocalRoom(opts),
+          });
+          return;
+        }
         setHomeError(homeActionError(err));
       } finally {
         setBusy(false);
@@ -757,6 +863,18 @@ export function useVersus(roomId: string | undefined) {
           setQueueing(true);
         }
       } catch (err) {
+        if (
+          import.meta.env.DEV &&
+          err instanceof ApiError &&
+          isBackendMissing(err.status)
+        ) {
+          // No backend under `npm run dev` — skip the queue and mock a match.
+          window.location.hash = formatHash({
+            mode: "versus",
+            room: newLocalRoom({ name, matchMode: mode }),
+          });
+          return;
+        }
         setHomeError(homeActionError(err));
       } finally {
         setBusy(false);
@@ -849,6 +967,9 @@ export function useVersus(roomId: string | undefined) {
       ready,
       pick,
       toggleCell,
+      stampCells,
+      clearCells,
+      undo,
       clearGrid,
       selectSound,
       setBpm,

@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 import type { ClearParticle } from "../components/ClearBurst";
+import type { CellRef } from "../game/patternEdit";
 import { SOUNDS } from "../game/sounds";
 import type { SoundId } from "../types";
 
@@ -8,6 +9,7 @@ import type { SoundId } from "../types";
 //  - handleClear: wraps clear() with the classic everything-tumbles burst.
 //  - spawnCellFall: every stamped glyph in a note drops on toggle-off (span-N
 //    notes burst N shapes — they all share data-step=onset).
+//  - spawnCellsFall: the same for a set of notes at once (undo of a bulk edit).
 //  - collectLaunch/spawnLaunch: shapes rocket upward (submit celebration).
 // Each spawn is an independent burst so several can be in flight at once.
 
@@ -104,26 +106,40 @@ export function useClearAnimation(clear: () => void) {
     });
   }, [clear]);
 
-  /** Detach and drop every stamped shape in a note. Span holds mount a glyph
-      on each column, so one toggle-off must burst all of them (not just onset).
+  /** Detach and drop every stamped shape in a set of notes — one staggered burst
+      for the whole set (undo of a stamp/paste/Delete drops as a single unit, not
+      N simultaneous bursts). Span holds mount a glyph on each column and share
+      data-step=onset, so each note bursts all of its tiles.
       Call BEFORE the state update that removes the shapes, while cells are in DOM. */
-  const spawnCellFall = useCallback((sound: SoundId, step: number) => {
+  const spawnCellsFall = useCallback((cells: CellRef[]) => {
     const container = gridRef.current;
-    if (!container || prefersReducedMotion()) return;
-    // Span tiles share data-step=onset — querySelectorAll catches every stamp.
-    const cells = container.querySelectorAll<HTMLElement>(
-      `.cell--on[data-sound="${sound}"][data-step="${step}"]`
-    );
-    if (cells.length === 0) return;
+    if (!container || cells.length === 0 || prefersReducedMotion()) return;
     const id = nextIdRef.current++;
     const particles: ClearParticle[] = [];
-    cells.forEach((cell, i) => {
-      const particle = particleFromCell(cell, i, "drop", `b${id}`);
-      if (particle) particles.push(particle);
-    });
+    for (const { sound, step } of cells) {
+      container
+        .querySelectorAll<HTMLElement>(
+          `.cell--on[data-sound="${sound}"][data-step="${step}"]`
+        )
+        .forEach((cell) => {
+          const particle = particleFromCell(
+            cell,
+            particles.length,
+            "drop",
+            `b${id}`
+          );
+          if (particle) particles.push(particle);
+        });
+    }
     if (particles.length === 0) return;
     setBursts((prev) => [...prev, { id, particles }]);
   }, []);
+
+  /** Drop one note's shapes (a cell toggled off). */
+  const spawnCellFall = useCallback(
+    (sound: SoundId, step: number) => spawnCellsFall([{ sound, step }]),
+    [spawnCellsFall]
+  );
 
   /** Snapshot every placed shape as launch particles (empty under reduced motion).
       Call before the grid leaves the building phase; feed to spawnLaunch. */
@@ -147,6 +163,7 @@ export function useClearAnimation(clear: () => void) {
     gridRef,
     handleClear,
     spawnCellFall,
+    spawnCellsFall,
     collectLaunch,
     spawnLaunch,
     bursts,

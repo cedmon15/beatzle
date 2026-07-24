@@ -30,6 +30,38 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* ---------- Themed page scrollbar ---------- */
+/* Several screens are taller than the viewport and scroll (the wide versus build,
+   practice, sandbox…). Match the step grid's own bar: a thin solid-ink thumb on a
+   bare (transparent) track, no arrow buttons. Scoped to the page (html) so
+   internal scrollers keep their own styling. */
+/* Same recipe as the step grid's bar: the standard thin scrollbar (no OS arrow
+   buttons) with an ink thumb over a bare track, plus a matching ::-webkit
+   fallback for engines that don't do the standard properties. */
+html {
+  scrollbar-width: thin;
+  scrollbar-color: var(--ink) transparent;
+}
+html::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+html::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+html::-webkit-scrollbar-track {
+  background: transparent;
+}
+html::-webkit-scrollbar-thumb {
+  background: var(--ink);
+  border-radius: 3px;
+}
+html::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
 /* ---------- Beat dot ripple (transport playhead) ---------- */
 .beat-dot-field {
   position: fixed;
@@ -976,6 +1008,29 @@ button {
   z-index: 4;
   pointer-events: none;
 }
+/* Right-edge "there's more to the right" fade. Painted here on the NON-scrolling
+   frame, not as a mask-image on .grid-wrap itself. iOS Safari backs a masked
+   overflow scroller with a tiled layer and throws the whole backing store away
+   whenever the layer tree inside it changes — and the once-per-loop hit FX
+   (cell-ring / spark-fly / stamp, all accelerated) plus the sparks remount do
+   exactly that. The visible tile repainted synchronously, the tiles past it came
+   back a few frames later, so the right-hand half of the row blinked out on every
+   loop repeat. Desktop Chrome (incl. device emulation) doesn't tile these layers,
+   which is why it only showed on a real phone. An overlay gradient in the panel
+   color is visually identical and never touches the scroller's compositing. */
+.grid-wrap-frame:has(
+    .grid-wrap--phone-scroll.grid-wrap--overflow:not(.grid-wrap--at-end)
+  )::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: 28px;
+  background: linear-gradient(90deg, transparent, var(--gutter-cover));
+  z-index: 4;
+  pointer-events: none;
+}
 .grid {
   display: flex;
   flex-direction: column;
@@ -1173,7 +1228,11 @@ button {
   overflow-x: auto;
   overflow-y: hidden;
   -webkit-overflow-scrolling: touch;
-  scroll-behavior: smooth;
+  /* Auto, not smooth: the wheel handler and playhead driver both drive scrollLeft
+     directly and want instant, 1:1 movement. scroll-behavior:smooth eased every
+     programmatic tick into a laggy catch-up animation (native touch/trackpad
+     momentum comes from the OS + -webkit-overflow-scrolling, not from this). */
+  scroll-behavior: auto;
 }
 /* Larger cells whenever scroll mode is on — not only under the 640px phone
    breakpoint (landscape / mid-width how-to was still fitting an 8+8 wrap before). */
@@ -1183,36 +1242,25 @@ button {
   width: auto;
   min-width: max-content;
 }
-/* Wide grid (32-step versus) in scroll mode: shrink cells to fit the full
-   2-bar row on desktop when the panel is wide enough; only scroll the leftover
-   columns on narrower widths. Floor keeps taps usable on phones/tablets (the
-   calc bottoms out there so cells stay ~28px and the row overflows). Feature:
-   fit more of the versus step grid on big screens. */
+/* Wide grid (32-step versus) in scroll mode: keep cells at a comfortable,
+   clearly-tappable size and let the extra columns scroll — do NOT squeeze all 32
+   into view. The old fit-to-32 calc bottomed out at its floor on any real panel
+   width, pinning every cell to ~28px so the whole grid looked tiny. Cells now
+   scale gently with the viewport (bigger on desktop where the versus stage is
+   widened to show a large slice of the 2-bar row before you pan). Feature: see as
+   much of the versus step grid as fits without shrinking cells. */
 .grid-wrap--phone-scroll .grid--wide:not(.grid--mini) {
-  --wide-cols: var(--steps);
-  --cell-size: clamp(
-    28px,
-    calc(
-      (
-          100cqw - var(--label-w) - var(--s-3) -
-            (var(--wide-cols) - 1) * var(--cell-gap)
-        ) / var(--wide-cols)
-    ),
-    40px
-  );
+  --cell-size: clamp(36px, 4.6vw, 46px);
   --row-steps: var(--steps);
   width: auto;
   min-width: max-content;
 }
+/* No mask-image here — the right-edge fade is an overlay on .grid-wrap-frame
+   (see there for why a mask on this scroller flickered on iOS). */
 .grid-wrap--phone-scroll.grid-wrap--overflow {
   scrollbar-width: thin;
   scrollbar-color: var(--ink) transparent;
   padding-bottom: var(--s-2);
-  mask-image: linear-gradient(
-    90deg,
-    #000 calc(100% - 28px),
-    transparent
-  );
 }
 /* Load hint: Grid nudges scrollLeft once — only the native scrollbar moves. */
 /* Playhead follow drives scrollLeft every frame — native smooth scroll fights it. */
@@ -1236,18 +1284,8 @@ button {
 /* Right-only fade once scrolled: never fade the LEFT edge — the sticky row labels
    live there and the solid gutter strip (.grid-wrap-frame::before) already hides
    cells behind them, so a left fade only dissolved the labels into a white glow.
-   Feature: no-peek row labels. */
-.grid-wrap--phone-scroll.grid-wrap--overflow:not(.grid-wrap--at-start) {
-  mask-image: linear-gradient(
-    90deg,
-    #000 calc(100% - 28px),
-    transparent
-  );
-}
-/* At the end there's nothing more to the right (and never a left fade): no mask. */
-.grid-wrap--phone-scroll.grid-wrap--overflow.grid-wrap--at-end {
-  mask-image: none;
-}
+   Feature: no-peek row labels. The fade itself is .grid-wrap-frame::after, gated
+   on the same :not(.grid-wrap--at-end) (nothing more to the right = no fade). */
 /* Lane sizing vars (--steps = slots in the bar) are set on .grid; cells inherit --cell-size.
    Fluid cells fill the panel on every breakpoint — fixed 36px left empty space on desktop. */
 .grid:not(.grid--mini) {
@@ -1276,9 +1314,15 @@ button {
   display: grid;
   place-items: center;
   /* Snap background/opacity instantly so the playhead lights exactly one column
-     at a time — no fade-off trail behind the sweep head. */
-  transition: background 0s, transform 0.09s ease-out, box-shadow 0.09s ease-out,
-    opacity 0s;
+     at a time — no fade-off trail behind the sweep head.
+     box-shadow is deliberately NOT transitioned: it is the one property here the
+     compositor cannot animate, so easing it made every playhead step a
+     main-thread paint. Because the cells share the root paint layer that
+     invalidation escalated to a full-viewport repaint ~390x/second, which was
+     the app's single largest source of dropped frames on a slow or throttled
+     CPU. The shadow now snaps on with the column, matching the "snaps on and off
+     instantly" intent below. */
+  transition: background 0s, transform 0.09s ease-out, opacity 0s;
 }
 /* Only apply hover on real pointer devices. On touch, :hover sticks to the
    last-tapped cell until the user taps elsewhere, leaving a grey highlight that
@@ -1486,46 +1530,138 @@ button {
   inset: 0;
   pointer-events: none;
 }
+/* Flight paths are written as literal percentages of the fleck's own box, one
+   keyframe set per fleck, instead of one shared set driven by --sx/--sy/
+   --cell-size. That is a compositing requirement, not a style choice: Chrome
+   refuses to run a transform animation on the compositor when its keyframes
+   contain var(), so the old shared keyframes re-ran style + paint on the main
+   thread for all four flecks of every filled cell, on every playhead pass —
+   ~75% of all style-recalc time during playback.
+   The throw is unchanged. --spark-size is now a fraction of --cell-size (it was
+   a fixed 7px at a ~41px cell, hence 0.171), which lets a percentage translate
+   reproduce the old `sx * cell-size * reach` distance exactly and keeps the
+   flecks scaling with the grid. To retune: percentage = sx * reach / ratio *
+   100, minus the 50% that centers the fleck. Here reach = 1.15, ratio = 0.171,
+   so the factor is 672.5; end scale (was --spark-end-scale) is baked in at 0.2. */
 .cell__spark {
+  --spark-size: calc(var(--cell-size) * 0.171);
+  --spark-dur: 0.4s;
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 7px;
-  height: 7px;
-  border-radius: 2px;
+  width: var(--spark-size);
+  height: var(--spark-size);
+  /* Proportional, not a fixed 2px: at the larger phone size a flat 2px corner
+     made the fleck read as a chunky block rather than a spark. This keeps the
+     desktop silhouette (7px/2px) at every --spark-size. */
+  border-radius: calc(var(--spark-size) * 0.28);
   background: var(--cell-color, var(--accent));
   opacity: 0;
   pointer-events: none;
   z-index: 2;
-  animation: spark-fly 0.4s ease-out;
-}
-.cell__spark:nth-child(1) {
-  --sx: -0.75;
-  --sy: -0.6;
+  animation: spark-fly-1 var(--spark-dur) ease-out;
 }
 .cell__spark:nth-child(2) {
-  --sx: 0.65;
-  --sy: -0.8;
+  animation-name: spark-fly-2;
 }
 .cell__spark:nth-child(3) {
-  --sx: -0.55;
-  --sy: 0.7;
+  animation-name: spark-fly-3;
 }
 .cell__spark:nth-child(4) {
-  --sx: 0.8;
-  --sy: 0.55;
+  animation-name: spark-fly-4;
 }
-@keyframes spark-fly {
+@keyframes spark-fly-1 {
   0% {
     transform: translate(-50%, -50%) scale(1);
     opacity: 1;
   }
   100% {
-    transform: translate(
-        calc(-50% + var(--sx) * var(--cell-size) * 1.15),
-        calc(-50% + var(--sy) * var(--cell-size) * 1.15)
-      )
-      scale(0.2) rotate(120deg);
+    transform: translate(-554.39%, -453.51%) scale(0.2) rotate(120deg);
+    opacity: 0;
+  }
+}
+@keyframes spark-fly-2 {
+  0% {
+    transform: translate(-50%, -50%) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(387.13%, -588.01%) scale(0.2) rotate(120deg);
+    opacity: 0;
+  }
+}
+@keyframes spark-fly-3 {
+  0% {
+    transform: translate(-50%, -50%) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-419.88%, 420.76%) scale(0.2) rotate(120deg);
+    opacity: 0;
+  }
+}
+@keyframes spark-fly-4 {
+  0% {
+    transform: translate(-50%, -50%) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(488.01%, 319.88%) scale(0.2) rotate(120deg);
+    opacity: 0;
+  }
+}
+/* Phone variants: same flight, but the fleck stays opaque until it's most of the
+   way out and only then drops. Ratio is 0.208 there (a 9px fleck at a ~43px
+   cell), so the factor is 552.9 and the end scale is 0.34. */
+@keyframes spark-fly-bold-1 {
+  0% {
+    transform: translate(-50%, -50%) scale(1);
+    opacity: 1;
+  }
+  62% {
+    opacity: 0.92;
+  }
+  100% {
+    transform: translate(-464.66%, -381.73%) scale(0.34) rotate(120deg);
+    opacity: 0;
+  }
+}
+@keyframes spark-fly-bold-2 {
+  0% {
+    transform: translate(-50%, -50%) scale(1);
+    opacity: 1;
+  }
+  62% {
+    opacity: 0.92;
+  }
+  100% {
+    transform: translate(309.38%, -492.31%) scale(0.34) rotate(120deg);
+    opacity: 0;
+  }
+}
+@keyframes spark-fly-bold-3 {
+  0% {
+    transform: translate(-50%, -50%) scale(1);
+    opacity: 1;
+  }
+  62% {
+    opacity: 0.92;
+  }
+  100% {
+    transform: translate(-354.09%, 337.02%) scale(0.34) rotate(120deg);
+    opacity: 0;
+  }
+}
+@keyframes spark-fly-bold-4 {
+  0% {
+    transform: translate(-50%, -50%) scale(1);
+    opacity: 1;
+  }
+  62% {
+    opacity: 0.92;
+  }
+  100% {
+    transform: translate(392.31%, 254.09%) scale(0.34) rotate(120deg);
     opacity: 0;
   }
 }
@@ -1603,17 +1739,18 @@ button {
   box-shadow: 2px 3px 0 var(--ink);
   /* The offset shadow overlaps the next cell; lift above the neighbors. */
   z-index: 1;
-  transition: background 0s, transform 0.05s linear,
-    box-shadow 0.05s linear, opacity 0s;
+  /* box-shadow left out of the transition on purpose — see .cell above. */
+  transition: background 0s, transform 0.05s linear, opacity 0s;
 }
 /* Beat hit: replay ring, sparks, and stamp when the playhead crosses a filled
    cell — background stays solid orange (no tint flash). */
 .cell--hit.cell--on::after {
   animation: cell-ring 0.35s ease-out;
 }
-.cell--hit .cell__spark {
-  animation: spark-fly 0.4s ease-out;
-}
+/* No .cell--hit rule for the sparks: each fleck now owns a per-position keyframe
+   set (spark-fly-1..4), so a single shared re-declaration here could only reset
+   them all to one direction. It isn't needed anyway — Cell keys .cell__sparks on
+   the hit state, and that remount is what restarts the flight. */
 .cell--hit .cell__shape {
   animation: stamp 0.38s ease-out;
 }
@@ -1659,6 +1796,248 @@ button {
 .grid__label--btn.grid__label--correct:active,
 .grid__label--btn.grid__label--incorrect:active {
   background: var(--row-feedback-bg);
+}
+
+/* ---------- Grid selection (desktop marquee tool) ----------
+   Drag a box to select the placed shapes inside it, then drag that box to stamp
+   a COPY somewhere else. Everything here is drawn in .grid content coordinates
+   by GridSelectionLayer, so the whole layer pans with the cells when a wide
+   32-step grid scrolls, and nothing survives the pointer coming up. Three boxes
+   total — no ruler, no chips, no readouts: the only guidance is the landing
+   turning accent when the copy would fall in time with what's already placed. */
+/* Screen-reader-only text (the overlay is pointer chrome, so the selection
+   count is announced here instead). First use in the app — kept generic. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+/* Positioning context for the absolutely-placed overlay boxes. */
+.grid--selectable {
+  position: relative;
+}
+/* Deliberately NOT a stacking context (z-index stays auto): its children then
+   compete directly with .grid__cells (z-index 0) and .grid__label (z-index 2),
+   so the frame and the landing preview sit above the cells while nothing ever
+   paints over the sticky row labels. */
+.grid-select {
+  position: absolute;
+  inset: 0;
+  /* Only the selection frame takes the pointer; everything else is chrome. */
+  pointer-events: none;
+}
+/* Suppress the text-selection smear a drag across row labels would paint. */
+body.is-grid-selecting {
+  user-select: none;
+  cursor: crosshair;
+}
+
+/* Rubber band. Lives on <body> in viewport coords (see GridSelectionLayer): a
+   box can be swept from anywhere on the page, and drawing it inside the
+   scrollport would make it part of the content edge auto-scroll measures. */
+.grid-select__marquee {
+  position: fixed;
+  z-index: 60;
+  pointer-events: none;
+  border: var(--bw-thin) solid var(--ink);
+  border-radius: var(--r-cell);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+/* Committed selection: a hard frame you can grab. The element itself is the
+   exact block bounds (so it's a clean grab target and an anchor for the ghost
+   maths); ::before draws the frame a few px outside it. */
+.grid-select__frame {
+  position: absolute;
+  z-index: 1;
+  pointer-events: auto;
+  cursor: grab;
+}
+.grid-select__frame::before {
+  content: "";
+  position: absolute;
+  inset: -6px;
+  border: var(--border);
+  border-radius: var(--r-cell);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  box-shadow: var(--sh-sm);
+}
+.grid-select__frame:active {
+  cursor: grabbing;
+}
+/* The frame lands on shapes just written (a drop, a Ctrl+V, an undo) and stays
+   there, ready for the next drag or paste. It arrives with the same overshoot
+   the result card and attempt pill use, so a copy reads as a thing that landed
+   rather than a box that teleported. The element itself is the grab target, so
+   the pop runs on ::before (the visible frame) — scaling the button would move
+   the thing the pointer is already resting on. */
+.grid-select__frame--fresh::before {
+  animation: grid-select-land 0.28s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+@keyframes grid-select-land {
+  0% {
+    transform: scale(0.86);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+/* Refused paste (the block would run off the end of the grid, or the interval
+   collapses back onto itself). Nothing happening is indistinguishable from a
+   dead key, so the block bumps side to side and flashes red for a beat. Red
+   fades out over the last quarter by simply not being declared at 100% —
+   there's no fill-mode holding it, so the base border/background take back over. */
+.grid-select__frame--blocked::before {
+  animation: grid-select-nope 0.36s ease-out;
+}
+@keyframes grid-select-nope {
+  0%,
+  75% {
+    border-color: var(--bad);
+    background: color-mix(in srgb, var(--bad) 22%, transparent);
+  }
+  15% {
+    transform: translateX(-5px);
+  }
+  35% {
+    transform: translateX(5px);
+  }
+  55% {
+    transform: translateX(-3px);
+  }
+  75% {
+    transform: translateX(3px);
+  }
+  100% {
+    transform: translateX(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .grid-select__frame--fresh::before {
+    animation: none;
+  }
+  /* Keep the refusal legible without the shake — colour isn't motion. */
+  .grid-select__frame--blocked::before {
+    animation: grid-select-nope-flat 0.36s ease-out;
+  }
+}
+@keyframes grid-select-nope-flat {
+  0%,
+  75% {
+    border-color: var(--bad);
+    background: color-mix(in srgb, var(--bad) 22%, transparent);
+  }
+}
+/* While a copy is in flight the source reads as the origin, not the subject. */
+.grid-select__frame--source::before {
+  background: none;
+  border-style: dashed;
+  box-shadow: none;
+  opacity: 0.55;
+}
+/* Origin and landing read as one unit when the spacing works out. */
+.grid-select__frame--in-time::before {
+  border-color: var(--accent);
+  opacity: 0.9;
+}
+
+/* Shortcut tag pinned to the selection frame. Fixed-position on <body> for the
+   same reason as the rubber band: .grid-wrap hides overflow on both axes, so a
+   tag drawn inside it would be clipped against the top row — and if it weren't,
+   it would count as grid content and widen the horizontal scroll. The layer
+   feeds it viewport coords measured off the frame. */
+.grid-select__tag {
+  position: fixed;
+  z-index: 60;
+  pointer-events: none;
+  /* Anchored to the frame's top edge, lifted clear of the frame's own -6px
+     outset ring. --below flips it under for blocks near the top of the screen. */
+  transform: translate(-50%, calc(-100% - 10px));
+  background: var(--ink);
+  color: var(--card);
+  border-radius: var(--r-btn);
+  box-shadow: var(--sh-sm);
+  padding: 3px 8px;
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  animation: grid-select-tag-in 0.16s ease-out;
+}
+.grid-select__tag--below {
+  transform: translate(-50%, 10px);
+}
+/* Same red as the frame when a paste is refused — the answer to "why did
+   nothing happen" lands on the key that did nothing. No shake here: the tag's
+   base transform does its centering, and a keyframe transform would replace it
+   wholesale and fling the tag off the frame. The frame does the shaking. */
+.grid-select__tag--blocked {
+  background: var(--bad);
+}
+@keyframes grid-select-tag-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .grid-select__tag {
+    animation: none;
+  }
+}
+
+/* Landing preview: hollow stamps at each destination cell. Padding-box stays
+   exactly ghost.rect so the stamps inside can use raw cell offsets. */
+.grid-select__ghost {
+  position: absolute;
+  z-index: 1;
+}
+.grid-select__ghost::before {
+  content: "";
+  position: absolute;
+  inset: -6px;
+  border: var(--bw) solid var(--ink);
+  border-radius: var(--r-cell);
+  box-shadow: var(--sh-sm);
+}
+.grid-select__stamp {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  border: var(--bw-thin) solid var(--ink);
+  border-radius: var(--r-cell);
+  background: var(--card);
+}
+/* A preview, not a placement — no squash-and-stretch stamp animation (it also
+   restarted on every pointer move, so the glyphs never finished growing). */
+.grid-select__stamp .cell__shape {
+  animation: none;
+  opacity: 0.7;
+}
+/* The one cue this tool gives: the landing snaps to accent when the copy would
+   fall in time with the rhythm already on the grid — three shapes a step apart
+   light up one step past the last of them, a kick on 0 and 8 lights up on 16.
+   No number to read, no strip to consult: it's either lit or it isn't. */
+.grid-select__ghost--in-time::before {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  box-shadow: 3px 3px 0 var(--accent);
+}
+.grid-select__ghost--in-time .grid-select__stamp {
+  border-color: var(--accent);
+}
+.grid-select__ghost--in-time .cell__shape {
+  opacity: 1;
 }
 
 /* Read-only mini grid (result reveal). */
@@ -3148,6 +3527,36 @@ button[data-tour].grid-layout-btn--scroll.tour-target--active {
     padding-right: calc(var(--s-3) + env(safe-area-inset-right));
   }
 
+  /* Beefier hit sparks on phones. A 7px fleck that shrinks to 20% on an ease-out
+     fade is down to ~20% opacity by mid-flight — at arm's length on a small
+     screen that reads as a smudge, not a spark. So: half again as big, 25%
+     longer, kept near full size the whole way, and thrown on spark-fly-bold-*,
+     which holds the fleck opaque through the throw instead of dissolving out of
+     the gate. Reach deliberately stays at the desktop 1.15 (baked into those
+     keyframes) — the grid wrap clips vertically (overflow-y is hidden so the
+     playhead lift can't open a scroll gutter) and the top row's upward flecks
+     already land close to that edge, so a longer throw just gets sliced off
+     mid-air. */
+  .cell__spark {
+    --spark-size: calc(var(--cell-size) * 0.208);
+    --spark-dur: 0.5s;
+  }
+  /* Mini grids keep animation:none (they mount dozens of on-cells at once), so
+     scope off .grid--mini rather than fighting it on specificity. One name per
+     fleck now — the throw direction lives in the keyframes, not in --sx/--sy. */
+  .grid:not(.grid--mini) .cell__spark {
+    animation-name: spark-fly-bold-1;
+  }
+  .grid:not(.grid--mini) .cell__spark:nth-child(2) {
+    animation-name: spark-fly-bold-2;
+  }
+  .grid:not(.grid--mini) .cell__spark:nth-child(3) {
+    animation-name: spark-fly-bold-3;
+  }
+  .grid:not(.grid--mini) .cell__spark:nth-child(4) {
+    animation-name: spark-fly-bold-4;
+  }
+
   /* Level select: full-width carousel row inside the header on phones. */
   .header--with-levels {
     display: grid;
@@ -3838,8 +4247,21 @@ button[data-tour].grid-layout-btn--scroll.tour-target--active {
    (cells scale with column cqw below). Scoped to result via :has() so build,
    lobby, and draft keep the tighter stage. */
 @media (min-width: 1000px) {
-  .stage:has(.versus-result) {
+  /* The party result runs the same 32-step grids as the 1v1 result. */
+  .stage:has(.versus-result),
+  .stage:has(.party-result) {
     max-width: 1240px;
+  }
+  /* Build screen's single 32-step grid gets the whole panel width, so give it an
+     even wider stage than the two-up result. Still capped (with the stage's own
+     auto margins + side padding) so there's a clear margin on big screens.
+     A party build is the same one full-width grid, and party heats stack that
+     same grid one per beat — all three take the identical cap, so the grid you
+     vote on measures exactly like the one you built the beat on. */
+  .stage--versus-build,
+  .stage--party-build,
+  .stage:has(.party-heat) {
+    max-width: 1320px;
   }
 }
 .versus-result__headline {
@@ -4231,7 +4653,7 @@ button[data-tour].grid-layout-btn--scroll.tour-target--active {
  * Beat Party — 3-to-9-player tournament mode
  * Reuses the versus visual language (panels, chips, countdowns);
  * these rules add the N-player roster, snake draft board, the
- * round-robin voting duels, and the champion reveal.
+ * sequential voting heats, and the champion reveal.
  * ============================================================= */
 
 /* Lobby roster + draft "kits so far": one row per player, seat-tinted swatch. */
@@ -4320,162 +4742,304 @@ button[data-tour].grid-layout-btn--scroll.tour-target--active {
   height: 16px;
 }
 
-/* ---- Voting: the current round's duels side by side ---- */
-.party-duels {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: var(--s-4);
-  align-items: start;
-}
-.party-duel {
-  padding: var(--s-3);
-  position: relative;
-}
-.party-duel--mine {
-  opacity: 0.9;
-  border-style: dashed;
-}
-.party-duel__badge {
-  font-size: 0.72rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.02em;
-  color: var(--ink-soft);
-  text-align: center;
-  margin-bottom: var(--s-2);
-}
-.party-duel__grid {
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  gap: var(--s-2);
+/* ---- Voting: one heat of 3–4 beats, judged together ---- */
+.party-heat-progress {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  gap: var(--s-2) var(--s-3);
+  padding: var(--s-2) var(--s-3);
 }
-.party-duel__side {
-  --seat-color: var(--accent);
+.party-heat-progress__last {
+  flex-basis: 100%;
+  font-size: 0.85rem;
+  color: var(--ink-soft);
+}
+/* One beat per full-width row, each carrying the real build-screen step grid —
+   you judge on the same grid you played on, at full cell size. */
+.party-heat {
   display: flex;
   flex-direction: column;
+  gap: var(--s-4);
+}
+/* Feature: party vote-cancel — same pulsing accent ring as versus winners, not
+   a static orange border, so the beat you backed reads as a live pick. */
+.party-heat__beat--picked {
+  border-width: var(--bw);
+  animation: winner-pulse 1.25s ease-in-out infinite;
+}
+/* Build-grid panel__head with Play left / Vote right and the beat letter centered. */
+.party-heat__head {
+  justify-content: space-between;
+  gap: var(--s-2);
+}
+.party-heat__label {
+  display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: var(--s-2);
-  border: var(--border-thin);
-  border-radius: var(--r-card);
-  background: var(--card);
+  justify-content: center;
+  gap: var(--s-2);
+  flex: 1 1 auto;
+  min-width: 0;
   text-align: center;
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: var(--ink);
 }
-.party-duel__side--picked {
-  border-color: var(--seat-color);
-  box-shadow: 0 0 0 2px var(--seat-color);
+.party-heat__play,
+.party-heat__vote {
+  flex: 0 0 auto;
+  padding: 12px 22px;
+  font-size: 1rem;
 }
-.party-duel__side--mine {
+/* Small "yours" chip on your own beat — the one column you can't vote for. */
+.party-heat__yours {
+  display: inline-block;
+  padding: 2px 6px;
+  border: var(--border-thin);
+  border-radius: 999px;
   background: var(--card-2);
+  color: var(--ink-soft);
+  font-size: 0.6rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
-.party-duel__name {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 0.82rem;
-  font-weight: 700;
-}
-.party-duel__play,
-.party-duel__vote {
-  width: 100%;
-}
-.party-duel__tally {
+.party-heat__tally {
   font-family: var(--font-mono);
   font-weight: 800;
   font-size: 1.2rem;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
-.party-vs {
-  font-family: var(--font-display);
-  font-weight: 800;
-  font-size: 1.1rem;
+.party-heat__tally small {
+  font-family: var(--font-body);
+  font-size: 0.72rem;
+  font-weight: 500;
   color: var(--ink-soft);
-  padding: 0 4px;
-  animation: party-vs-pulse 1.4s ease-in-out infinite;
 }
-@keyframes party-vs-pulse {
-  0%,
-  100% {
-    transform: scale(1);
-    color: var(--ink-soft);
-  }
-  50% {
-    transform: scale(1.18);
-    color: var(--accent);
-  }
+/* Voting: overflow row stays programmatically scrollable for playhead follow,
+   but user pan is blocked (touch-action + Grid wheel lock). Hide the bar so it
+   doesn't look like a free scroller. */
+.grid-wrap--lock-scroll {
+  overflow-x: auto;
+  overflow-y: hidden;
+  touch-action: pan-y;
+  overscroll-behavior-x: none;
+  scrollbar-width: none;
 }
-/* Idle shimmer once you've cast all your votes and are waiting on the round. */
-.party-duels--waiting {
-  animation: party-wait 1.6s ease-in-out infinite;
+.grid-wrap--lock-scroll::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
 }
-@keyframes party-wait {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.72;
-  }
+.party-heat .grid-wrap--lock-scroll.grid-wrap--phone-scroll {
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
 }
 
-/* ---- Champion reveal ---- */
+/* ---- Champion reveal (drumroll → grade → crown) ---- */
 .party-result {
   display: flex;
   flex-direction: column;
   gap: var(--s-4);
 }
-.party-result__headline b {
-  transition: transform 0.3s ease;
+/* Feature: party climax headline — slow ink pulse during the drumroll only;
+   grading/crowned reuse the quiet versus headline (no carnival letter-spacing). */
+.party-result[data-reveal="drumroll"] .party-result__headline b {
+  animation: party-drumroll-pulse 1.4s ease-in-out infinite;
 }
-.party-result[data-reveal="suspense"] .party-result__headline b {
-  animation: party-suspense 0.9s ease-in-out infinite;
+/* Stamp when the heat locks — replaces the slow pulse for that beat. */
+.party-result[data-reveal="drumroll"] .party-result__headline b.party-result__headline--lock {
+  animation: result-grade-pop 0.34s cubic-bezier(0.34, 1.56, 0.64, 1) both;
 }
-@keyframes party-suspense {
+@keyframes party-drumroll-pulse {
   0%,
   100% {
-    opacity: 0.7;
-    letter-spacing: 0;
+    opacity: 0.72;
   }
   50% {
     opacity: 1;
-    letter-spacing: 0.04em;
   }
 }
-.party-champion {
-  --seat-color: var(--accent);
+
+/* Feature: party champion vote-churn — full-width duel of finalist beats with
+   frantic flipboard votes + kit shapes bouncing around the viewport. */
+.party-drumroll {
+  position: relative;
+  overflow: visible;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  padding: var(--s-3);
+  border: var(--bw) solid var(--ink);
+  border-radius: var(--r-card);
+  background: var(--card);
+  box-shadow: 6px 6px 0 var(--ink);
+  width: 100%;
+}
+.party-drumroll__burst {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  /* Above stage chrome; below confetti (60) so the crown still wins. */
+  z-index: 55;
+  overflow: hidden;
+}
+.party-drumroll__piece {
+  position: fixed;
+  left: 0;
+  top: 0;
+  display: block;
+  will-change: transform, opacity;
+}
+.party-drumroll__piece > * {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.party-drumroll__meta {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+}
+.party-drumroll__chip {
+  display: inline-block;
+  padding: 3px 8px;
+  border: 2px solid var(--ink);
+  border-radius: 2px;
+  background: var(--paper-2);
+  font-family: var(--font-display);
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.party-drumroll__status {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+/* Locked: accent chip + Next in the status slot. No transform here — it would
+   trap the portaled burst's position:fixed to the white card. */
+.party-drumroll--locked .party-drumroll__chip {
+  background: var(--accent);
+}
+/* Reuse versus-duel chrome; column count follows the heat size via --cols. */
+.party-drumroll__board.versus-duel {
+  position: relative;
+  z-index: 1;
+  align-items: stretch;
+  grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr));
+}
+.party-drumroll__col {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  transition:
+    border-color 0.2s ease,
+    transform 0.2s ease;
+}
+/* Feature: party climax — same orange glow pulse as versus winners / heat picks,
+   not a hard offset shadow (that read as a static stamp next to the bouncing shapes). */
+.party-drumroll__col--lead {
+  border-width: var(--bw);
+  z-index: 1;
+  animation: winner-pulse 1.25s ease-in-out infinite;
+}
+.party-drumroll--locked .party-drumroll__col--lead {
+  border-color: var(--accent);
+}
+.party-drumroll__head {
+  justify-content: flex-start;
+  align-items: center;
+  gap: var(--s-2);
+}
+.party-drumroll__name {
+  font-family: var(--font-display);
+  font-size: clamp(1.35rem, 3vw, 1.85rem);
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  color: var(--ink);
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.party-drumroll__vote {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--s-2);
-  padding: var(--s-4);
-  text-align: center;
-  border-width: var(--bw);
-  animation: winner-pulse 1.25s ease-in-out infinite;
-}
-.party-champion__crown {
-  font-size: 2.6rem;
+  padding: var(--s-2) var(--s-3) var(--s-1);
   line-height: 1;
-  animation: party-crown-bounce 1.1s ease-in-out infinite;
 }
-@keyframes party-crown-bounce {
-  0%,
-  100% {
-    transform: translateY(0) rotate(-4deg);
-  }
-  50% {
-    transform: translateY(-8px) rotate(4deg);
-  }
+.party-drumroll__count-wrap {
+  display: block;
+  line-height: 0.9;
 }
-.party-champion__name {
+.party-drumroll__count {
+  display: inline-block;
   font-family: var(--font-display);
-  font-size: 1.5rem;
+  font-size: clamp(2.4rem, 6vw, 3.6rem);
   font-weight: 800;
-  text-transform: uppercase;
+  line-height: 0.9;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.04em;
+  /* Hard pop each time the digit flips — remounted via key={votes}. */
+  animation: party-tally-tick 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
-.party-champion__grid {
-  width: 100%;
-  margin-top: var(--s-2);
+@keyframes party-tally-tick {
+  0% {
+    transform: scale(1.35) rotate(-4deg);
+  }
+  100% {
+    transform: scale(1) rotate(0);
+  }
+}
+/* Bigger cells than the default versus-result scroll grid so the duel fills the stage. */
+.party-drumroll .versus-result__grid.grid-wrap--phone-scroll .grid:not(.grid--mini) {
+  --cell-size: clamp(
+    26px,
+    calc(
+      (
+          100cqw - var(--row-gap) -
+            (var(--steps, 32) - 1) * var(--cell-gap)
+        ) / (var(--steps, 32) + 1)
+    ),
+    48px
+  );
+}
+@media (max-width: 559px) {
+  .party-drumroll {
+    box-shadow: 4px 4px 0 var(--ink);
+    padding: var(--s-2);
+    gap: var(--s-2);
+  }
+  /* Feature: party climax phone — stack finalists; side-by-side squeezes 32-step grids. */
+  .party-drumroll__board.versus-duel {
+    grid-template-columns: 1fr;
+  }
+  .party-drumroll__name {
+    font-size: 1.05rem;
+  }
+  .party-drumroll__count {
+    font-size: clamp(2rem, 12vw, 2.8rem);
+  }
+}
+
+/* Champion rides the shared versus result panel (flush grid, bars, winner ring). */
+.party-champion .versus-result__name {
+  font-size: 1.05rem;
 }
 .party-standings__list {
   list-style: none;
@@ -4484,19 +5048,54 @@ button[data-tour].grid-layout-btn--scroll.tour-target--active {
 }
 .party-standings__row {
   --seat-color: var(--accent);
+}
+.party-standings__row + .party-standings__row {
+  border-top: var(--border-thin);
+}
+.party-standings__row--champ {
+  background: color-mix(in srgb, var(--accent) 10%, var(--card));
+}
+.party-standings__main {
   display: flex;
   align-items: center;
   gap: var(--s-2);
   padding: 8px var(--s-3);
 }
-.party-standings__row + .party-standings__row {
+.party-standings__row--open {
+  background: var(--card-2);
+}
+/* The expanded beat sits in the row, in the same grid chrome as the champion. */
+.party-standings__beat {
   border-top: var(--border-thin);
 }
+.party-standings__votes {
+  font-size: 0.78rem;
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+@media (max-width: 559px) {
+  .party-standings__votes,
+  .party-standings__kit {
+    display: none;
+  }
+}
+/* Hard mono rank plate — same language as .versus-result__badge, not emoji medals. */
 .party-standings__rank {
-  font-size: 1.1rem;
-  width: 1.6em;
-  text-align: center;
+  display: inline-grid;
+  place-items: center;
+  min-width: 2rem;
+  padding: 2px 4px;
+  border: 2px solid var(--ink);
+  border-radius: 2px;
+  background: var(--paper-2);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
   flex-shrink: 0;
+}
+.party-standings__rank--champ {
+  background: var(--accent);
 }
 .party-standings__name {
   font-weight: 600;
@@ -4522,11 +5121,10 @@ button[data-tour].grid-layout-btn--scroll.tour-target--active {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .party-vs,
-  .party-duels--waiting,
-  .party-result[data-reveal="suspense"] .party-result__headline b,
-  .party-champion,
-  .party-champion__crown {
+  .party-result[data-reveal="drumroll"] .party-result__headline b,
+  .party-drumroll__count,
+  .party-champion.versus-result__side--reveal {
     animation: none;
+    transition: none;
   }
 }

@@ -1,0 +1,146 @@
+import type { Pattern, SoundId } from "../types";
+import {
+  COMPONENT_HELP,
+  COMPONENT_LABELS,
+  type QualityBreakdown,
+  type QualityComponentKey,
+} from "../game/quality";
+import { useCountUp } from "../hooks/useCountUp";
+import { Grid } from "./Grid";
+
+// Shared anatomy of a "here is a finished beat" panel: the robo-judge score
+// hero, its category bars, the legend, and the 32-step grid in its scroll frame.
+// Lifted out of VersusResult so the 1v1 result, the party heats, and the party
+// champion all render from one implementation — the class names are unchanged,
+// so every tuned rule under .versus-result__grid* still applies.
+
+export const COMPONENT_ORDER: QualityComponentKey[] = [
+  "foundation",
+  "vibe",
+  "timekeeping",
+  "groove",
+  "density",
+  "coverage",
+];
+
+/** Keys with a non-zero max for this kit (draft can exclude whole categories). */
+export function activeComponents(
+  breakdown: QualityBreakdown,
+): QualityComponentKey[] {
+  return COMPONENT_ORDER.filter((key) => breakdown.max[key] > 0);
+}
+
+export function BreakdownBars({
+  breakdown,
+  /** How many leading categories are filled; Infinity = all (settled / vote skip). */
+  revealedCount,
+}: {
+  breakdown: QualityBreakdown;
+  revealedCount: number;
+}) {
+  const active = activeComponents(breakdown);
+  return (
+    <div className="versus-breakdown">
+      {active.map((key, i) => {
+        const max = breakdown.max[key];
+        const value = breakdown.components[key];
+        const shown = i < revealedCount;
+        const pct = shown ? Math.round((value / max) * 100) : 0;
+        return (
+          <div
+            className={`versus-breakdown__row${shown ? " versus-breakdown__row--in" : ""}`}
+            key={key}
+          >
+            <span
+              className="versus-breakdown__label"
+              title={COMPONENT_HELP[key]}
+            >
+              {COMPONENT_LABELS[key]}
+            </span>
+            <span className="versus-breakdown__bar" aria-hidden="true">
+              <i style={{ width: `${pct}%` }} />
+            </span>
+            <span className="versus-breakdown__value">
+              {shown ? `${Math.round(value)}/${max}` : "—"}
+            </span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/** One-time legend explaining what each robo-judge category rewards. */
+export function ScoringLegend() {
+  return (
+    <details className="panel versus-legend">
+      <summary className="versus-legend__summary">How the robo-judge scores</summary>
+      <dl className="versus-legend__list">
+        {COMPONENT_ORDER.map((key) => (
+          <div className="versus-legend__item" key={key}>
+            <dt>{COMPONENT_LABELS[key]}</dt>
+            <dd>{COMPONENT_HELP[key]}</dd>
+          </div>
+        ))}
+      </dl>
+    </details>
+  );
+}
+
+/** Algo score hero — useCountUp handles reduced-motion (snaps to total + onDone). */
+export function AlgoScore({
+  total,
+  delay,
+  onDone,
+}: {
+  total: number;
+  delay: number;
+  onDone?: () => void;
+}) {
+  const shown = useCountUp(total, { duration: 700, delay, onDone });
+  return (
+    <div className="versus-result__score score-readout">
+      <b>{shown}</b>
+      <span>/100</span>
+    </div>
+  );
+}
+
+/**
+ * A submitted beat's grid, always the horizontal scroll view (never the 16+16
+ * stack) on every viewport — one continuous 32-step row that scrolls. The frame
+ * wraps the scroll container so a non-scrolling beige strip (frame ::before) can
+ * cover the gutter left of the sticky row labels — external to overflow:auto, so
+ * scrolled cells can't peek. Span capsules are sized from the real cell box (see
+ * .cell--span-start::before) so they stay aligned regardless of cell width.
+ */
+export function BeatGrid({
+  kit,
+  pattern,
+  steps,
+  playhead,
+}: {
+  kit: SoundId[];
+  pattern: Pattern;
+  steps: number;
+  playhead: number;
+}) {
+  return (
+    <div className="versus-result__grid-frame">
+      <div className="grid-wrap versus-result__grid">
+        <Grid
+          sounds={kit}
+          pattern={pattern}
+          steps={steps}
+          playhead={playhead}
+          readOnly
+          phoneLayout="scroll"
+          // Results should track the playhead across the 32-step row.
+          followPlayhead
+          // Passive mirror — no swipe hint / edge-fade chrome.
+          hidePhoneScrollChrome
+        />
+      </div>
+    </div>
+  );
+}
