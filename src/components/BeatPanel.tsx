@@ -87,17 +87,22 @@ export function ScoringLegend() {
   );
 }
 
-/** Algo score hero — useCountUp handles reduced-motion (snaps to total + onDone). */
+/** Algo score hero — useCountUp handles reduced-motion (snaps to total + onDone).
+ *  `animate={false}` shows the final total immediately (versus post-drumroll). */
 export function AlgoScore({
   total,
   delay,
   onDone,
+  animate = true,
 }: {
   total: number;
   delay: number;
   onDone?: () => void;
+  /** When false, skip count-up — totals were already dramatized by ScoreDrumroll. */
+  animate?: boolean;
 }) {
-  const shown = useCountUp(total, { duration: 700, delay, onDone });
+  const counted = useCountUp(total, { duration: 700, delay, onDone });
+  const shown = animate ? counted : total;
   return (
     <div className="versus-result__score score-readout">
       <b>{shown}</b>

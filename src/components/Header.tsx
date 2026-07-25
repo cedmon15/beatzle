@@ -78,9 +78,11 @@ export function Header({
         {mode === "sandbox" && <span className="tag">Sandbox</span>}
         {mode === "soundlab" && <span className="tag">Sound lab</span>}
         {mode === "dailylab" && <span className="tag">Daily lab</span>}
+        {mode === "revlab" && <span className="tag">Reveal lab</span>}
         {mode === "versus" && <span className="tag tag--accent">Battle</span>}
         {mode === "vote" && <span className="tag tag--accent">Vote</span>}
         {mode === "party" && <span className="tag tag--accent">Party</span>}
+        {mode === "about" && <span className="tag">FAQs</span>}
       </div>
     </header>
   );

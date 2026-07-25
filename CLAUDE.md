@@ -17,6 +17,7 @@ npm run test:e2e     # Playwright visual QA / smoke tests (boots dev server itse
 npm run preview      # preview the production build
 npm run dev:api      # local backend without vercel dev: runs api/*.ts on :3000, proxies the rest to Vite :5173
 npm run party:bots -- --create   # fill a Beat Party lobby with bots (see "Playing a party solo" below)
+npm run versus:bots -- --create  # 1v1 a bot in Beat Battle (see below)
 node scripts/versus-smoke.mjs [baseUrl]   # versus API end-to-end smoke (needs a running backend, default localhost:3000)
 ```
 
@@ -29,12 +30,17 @@ Multiplayer needs a backend and other humans; two dev-only scripts stand in for 
 ```bash
 npm run dev                          # terminal 1 — Vite on :5173
 npm run dev:api                      # terminal 2 — api/ on :3000, proxying the app through
-npm run party:bots -- --create       # terminal 3 — 8 bots create a room and wait for you
+npm run party:bots -- --create       # terminal 3 — 8 bots create a party and wait for you
 # then open the printed http://localhost:3000/#/party?room=XXXXXX
+
+# or 1v1 Beat Battle against one bot:
+npm run versus:bots -- --create      # bot hosts; open the printed #/versus?room=…
+# npm run versus:bots -- ABC123      # you host, bot joins your room id
 ```
 
 - [scripts/dev-api.ts](scripts/dev-api.ts) runs the real `api/**.ts` handlers (real Upstash Redis, real CAS, real rate limits) behind a plain Node server, so the app and `/api` share one origin the way `vercel dev` arranges. It exists because `vercel dev` spawns a child process per invocation and on Windows that has been seen spraying libuv assertion failures and wedging for minutes under the ~1.5s polling a match does. `vercel dev` is still the higher-fidelity option for checking routing itself.
 - [scripts/party-bots.ts](scripts/party-bots.ts) drives up to 9 bot players as ordinary API clients — they join, draft, build a beat with the real generator, submit, and vote. `--create` makes them host and wait for you; pass a room id instead to have them join a party you host. `--bots 9 --start-at 9` runs a headless bots-only tournament, which is a fast way to see how the quality grader ranks a spread of beats. Bot tokens are derived from the room id, so re-running against the same room re-takes the same seats instead of duplicating players.
+- [scripts/versus-bots.ts](scripts/versus-bots.ts) is the 1v1 counterpart: one "Rival bot" that joins, readies, drafts (if draft mode), builds a real generator beat, submits, and in vote mode closes its side of voting. `--create` prints a `#/versus?room=` link; pass a room id to have the bot join a match you hosted. Flags: `--mode standard|draft`, `--judge algo|vote`, `--style solid|sparse|wall`.
 
 ## Architecture
 

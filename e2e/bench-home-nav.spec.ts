@@ -27,6 +27,7 @@ test("home shows every entry point", async ({ page }) => {
   await expect(page.getByRole("button", { name: /how to play/i })).toBeVisible();
   await expect(page.getByRole("button", { name: /beat party/i })).toBeVisible();
   await expect(page.getByRole("button", { name: /beat battle/i })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^faqs$/i })).toBeVisible();
 });
 
 test("daily hero navigates in and Back to menu returns home", async ({ page }) => {
@@ -42,7 +43,7 @@ test("daily hero navigates in and Back to menu returns home", async ({ page }) =
   ).toBeVisible();
 });
 
-test("Beat Party and Beat Battle cards route to their home screens", async ({
+test("Beat Party, Beat Battle, and FAQs cards route correctly", async ({
   page,
 }) => {
   await stubApi(page);
@@ -56,6 +57,13 @@ test("Beat Party and Beat Battle cards route to their home screens", async ({
   await page.getByRole("button", { name: /beat party/i }).click();
   await expect(page).toHaveURL(/#\/party/);
   await expect(page.getByText(/beat party/i).first()).toBeVisible();
+  await page.getByRole("button", { name: /back to menu/i }).click();
+
+  await page.getByRole("button", { name: /^faqs$/i }).click();
+  await expect(page).toHaveURL(/#\/about/);
+  await expect(
+    page.getByRole("heading", { name: /are these beats ai generated/i })
+  ).toBeVisible();
 });
 
 test("deep links open each single-player screen directly", async ({ page }) => {

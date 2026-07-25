@@ -928,6 +928,45 @@ button {
   align-items: center;
   padding: var(--s-3);
 }
+/* Reveal lab slot tabs (dev tool): plain row of pill buttons. */
+.revlab-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  padding: 0 var(--s-3) var(--s-3);
+}
+/* Reveal lab: kit starts empty until you add a sound to the step grid. */
+.revlab-empty {
+  margin: 0;
+  padding: var(--s-4) var(--s-3);
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+}
+/* Reveal lab: win/loss external-sting picker list. */
+.revlab-stings {
+  list-style: none;
+  margin: 0;
+  padding: var(--s-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+.revlab-sting {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  padding: var(--s-2) var(--s-3);
+  border: var(--border);
+}
+.revlab-sting--active {
+  border-color: currentColor;
+}
+.revlab-sting__meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-right: auto;
+}
 .transport__spacer {
   flex: 1;
   min-width: 6px;
@@ -2560,6 +2599,21 @@ body.is-grid-selecting {
   flex-shrink: 1;
   overflow: hidden;
 }
+/* Multi-hit notes paint one ::before capsule from the onset across N columns.
+   The rule above is stronger than .cell--span-start and was clipping that
+   capsule on daily/practice results (mid/end stamps floated on the paper). */
+.result__feedback-wrap .cell--span-start {
+  overflow: visible;
+}
+/* Matched/wrong tint the cell box; span lanes keep that chrome on the capsule. */
+.result__feedback-wrap .cell--matched.cell--span-start::before {
+  border-color: var(--good);
+  background-color: color-mix(in srgb, var(--good) 18%, var(--card));
+}
+.result__feedback-wrap .cell--wrong.cell--span-start::before {
+  border-color: var(--bad);
+  background-color: color-mix(in srgb, var(--bad) 22%, var(--card));
+}
 .result__feedback-wrap .cell .cell__shape {
   width: 72%;
   height: 72%;
@@ -3350,6 +3404,79 @@ button[data-tour].grid-layout-btn--scroll.tour-target--active {
 .home-secondary__blurb {
   font-size: 0.78rem;
   color: var(--ink-soft);
+}
+
+/* FAQs page (#/about) — simple cream panel over the dotted paper. */
+.about {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-5);
+  padding: var(--s-4) var(--s-4) var(--s-5);
+  /* Cream fill (same family as --card) so prose isn’t fighting the dots. */
+  background: #f7f0e1;
+  border: var(--border);
+  border-radius: var(--r-card);
+  box-shadow: var(--sh);
+}
+.about__section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+.about__heading {
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
+}
+.about__section p {
+  font-size: 0.95rem;
+  line-height: 1.85;
+  color: var(--ink);
+}
+.about__section em {
+  font-style: italic;
+  color: var(--ink-soft);
+}
+/* Inline good/bad/meh chips from the rating story. */
+.about__rating {
+  display: inline-block;
+  font-family: var(--font-display);
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  text-transform: uppercase;
+  border: var(--border-thin);
+  padding: 1px 7px;
+  line-height: 1.35;
+  vertical-align: baseline;
+}
+.about__rating--good {
+  background: var(--c-hat);
+}
+.about__rating--bad {
+  background: var(--c-snare);
+  color: #fff;
+}
+.about__rating--meh {
+  background: var(--paper-2);
+}
+.about__tip {
+  align-self: flex-start;
+  margin-top: var(--s-1);
+  text-decoration: none;
+}
+.about__tip-mark {
+  /* Nested in a button: drop the mark's own shadow so .btn's offset is the only punch. */
+  box-shadow: none;
+  padding: 4px 5px;
+  gap: 2px;
+}
+.about__tip-mark i,
+.about__tip-mark .brand__mark-tri {
+  width: 9px;
+  height: 9px;
 }
 
 /* ---------- Sandbox controls ---------- */

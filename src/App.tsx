@@ -5,9 +5,11 @@ import { Sandbox } from "./components/Sandbox";
 import { SoundHint } from "./components/SoundHint";
 import { SoundLab } from "./components/SoundLab";
 import { DailyLab } from "./components/DailyLab";
+import { RevealLab } from "./components/RevealLab";
 import { Versus } from "./components/Versus";
 import { VotePage } from "./components/VotePage";
 import { Party } from "./components/Party";
+import { About } from "./components/About";
 import { useRoute, formatHash } from "./hooks/useRoute";
 
 // Top-level router. The current screen is derived from the URL hash (see
@@ -62,6 +64,9 @@ export default function App() {
       {route.mode === "dailylab" && import.meta.env.DEV && (
         <DailyLab onHome={home} />
       )}
+      {route.mode === "revlab" && import.meta.env.DEV && (
+        <RevealLab onHome={home} />
+      )}
       {route.mode === "versus" && (
         // Keyed by room so entering/leaving a room remounts with clean state
         // (same reset-by-remount philosophy as mode switching).
@@ -74,6 +79,7 @@ export default function App() {
         // Keyed by room so entering/leaving a party remounts with clean state.
         <Party key={route.room ?? "party-home"} roomId={route.room} onHome={home} />
       )}
+      {route.mode === "about" && <About onHome={home} />}
       <SoundHint />
     </div>
   );

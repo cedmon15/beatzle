@@ -237,7 +237,13 @@ export class AudioEngine {
    * passed to melodic voices so they play the note the melody resolver chose;
    * percussion voices ignore it.
    */
-  trigger(sound: SoundId, time: number, freq?: number, durSec?: number): void {
+  trigger(
+    sound: SoundId,
+    time: number,
+    freq?: number,
+    durSec?: number,
+    gain?: number,
+  ): void {
     if (this.pendingRebuild) return;
     const ctx = this.ensure();
     if (!this.kickOut || !this.kitBus) return;
@@ -246,12 +252,19 @@ export class AudioEngine {
     // Every kick-role voice (Boom/Punch/Thud) gets the forward bus + clarity
     // duck, not just Boom — otherwise a daily that reskins the kick to a soft
     // Thud loses the ducking pass and gets buried under the kit.
-    if (SOUND_ROLE[sound] === "kick") {
-      this.duckKitBus(time);
-      VOICES[sound](ctx, time, this.kickOut, freq, durSec);
-    } else {
-      VOICES[sound](ctx, time, this.kitBus, freq, durSec);
+    const isKick = SOUND_ROLE[sound] === "kick";
+    const bus: AudioNode = isKick ? this.kickOut : this.kitBus;
+    if (isKick) this.duckKitBus(time);
+    // `gain` (<1) attenuates just this hit — the reveal bed uses it to sit
+    // quietly under the win/loss sting without touching the master mix.
+    let out = bus;
+    if (gain !== undefined && gain !== 1) {
+      const g = ctx.createGain();
+      g.gain.value = gain;
+      g.connect(bus);
+      out = g;
     }
+    VOICES[sound](ctx, time, out, freq, durSec);
   }
 }
 

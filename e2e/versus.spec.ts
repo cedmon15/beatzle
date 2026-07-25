@@ -334,7 +334,7 @@ test("result: forfeit walkover", async ({ page }) => {
   await page.screenshot({ path: shot("09-result-forfeit.png"), fullPage: true });
 });
 
-/** Desktop-only mid-reveal frames for the algo grading climax. */
+/** Desktop-only mid-reveal frames for the drumroll → bars → crown climax. */
 test("result: robo-judge grade climax frames", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop", "desktop-only grade QA");
 
@@ -356,18 +356,61 @@ test("result: robo-judge grade climax frames", async ({ page }, testInfo) => {
   await page.mouse.move(5, 5);
 
   const root = page.locator(".versus-result");
+  // Drumroll churn (~9s) — sample frames. It never reveals the winner and
+  // auto-advances (no Next button) through the score bars to the crown.
   for (let i = 0; i < 10; i++) {
     await page.screenshot({
       path: shot(`result-grade-${String(i).padStart(2, "0")}.png`),
       fullPage: true,
     });
-    if (i < 9) await page.waitForTimeout(280);
+    if (i < 9) await page.waitForTimeout(500);
   }
+  await expect(root).toHaveAttribute("data-reveal", "drumroll");
+  await expect(page.getByRole("button", { name: /^next/i })).toHaveCount(0);
   await expect(root).toHaveAttribute("data-reveal", "crowned", {
-    timeout: 8_000,
+    timeout: 15_000,
   });
   await expect(page.getByText(/you win/i)).toBeVisible();
   await page.screenshot({ path: shot("result-grade-final.png"), fullPage: true });
+});
+
+/** Desktop-only: vote-judged result opens on drumroll tallies, then Next → crown. */
+test("result: vote climax frames", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "desktop-only climax QA");
+
+  await serveVersus(page, {
+    getRoom: () =>
+      roomFix({
+        phase: "done",
+        judge: "vote",
+        players: [
+          player({ you: true, name: "You", ready: true, submitted: true }),
+          player({ name: "Rival", ready: true, submitted: true }),
+        ],
+        patterns: [BEAT_A, BEAT_B],
+        result: { winner: 1, votes: { a: 4, b: 9 } },
+      }),
+  });
+  await page.goto(`/#/versus?room=${ROOM_ID}`);
+  await expect(page.locator(".versus-result")).toBeVisible();
+  await page.mouse.move(5, 5);
+
+  const root = page.locator(".versus-result");
+  await expect(root).toHaveAttribute("data-reveal", "drumroll");
+  for (let i = 0; i < 8; i++) {
+    await page.screenshot({
+      path: shot(`result-vote-${String(i).padStart(2, "0")}.png`),
+      fullPage: true,
+    });
+    if (i < 7) await page.waitForTimeout(500);
+  }
+  // No Next button — the churn auto-advances straight to the crown.
+  await expect(page.getByRole("button", { name: /^next/i })).toHaveCount(0);
+  await expect(root).toHaveAttribute("data-reveal", "crowned", {
+    timeout: 15_000,
+  });
+  await expect(page.getByText(/rival wins|the crowd has spoken/i).first()).toBeVisible();
+  await page.screenshot({ path: shot("result-vote-final.png"), fullPage: true });
 });
 
 test("voting: player-side share, tallies and close button", async ({ page }) => {

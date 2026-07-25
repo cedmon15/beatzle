@@ -22,8 +22,10 @@ const SLUGS: Record<Exclude<Mode, "menu">, string> = {
   versus: "versus",
   vote: "vote",
   party: "party",
+  about: "about",
   soundlab: "soundlab",
   dailylab: "dailylab",
+  revlab: "revlab",
 };
 
 /** Parse a `window.location.hash` string into a Route. */
@@ -43,12 +45,17 @@ export function parseHash(hash: string): Route {
     "versus",
     "vote",
     "party",
+    "about",
     "soundlab",
     "dailylab",
+    "revlab",
   ] as const) {
     if (slug === SLUGS[mode]) {
       // Dev-only tooling screens never resolve in production.
-      if ((mode === "soundlab" || mode === "dailylab") && !import.meta.env.DEV) {
+      if (
+        (mode === "soundlab" || mode === "dailylab" || mode === "revlab") &&
+        !import.meta.env.DEV
+      ) {
         return { mode: "menu" };
       }
       if (mode === "sandbox") {

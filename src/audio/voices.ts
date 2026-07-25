@@ -248,7 +248,8 @@ const shaker: Voice = (ctx, t, out) => {
   f.frequency.value = 6000;
   const g = ctx.createGain();
   g.gain.setValueAtTime(0.0001, t);
-  g.gain.linearRampToValueAtTime(0.32, t + 0.02);
+  // Lower peak so the shaker sits under the kit instead of poking through.
+  g.gain.linearRampToValueAtTime(0.15, t + 0.02);
   g.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
   noise.connect(f).connect(g).connect(out);
   noise.start(t);

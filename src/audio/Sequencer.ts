@@ -29,6 +29,8 @@ export class Sequencer {
   private playToken = 0;
   /** Resolves the note (Hz) a melodic sound plays on a step; undefined = percussion. */
   private melody?: MelodyResolver;
+  /** Optional per-hit gain (<1) — the reveal bed plays quietly under the sting. */
+  private gain?: number;
   /** False until the audio clock is confirmed advancing; gates the first anchor. */
   private anchored = false;
   /** currentTime captured at start; the clock is "live" once it ticks past this. */
@@ -56,6 +58,8 @@ export class Sequencer {
       onStep?: (step: number) => void;
       onDone?: () => void;
       melody?: MelodyResolver;
+      /** Per-hit gain (<1) for the whole loop; used by the reveal bed. */
+      gain?: number;
     }
   ): void {
     this.stop();
@@ -66,6 +70,7 @@ export class Sequencer {
     this.onStep = opts?.onStep;
     this.onDone = opts?.onDone;
     this.melody = opts?.melody;
+    this.gain = opts?.gain;
     // Cosmetic playhead runs at the grid's display resolution (16th-note slots), so
     // a low-res grid advances the highlight one slot at a time across its spread.
     this.subPerStep = Math.max(1, Math.round(barSlotsFor(steps) / steps));
@@ -155,7 +160,7 @@ export class Sequencer {
       const durationSteps = durationStepsOf(id);
       const durSec =
         durationSteps > 1 ? this.secondsPerStep * durationSteps : undefined;
-      audioEngine.trigger(id, time, this.melody?.(id, step), durSec);
+      audioEngine.trigger(id, time, this.melody?.(id, step), durSec, this.gain);
     }
     // Notify UI close to when the hit is heard. setTimeout is coarse but the
     // playhead is purely cosmetic, so slight drift is acceptable. Spread grids tick

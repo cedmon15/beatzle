@@ -89,8 +89,8 @@ export function Home({ onPick, onHowToPlay }: HomeProps) {
         </button>
 
         <div className="home-secondary">
-          {/* Order (requested): Daily hero above, then How to play, then Beat Party,
-              then Beat Battle. Dev-only Sound lab stays last. */}
+          {/* Order: Daily hero above, then How to play, Beat Party, Beat Battle,
+              FAQs. Dev-only labs stay last. */}
           {onHowToPlay && (
             <button className="home-secondary__card" onClick={startTutorial}>
               <span className="home-secondary__title">How to play</span>
@@ -117,6 +117,15 @@ export function Home({ onPick, onHowToPlay }: HomeProps) {
               1v1 a friend — or queue up against a stranger
             </span>
           </button>
+          <button
+            className="home-secondary__card"
+            onClick={() => enter("about")}
+          >
+            <span className="home-secondary__title">FAQs</span>
+            <span className="home-secondary__blurb">
+              Quick answers about Beatzle
+            </span>
+          </button>
           {import.meta.env.DEV && (
             <button
               className="home-secondary__card"
@@ -136,6 +145,17 @@ export function Home({ onPick, onHowToPlay }: HomeProps) {
               <span className="home-secondary__title">Daily lab</span>
               <span className="home-secondary__blurb">
                 Dev — sample 50 upcoming daily beats
+              </span>
+            </button>
+          )}
+          {import.meta.env.DEV && (
+            <button
+              className="home-secondary__card"
+              onClick={() => enter("revlab")}
+            >
+              <span className="home-secondary__title">Reveal lab</span>
+              <span className="home-secondary__blurb">
+                Dev — compose the win-reveal bed &amp; stings
               </span>
             </button>
           )}

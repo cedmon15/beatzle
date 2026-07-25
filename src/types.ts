@@ -149,11 +149,16 @@ export type Mode =
   | "vote"
   // Beat Party: invite-only 3-to-9-player tournament (#/party?room=ID).
   | "party"
+  // Freeform about / feedback page (#/about) — Home's fourth secondary card.
+  | "about"
   // Dev-only full multiplayer-kit free-build (#/soundlab); ignored in prod hashes.
   | "soundlab"
   // Dev-only daily-beat sampler (#/dailylab): audition N upcoming dailies exactly
   // as generated; ignored in prod hashes.
-  | "dailylab";
+  | "dailylab"
+  // Dev-only composer (#/revlab) for the result-reveal audio (bed loop + win/loss
+  // stings); ignored in prod hashes.
+  | "revlab";
 
 /**
  * A synthesis voice: schedules a single hit on the Web Audio graph at `time`,
