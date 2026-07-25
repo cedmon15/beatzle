@@ -3,17 +3,20 @@ import { generatePattern } from "../game/generator";
 import { qualityScore } from "../game/quality";
 import { hashString } from "../game/rng";
 import { decodeVersusPattern, encodeVersusPattern } from "../game/versusCodec";
-import { pickVersusKit } from "../game/versusKit";
+import { DRAFT_POOL_SIZE, pickDraftPool, pickVersusKit } from "../game/versusKit";
 import {
   decideCrowdVoteWinner,
   gradeVersusBeat,
 } from "../game/versusVote";
 import {
+  DRAFT_KIT_SIZE,
+  DRAFT_ORDER,
   VERSUS_DEFAULT_BPM,
   VERSUS_MELODY_GENRE,
   VERSUS_STEPS,
   VOTING_WINDOW_MS,
   type BuildSeconds,
+  type DraftState,
   type JudgeMode,
   type MatchMode,
   type RedactedRoom,
@@ -52,6 +55,8 @@ export interface LocalMatchConfig {
   judge: JudgeMode;
   buildSeconds: BuildSeconds;
   kitSize?: number;
+  /** True for Find-a-rival; friend challenges leave this false. */
+  isQueueMatch?: boolean;
 }
 
 const DEFAULT_CONFIG: LocalMatchConfig = {
@@ -59,7 +64,43 @@ const DEFAULT_CONFIG: LocalMatchConfig = {
   matchMode: "standard",
   judge: "algo",
   buildSeconds: 120,
+  isQueueMatch: false,
 };
+
+/** Kit a seat builds / is graded with — shared kit or that seat's draft picks. */
+function kitForSeat(room: RedactedRoom, seat: 0 | 1): SoundId[] {
+  if (room.matchMode === "draft") return room.draft?.picks[seat] ?? [];
+  return room.kit ?? [];
+}
+
+/**
+ * Feature: local draft mock — skip the pick UI but still mint finished draft
+ * picks so build + VersusResult decode/grade the same way as a real draft room.
+ */
+function fabricateFinishedDraft(seed: number): DraftState {
+  const pool = pickDraftPool(DRAFT_POOL_SIZE, (seed ^ 0x1b873593) >>> 0);
+  const picks: [SoundId[], SoundId[]] = [[], []];
+  const remaining = [...pool];
+  for (let i = 0; i < DRAFT_ORDER.length; i++) {
+    const seat = DRAFT_ORDER[i]!;
+    const sound = remaining.shift();
+    if (!sound) break;
+    picks[seat].push(sound);
+  }
+  // Defensive: a short pool shouldn't leave either seat under DRAFT_KIT_SIZE.
+  while (picks[0].length < DRAFT_KIT_SIZE && remaining.length) {
+    picks[0].push(remaining.shift()!);
+  }
+  while (picks[1].length < DRAFT_KIT_SIZE && remaining.length) {
+    picks[1].push(remaining.shift()!);
+  }
+  return {
+    picks,
+    pool: remaining,
+    pickIndex: DRAFT_ORDER.length,
+    deadline: 0,
+  };
+}
 
 /** Mint a fresh local room id and stash the requested match config for it. */
 export function newLocalRoom(config: Partial<LocalMatchConfig>): string {
@@ -129,9 +170,10 @@ function aSideIndex(roomId: string): 0 | 1 {
 const BOT_NAME = "Practice Bot";
 
 /**
- * Build the synthetic room the local flow drops into: a standard-mode build
- * (the mock skips lobby/draft — the point is to reach the grid) already holding
- * two "connected" players, with a genre-free kit derived from the room seed.
+ * Build the synthetic room the local flow drops into: already in build with two
+ * "connected" players (lobby/draft UI skipped). Friend + queue + draft/standard
+ * all still settle into the shared VersusResult climax — draft gets finished
+ * picks so seat kits decode on the result screen.
  */
 export function makeLocalRoom(roomId: string): RedactedRoom {
   const cached = loadState(roomId);
@@ -139,19 +181,24 @@ export function makeLocalRoom(roomId: string): RedactedRoom {
 
   const config = readConfig(roomId);
   const seed = hashString(roomId) >>> 0;
+  const matchMode = config.matchMode;
+  const draft =
+    matchMode === "draft" ? fabricateFinishedDraft(seed) : undefined;
   const kitSize = config.kitSize ?? 4 + (seed % 5); // 4..8
-  const kit = pickVersusKit(kitSize, seed);
+  // Standard only: shared kit. Draft kits live on draft.picks.
+  const kit = matchMode === "standard" ? pickVersusKit(kitSize, seed) : undefined;
   const now = Date.now();
   const room: RedactedRoom = {
     id: roomId,
     phase: "build",
-    matchMode: "standard",
+    matchMode,
     judge: config.judge,
     bpm: VERSUS_DEFAULT_BPM,
     steps: VERSUS_STEPS,
     buildSeconds: config.buildSeconds,
     seed,
     kit,
+    draft,
     buildDeadline: now + config.buildSeconds * 1000,
     players: [
       {
@@ -173,7 +220,7 @@ export function makeLocalRoom(roomId: string): RedactedRoom {
         bpm: VERSUS_DEFAULT_BPM,
       },
     ],
-    isQueueMatch: true,
+    isQueueMatch: !!config.isQueueMatch,
     you: 0,
   };
   saveState(room);
@@ -191,7 +238,8 @@ function buildBotBeat(room: RedactedRoom): {
   botCode: string;
   kit: SoundId[];
 } {
-  const kit: SoundId[] = room.kit ?? [];
+  // Feature: local draft — bot builds with its own draft picks, not a shared kit.
+  const kit = kitForSeat(room, 1);
   const botTempo = botBpm(room.seed);
   const botPattern = generatePattern(
     (room.seed ^ 0x9e3779b9) >>> 0,
@@ -214,7 +262,8 @@ export function resolveLocalMatch(
   myBpm: number,
   myPattern: Pattern
 ): RedactedRoom {
-  const { botTempo, botPattern, botCode, kit } = buildBotBeat(room);
+  const myKit = kitForSeat(room, 0);
+  const { botTempo, botPattern, botCode, kit: botKit } = buildBotBeat(room);
 
   if (room.judge === "vote") {
     writeTallies(room.id, { a: 0, b: 0 });
@@ -234,8 +283,8 @@ export function resolveLocalMatch(
     return next;
   }
 
-  const mine = qualityScore(myPattern, kit, room.steps, myBpm);
-  const theirs = qualityScore(botPattern, kit, room.steps, botTempo);
+  const mine = qualityScore(myPattern, myKit, room.steps, myBpm);
+  const theirs = qualityScore(botPattern, botKit, room.steps, botTempo);
   const winner: 0 | 1 | -1 =
     mine.total === theirs.total ? -1 : mine.total > theirs.total ? 0 : 1;
 
@@ -291,7 +340,6 @@ export function getLocalVoteInfo(
     /* private mode */
   }
   const open = room.phase === "voting";
-  const kit = room.kit ?? [];
   return {
     bpms: {
       a: room.players[aIdx]?.bpm ?? room.bpm,
@@ -303,7 +351,8 @@ export function getLocalVoteInfo(
       a: patterns[aIdx] ?? "",
       b: patterns[bIdx] ?? "",
     },
-    kits: { a: kit, b: kit },
+    // Feature: local draft vote page — each anonymized side gets that seat's kit.
+    kits: { a: kitForSeat(room, aIdx), b: kitForSeat(room, bIdx) },
     tallies,
     open,
     youVoted,
@@ -363,24 +412,25 @@ export function closeLocalVoting(room: RedactedRoom): RedactedRoom {
   if (room.phase !== "voting") return room;
   const tallies = readTallies(room.id);
   const aIdx = aSideIndex(room.id);
-  const kit = room.kit ?? [];
+  const kit0 = kitForSeat(room, 0);
+  const kit1 = kitForSeat(room, 1);
   const graded: [
     ReturnType<typeof gradeVersusBeat>,
     ReturnType<typeof gradeVersusBeat>,
   ] = [
     gradeVersusBeat(
       (room.patterns?.[0] &&
-        decodeVersusPattern(room.patterns[0], kit, room.steps)) ||
+        decodeVersusPattern(room.patterns[0], kit0, room.steps)) ||
         {},
-      kit,
+      kit0,
       room.steps,
       room.players[0]?.bpm ?? room.bpm
     ),
     gradeVersusBeat(
       (room.patterns?.[1] &&
-        decodeVersusPattern(room.patterns[1], kit, room.steps)) ||
+        decodeVersusPattern(room.patterns[1], kit1, room.steps)) ||
         {},
-      kit,
+      kit1,
       room.steps,
       room.players[1]?.bpm ?? room.bpm
     ),

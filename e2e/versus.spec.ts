@@ -413,6 +413,93 @@ test("result: vote climax frames", async ({ page }, testInfo) => {
   await page.screenshot({ path: shot("result-vote-final.png"), fullPage: true });
 });
 
+/**
+ * Friend-draft mounts the same VersusResult climax as standard — only
+ * matchMode / draft.picks differ on the wire. Reduced motion snaps to crowned.
+ */
+test("result: draft friend shares VersusResult climax", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+
+  const draftPicks: [string[], string[]] = [
+    ["bass", "hat", "clap", "openHat", "sub", "tom"],
+    ["bass", "snare", "hat", "rim", "clave", "conga"],
+  ];
+  const draftBeatA = encodeBeat(draftPicks[0], STEPS, {
+    bass: [0, 8, 16, 24],
+    hat: [0, 4, 8, 12, 16, 20, 24, 28],
+    clap: [4, 12, 20, 28],
+    openHat: [2, 6, 10, 14],
+    sub: [0, 16],
+    tom: [12, 28],
+  });
+  const draftBeatB = encodeBeat(draftPicks[1], STEPS, {
+    bass: [0, 8, 16, 24],
+    snare: [4, 12, 20, 28],
+    hat: [0, 2, 4, 6, 8, 10, 12, 14],
+    rim: [6, 14, 22, 30],
+    clave: [0, 6, 12, 18],
+    conga: [4, 20],
+  });
+
+  await serveVersus(page, {
+    getRoom: () =>
+      roomFix({
+        phase: "done",
+        matchMode: "draft",
+        kit: undefined,
+        draft: {
+          picks: draftPicks,
+          pool: [],
+          pickIndex: 12,
+          deadline: 0,
+        },
+        players: [
+          player({ you: true, name: "You", ready: true, submitted: true }),
+          player({ name: "Rival", ready: true, submitted: true }),
+        ],
+        patterns: [draftBeatA, draftBeatB],
+        result: { winner: 0, breakdown: [breakdown(91), breakdown(70, 0.78)] },
+        isQueueMatch: false,
+      }),
+  });
+  await page.goto(`/#/versus?room=${ROOM_ID}`);
+  await expect(page.locator(".versus-result")).toHaveAttribute(
+    "data-reveal",
+    "crowned",
+  );
+  await expect(page.getByText(/you win/i)).toBeVisible();
+  await expect(page.getByText("91")).toBeVisible();
+  await expect(page.getByRole("button", { name: /new battle/i })).toBeVisible();
+  await page.screenshot({ path: shot("10-result-draft.png"), fullPage: true });
+});
+
+/** Random-queue done rooms use the same VersusResult climax chrome. */
+test("result: queue match shares VersusResult climax", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await serveVersus(page, {
+    getRoom: () =>
+      roomFix({
+        phase: "done",
+        matchMode: "standard",
+        isQueueMatch: true,
+        players: [
+          player({ you: true, name: "You", ready: true, submitted: true }),
+          player({ name: "Rival", ready: true, submitted: true }),
+        ],
+        patterns: [BEAT_A, BEAT_B],
+        result: { winner: 1, breakdown: [breakdown(62, 0.7), breakdown(88)] },
+      }),
+  });
+  await page.goto(`/#/versus?room=${ROOM_ID}`);
+  await expect(page.locator(".versus-result")).toHaveAttribute(
+    "data-reveal",
+    "crowned",
+  );
+  await expect(page.getByText(/rival wins/i)).toBeVisible();
+  await expect(page.getByText("88")).toBeVisible();
+  await page.screenshot({ path: shot("11-result-queue.png"), fullPage: true });
+});
+
 test("voting: player-side share, tallies and close button", async ({ page }) => {
   await serveVersus(page, {
     getRoom: () =>

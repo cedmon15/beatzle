@@ -894,9 +894,15 @@ export function useVersus(roomId: string | undefined) {
           isBackendMissing(err.status)
         ) {
           // No backend under `npm run dev` — skip the queue and mock a match.
+          // Feature: local queue mock — mark isQueueMatch so draft/standard
+          // queue paths settle on the same VersusResult climax as friend rooms.
           window.location.hash = formatHash({
             mode: "versus",
-            room: newLocalRoom({ name, matchMode: mode }),
+            room: newLocalRoom({
+              name,
+              matchMode: mode,
+              isQueueMatch: true,
+            }),
           });
           return;
         }

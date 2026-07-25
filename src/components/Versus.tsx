@@ -227,6 +227,8 @@ export function Versus({ roomId, onHome }: VersusProps) {
           />
         )}
 
+        {/* Feature: shared Beat Battle climax — friend/queue × standard/draft ×
+            algo/vote all mount the same VersusResult (ScoreDrumroll → grade → crown). */}
         {screen === "result" && room && (
           <VersusResult
             room={room}

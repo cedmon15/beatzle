@@ -167,37 +167,64 @@ export function VersusResult({
     return () => window.clearTimeout(t);
   }, [phase, barsRevealed, activeKeys.length]);
 
+  // Stabilize drumroll inputs off primitives — a fresh `room` object each poll
+  // must not remount ScoreDrumroll mid-suspense (same contract as PartyResult).
+  // Friend / draft / queue all share this climax; lobby type is not a branch.
+  const name0 = room.players[0]?.name ?? "Player";
+  const name1 = room.players[1]?.name ?? "Player";
+  const you0 = !!room.players[0]?.you;
+  const you1 = !!room.players[1]?.you;
+  const total0 = result?.breakdown?.[0]?.total ?? 0;
+  const total1 = result?.breakdown?.[1]?.total ?? 0;
+  const votesA = result?.votes?.a ?? 0;
+  const votesB = result?.votes?.b ?? 0;
+  const roomId = room.id;
+
   const drumrollSides = useMemo((): ScoreDrumrollSide[] => {
     return ([0, 1] as const).map((idx) => {
-      const player = room.players[idx];
       // Robo tie-break + algo: churn the /100 totals. Clean crowd win: votes.
       const target = hasBreakdown
-        ? (result?.breakdown?.[idx]?.total ?? 0)
+        ? (idx === 0 ? total0 : total1)
         : result?.votes
-          ? voteCountFor(idx, room, result.votes)
+          ? voteCountFor(idx, roomId, { a: votesA, b: votesB })
           : 0;
       return {
         key: idx,
-        name: player?.name ?? "Player",
-        isYou: !!player?.you,
+        name: idx === 0 ? name0 : name1,
+        isYou: idx === 0 ? you0 : you1,
         target,
         beat: revealedBeat(idx),
       };
     });
-  }, [room, result?.breakdown, result?.votes, hasBreakdown, revealedBeat]);
+  }, [
+    hasBreakdown,
+    total0,
+    total1,
+    votesA,
+    votesB,
+    roomId,
+    name0,
+    name1,
+    you0,
+    you1,
+    result?.votes,
+    revealedBeat,
+  ]);
 
+  // Kit shapes only — identity of `revealedBeat` must not restart the spray.
+  const kit0 = revealedBeat(0)?.kit;
+  const kit1 = revealedBeat(1)?.kit;
   const shapePool = useMemo((): ScoreDrumrollShape[] => {
     const pool: ScoreDrumrollShape[] = [];
-    for (const idx of [0, 1] as const) {
-      const beat = revealedBeat(idx);
-      if (!beat) continue;
-      for (const id of beat.kit) {
+    for (const kit of [kit0, kit1]) {
+      if (!kit) continue;
+      for (const id of kit) {
         const s = SOUNDS[id];
         if (s) pool.push({ kind: s.shape, color: `var(${s.colorVar})` });
       }
     }
     return pool;
-  }, [revealedBeat]);
+  }, [kit0, kit1]);
 
   const winnerBiasIndex = winner === 0 || winner === 1 ? winner : null;
 
@@ -295,7 +322,7 @@ export function VersusResult({
             const isWinner = winner === idx;
             const showCrown = crowned && isWinner;
             const seatVotes = result?.votes
-              ? voteCountFor(idx, room, result.votes)
+              ? voteCountFor(idx, roomId, result.votes)
               : 0;
             return (
               <div
@@ -397,9 +424,9 @@ export function VersusResult({
  */
 function voteCountFor(
   idx: 0 | 1,
-  room: RedactedRoom,
+  roomId: string,
   votes: { a: number; b: number },
 ): number {
-  const aIdx = hashString(`groovle-vote-${room.id}`) % 2;
+  const aIdx = hashString(`groovle-vote-${roomId}`) % 2;
   return idx === aIdx ? votes.a : votes.b;
 }
