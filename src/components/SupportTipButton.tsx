@@ -1,4 +1,4 @@
-// Shared Buy Me a Coffee CTA — Home footer + FAQs tip section. Uses the same
+// Shared Buy Me a Coffee CTA — Home footer + Feedback/About tip section. Uses the same
 // .btn chrome as the rest of the app.
 
 export const BUY_ME_A_COFFEE_URL = "https://buymeacoffee.com/beatzle";

@@ -3466,7 +3466,106 @@ button[data-tour].grid-layout-btn--scroll.tour-target--active {
   align-self: flex-start;
   margin-top: var(--s-1);
 }
-/* Support CTA (Home + FAQs) — plain .btn chrome; only nest tweaks for the mark. */
+
+/* Feedback panel (#/about, above the FAQ copy) — same cream slab as .about so
+   the two read as one page. .stage's gap handles the space between them. */
+.feedback {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  padding: var(--s-4);
+  background: #f7f0e1;
+  border: var(--border);
+  border-radius: var(--r-card);
+  box-shadow: var(--sh);
+}
+.feedback__head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+.feedback__blurb {
+  font-size: 0.95rem;
+  line-height: 1.6;
+  color: var(--ink);
+}
+.feedback__open {
+  align-self: flex-start;
+}
+.feedback__form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+.feedback__field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+/* .versus-input is sized for a .panel (inset margins); here it fills the slab. */
+.feedback__form .versus-input {
+  width: 100%;
+  margin: 0;
+}
+textarea.versus-input {
+  min-height: 116px;
+  line-height: 1.55;
+  resize: vertical;
+}
+.feedback__email {
+  max-width: 340px;
+}
+.feedback__count,
+.feedback__hint {
+  font-size: 0.74rem;
+  color: var(--ink-soft);
+}
+.feedback__optional {
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--ink-faint);
+}
+.feedback__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-3);
+  /* Send anchors the left, Cancel the bottom-right corner of the form. */
+  justify-content: space-between;
+}
+/* Match the pair: one size between .btn and .btn--sm, equal widths so they read
+   as a single control group rather than a CTA with an afterthought beside it. */
+.feedback__actions .btn {
+  padding: 9px 16px;
+  font-size: 0.86rem;
+  min-width: 132px;
+}
+/* Confirmation of a deliberate action — louder than a .versus-form__hint. */
+.feedback__status {
+  font-size: 0.95rem;
+  font-weight: 500;
+  color: var(--ink);
+}
+.feedback__error {
+  font-size: 0.85rem;
+  color: var(--c-snare);
+}
+/* A disabled .btn--primary is ink-faint on accent, which is near-illegible. Most
+   screens only flash that state mid-request; here it's the form's resting state
+   (empty message), so drop back to the neutral fill. */
+.feedback__actions .btn--primary:disabled {
+  background: var(--card-2);
+}
+/* Honeypot: offscreen rather than display:none — some bots skip hidden fields. */
+.feedback__botcheck {
+  position: absolute;
+  left: -9999px;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+/* Support CTA (Home + Feedback/About) — plain .btn chrome; only nest tweaks for the mark. */
 .btn--support {
   text-decoration: none;
 }

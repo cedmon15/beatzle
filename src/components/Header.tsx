@@ -88,7 +88,7 @@ export function Header({
         {mode === "versus" && <span className="tag tag--accent">Battle</span>}
         {mode === "vote" && <span className="tag tag--accent">Vote</span>}
         {mode === "party" && <span className="tag tag--accent">Party</span>}
-        {mode === "about" && <span className="tag">FAQs</span>}
+        {mode === "about" && <span className="tag">Feedback/About</span>}
       </div>
     </header>
   );

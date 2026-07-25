@@ -1,8 +1,10 @@
+import { FeedbackPanel } from "./FeedbackPanel";
 import { Header } from "./Header";
 import { SupportTipButton } from "./SupportTipButton";
 
-// FAQs page (mode === "about", `#/about`). Home's fourth secondary card lands
-// here — edit the copy below whenever; nothing else is wired to it.
+// Feedback/About page (mode === "about", `#/about`). Home's fourth secondary
+// card lands here. The feedback form sits above the FAQ copy; the copy itself is
+// free to edit whenever, nothing else is wired to it.
 
 interface AboutProps {
   onHome: () => void;
@@ -13,10 +15,12 @@ export function About({ onHome }: AboutProps) {
     <>
       <Header mode="about" onHome={onHome} />
       <main className="stage stage--about">
+        {/* Above the FAQ copy — .stage's own gap spaces the two panels. */}
+        <FeedbackPanel />
         {/* Cream panel so body copy sits off the dotted paper texture. */}
         <article className="about">
           <section className="about__section">
-            <h2 className="about__heading">Why did you make this game?</h2>
+            <h2 className="about__heading">What's the story behind Beatzle?</h2>
             <p>
               I was inspired by the streamer Ludwig and his <em>ahem</em> "beat
               offs" with his friends. I wanted to do something similar with my

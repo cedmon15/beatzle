@@ -27,7 +27,7 @@ test("home shows every entry point", async ({ page }) => {
   await expect(page.getByRole("button", { name: /how to play/i })).toBeVisible();
   await expect(page.getByRole("button", { name: /beat party/i })).toBeVisible();
   await expect(page.getByRole("button", { name: /beat battle/i })).toBeVisible();
-  await expect(page.getByRole("button", { name: /^faqs$/i })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^feedback\/about/i })).toBeVisible();
   await expect(
     page.getByRole("link", { name: /keep beatzle ad free/i })
   ).toBeVisible();
@@ -46,7 +46,7 @@ test("daily hero navigates in and Back to menu returns home", async ({ page }) =
   ).toBeVisible();
 });
 
-test("Beat Party, Beat Battle, and FAQs cards route correctly", async ({
+test("Beat Party, Beat Battle, and Feedback/About cards route correctly", async ({
   page,
 }) => {
   await stubApi(page);
@@ -62,7 +62,7 @@ test("Beat Party, Beat Battle, and FAQs cards route correctly", async ({
   await expect(page.getByText(/beat party/i).first()).toBeVisible();
   await page.getByRole("button", { name: /back to menu/i }).click();
 
-  await page.getByRole("button", { name: /^faqs$/i }).click();
+  await page.getByRole("button", { name: /^feedback\/about/i }).click();
   await expect(page).toHaveURL(/#\/about/);
   await expect(
     page.getByRole("heading", { name: /are these beats ai generated/i })

@@ -95,7 +95,7 @@ export function Home({ onPick, onHowToPlay }: HomeProps) {
 
         <div className="home-secondary">
           {/* Order: Daily hero above, then How to play, Beat Party, Beat Battle,
-              FAQs. Dev-only labs stay last. */}
+              Feedback/About. Dev-only labs stay last. */}
           {onHowToPlay && (
             <button className="home-secondary__card" onClick={startTutorial}>
               <span className="home-secondary__title">How to play</span>{" "}
@@ -126,9 +126,9 @@ export function Home({ onPick, onHowToPlay }: HomeProps) {
             className="home-secondary__card"
             onClick={() => enter("about")}
           >
-            <span className="home-secondary__title">FAQs</span>
+            <span className="home-secondary__title">Feedback/About</span>
             <span className="home-secondary__blurb">
-              Quick answers about Beatzle
+              Send feedback or read up on Beatzle
             </span>
           </button>
           {/* Phone-only: same secondary-card chrome in the stack. Desktop uses

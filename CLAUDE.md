@@ -76,6 +76,14 @@ The seed namespace strings (`groovle-*` in `dailySeed`/`levelSeed`) and the `loc
 
 [src/game/scoring.ts](src/game/scoring.ts) scores with an **F1 measure over hit cells**, not raw cell equality — drum grids are sparse, so plain cell-match would give an empty grid ~90%. `perCell` (row-major, sounds × steps) feeds both the on-screen result and the emoji share grid in [src/game/share.ts](src/game/share.ts). Sandbox creations are encoded server-lessly into a base64 `#remix=` URL hash (`encodeRemix`/`decodeRemix`, only non-empty lanes stored, validated on decode).
 
+### Feedback form
+
+The Feedback/About page (`#/about`) carries the app's **only `<form>` and only third-party HTTP call**. [src/components/FeedbackPanel.tsx](src/components/FeedbackPanel.tsx) sits above the FAQ copy and posts through [src/lib/feedback.ts](src/lib/feedback.ts) straight to Web3Forms, which relays to the inbox behind `VITE_WEB3FORMS_KEY` — no `api/` route, no Redis, no stored state. Consequences worth knowing before touching it:
+
+- The access key is **inlined into the bundle at build time** (Vite `VITE_*`), so it's public by design and can't be IP-rate-limited server-side. Guards are client-side only: an offscreen `botcheck` honeypot (Web3Forms-native), length caps, and a 60s cooldown in `localStorage` under `groovle-feedback-sent`. If it attracts spam, rotate the key in the Web3Forms dashboard — don't try to hide it.
+- **Web3Forms free tier rejects server-side callers** (403 "Use our API in client side"), so this must stay a browser fetch; moving it into `api/` would break it.
+- A build with no key renders the panel as unavailable rather than firing doomed requests. In dev the form stays exercisable without a key (sends fail with a console warning); `e2e/feedback.spec.ts` mocks the endpoint so no real mail is ever sent.
+
 ### Dev/QA gating
 
 [src/game/dev.ts](src/game/dev.ts): practice levels are ungated — every user can pick any level from 1 up to `MAX_PRACTICE_LEVEL` (the picker needs a finite ceiling since procedural levels are endless). `completedLevels` still drives the "completed ✓" marks, not unlocking.
