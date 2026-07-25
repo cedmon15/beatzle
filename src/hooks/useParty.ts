@@ -516,15 +516,21 @@ export function useParty(roomId: string | undefined) {
     setRoom(makeLocalPartyResult(roomId));
   }, [roomId]);
 
+  // Phase-adaptive cadence (see useVersus): the lobby is a waiting room, so it
+  // polls slower to cut idle Redis load; draft/build stay snappy. Party voting
+  // stays at 2s because a heat settles the instant the last vote lands and
+  // everyone wants to see that resolve promptly.
   const pollMs = !roomId
     ? 0
     : !room
       ? 1_500
       : room.phase === "done" || room.phase === "abandoned"
         ? 0
-        : room.phase === "voting"
-          ? 2_000
-          : 1_500;
+        : room.phase === "lobby"
+          ? 3_000
+          : room.phase === "voting"
+            ? 2_000
+            : 1_500;
   const { unreachable } = usePoll(
     roomId && !error && !local ? pollRoom : null,
     pollMs,

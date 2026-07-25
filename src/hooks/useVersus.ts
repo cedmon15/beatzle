@@ -434,13 +434,21 @@ export function useVersus(roomId: string | undefined) {
     }
   }, [roomId, token, applyServerRoom]);
 
+  // Phase-adaptive cadence: only the live phases (draft/build — where a stale
+  // view or an inaccurate countdown is actually felt) need the snappy 1.5s. The
+  // lobby is a pure waiting room and voting resolves over seconds, so both poll
+  // slower — roughly halving the per-player Redis command rate in the phases a
+  // match spends most of its idle time in. Hidden tabs slow further in usePoll;
+  // done/abandoned stop entirely. (build uses an absolute buildDeadline, so a
+  // player who notices the lobby→build flip a cycle late still sees the correct
+  // remaining time — they just start a beat later.)
   const pollMs = !roomId
     ? 0
     : !room
       ? 1_500
       : room.phase === "done" || room.phase === "abandoned"
         ? 0
-        : room.phase === "voting"
+        : room.phase === "lobby" || room.phase === "voting"
           ? 3_000
           : 1_500;
   const { unreachable } = usePoll(

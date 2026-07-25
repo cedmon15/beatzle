@@ -81,11 +81,15 @@ export function Home({ onPick, onHowToPlay }: HomeProps) {
           onClick={() => enter("daily")}
           aria-label="Play today's Daily Puzzle"
         >
-          <span className="home-daily__eyebrow">{dailyDate}</span>
-          <span className="home-daily__title">Daily Puzzle</span>
+          {/* {" "} between each span: harmless in a flex column (whitespace-only
+              text nodes aren't rendered, so no gap changes) but it gives DOM text
+              extractors — e.g. Google's snippet builder — a real space so the
+              lines don't run together ("score.Play…") when concatenated. */}
+          <span className="home-daily__eyebrow">{dailyDate}</span>{" "}
+          <span className="home-daily__title">Daily Puzzle</span>{" "}
           <span className="home-daily__blurb">
             Same beat for everyone. Match it and share your score.
-          </span>
+          </span>{" "}
           <span className="home-daily__cta">Play today&apos;s beat ▸</span>
         </button>
 
@@ -94,7 +98,7 @@ export function Home({ onPick, onHowToPlay }: HomeProps) {
               FAQs. Dev-only labs stay last. */}
           {onHowToPlay && (
             <button className="home-secondary__card" onClick={startTutorial}>
-              <span className="home-secondary__title">How to play</span>
+              <span className="home-secondary__title">How to play</span>{" "}
               <span className="home-secondary__blurb">
                 New here? Start the tutorial
               </span>
@@ -149,7 +153,7 @@ export function Home({ onPick, onHowToPlay }: HomeProps) {
               className="home-secondary__card"
               onClick={() => enter("soundlab")}
             >
-              <span className="home-secondary__title">Sound lab</span>
+              <span className="home-secondary__title">Sound lab</span>{" "}
               <span className="home-secondary__blurb">
                 Dev — audition every multiplayer voice
               </span>
@@ -158,7 +162,7 @@ export function Home({ onPick, onHowToPlay }: HomeProps) {
               className="home-secondary__card"
               onClick={() => enter("dailylab")}
             >
-              <span className="home-secondary__title">Daily lab</span>
+              <span className="home-secondary__title">Daily lab</span>{" "}
               <span className="home-secondary__blurb">
                 Dev — sample 50 upcoming daily beats
               </span>
@@ -167,7 +171,7 @@ export function Home({ onPick, onHowToPlay }: HomeProps) {
               className="home-secondary__card"
               onClick={() => enter("revlab")}
             >
-              <span className="home-secondary__title">Reveal lab</span>
+              <span className="home-secondary__title">Reveal lab</span>{" "}
               <span className="home-secondary__blurb">
                 Dev — compose the win-reveal bed &amp; stings
               </span>
