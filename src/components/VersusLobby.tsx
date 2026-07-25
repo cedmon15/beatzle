@@ -2,10 +2,12 @@ import { useState } from "react";
 import { loadPlayerName, MAX_PLAYER_NAME } from "../game/deviceToken";
 import type { RedactedRoom } from "../game/versusTypes";
 import { CopyButton } from "./CopyButton";
+import { ScoringLegend } from "./BeatPanel";
 
 // Pre-match lobby: the invite link is the hero (that's all the creator wants —
 // a link to hand a friend), both seats with ready state, and the join form for
-// an arriving guest. The match starts when both players are ready.
+// an arriving guest. The match starts when both players are ready. Auto-judge
+// rooms also surface ScoringLegend so players know how they'll be graded.
 
 interface VersusLobbyProps {
   room: RedactedRoom;
@@ -35,7 +37,7 @@ export function VersusLobby({
     isHost && room.players.length < 2;
   const summary = [
     room.matchMode === "standard" ? "Standard" : "Draft",
-    room.judge === "algo" ? "Robo-judge" : "Crowd vote",
+    room.judge === "algo" ? "Auto-judge" : "Crowd vote",
     `${Math.round(room.buildSeconds / 60)} min build`,
     room.matchMode === "standard" && room.kit ? `${room.kit.length} sounds` : null,
   ]
@@ -136,6 +138,11 @@ export function VersusLobby({
           </div>
         )}
       </div>
+
+      {/* 1v1 auto-judge only — crowd-vote lobbies don't use the quality grader. */}
+      {room.judge === "algo" && (
+        <ScoringLegend summary="How does the auto-judge grade my beat?" />
+      )}
     </>
   );
 }

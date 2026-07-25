@@ -44,7 +44,7 @@ interface PartyResultProps {
   onNewParty: () => void;
 }
 
-/** ms between each robo-judge category bar — matches VersusResult pacing. */
+/** ms between each auto-judge category bar — matches VersusResult pacing. */
 const BAR_REVEAL_MS = 280;
 
 type RevealPhase = "drumroll" | "counting" | "grading" | "crowned";
@@ -256,7 +256,7 @@ export function PartyResult({
     phase === "drumroll"
       ? "Votes are coming in…"
       : phase === "counting" || phase === "grading"
-        ? "Robo-judge is scoring the champion beat…"
+        ? "Auto-judge is scoring the champion beat…"
         : "Voted the best beat in the party.";
 
   return (

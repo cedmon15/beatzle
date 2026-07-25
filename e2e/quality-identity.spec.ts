@@ -26,7 +26,7 @@ function hits(...steps: number[]): boolean[] {
 const MOTIF_A = [0, 3, 6, 10, 12] as const;
 const MOTIF_B = MOTIF_A.map((s) => s + 16);
 
-test.describe("robo-grader Identity", () => {
+test.describe("auto-grader Identity", () => {
   test("repeating perc motif scores strong Identity without kick/snare", () => {
     const kit: SoundId[] = ["rim", "conga", "hat"];
     // Same idea both bars on rim — experimental, no kick/backbeat lanes.
@@ -72,7 +72,7 @@ test.describe("robo-grader Identity", () => {
   });
 });
 
-test.describe("robo-grader Vibe", () => {
+test.describe("auto-grader Vibe", () => {
   test("balanced parts with breathing room and impact moments score well", () => {
     const kit: SoundId[] = ["rim", "conga", "hat"];
     const pattern: Pattern = {

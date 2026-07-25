@@ -3465,18 +3465,37 @@ button[data-tour].grid-layout-btn--scroll.tour-target--active {
 .about__tip {
   align-self: flex-start;
   margin-top: var(--s-1);
+}
+/* Support CTA (Home + FAQs) — plain .btn chrome; only nest tweaks for the mark. */
+.btn--support {
   text-decoration: none;
 }
-.about__tip-mark {
+.btn--support__mark {
   /* Nested in a button: drop the mark's own shadow so .btn's offset is the only punch. */
   box-shadow: none;
   padding: 4px 5px;
   gap: 2px;
 }
-.about__tip-mark i,
-.about__tip-mark .brand__mark-tri {
+.btn--support__mark i,
+.btn--support__mark .brand__mark-tri {
   width: 9px;
   height: 9px;
+}
+/* Home tip jar — desktop: header meta. Phone: stack card under the four options. */
+.home-support-card {
+  /* Anchors are otherwise unstyled; match the secondary card button look. */
+  text-decoration: none;
+  color: inherit;
+}
+@media (max-width: 760px) {
+  .header-support {
+    display: none;
+  }
+}
+@media (min-width: 761px) {
+  .home-support-card {
+    display: none;
+  }
 }
 
 /* ---------- Sandbox controls ---------- */
@@ -4665,7 +4684,7 @@ button[data-tour].grid-layout-btn--scroll.tour-target--active {
   gap: var(--s-3);
 }
 
-/* Robo-judge component bars — fill width transitions drive the staged reveal. */
+/* Auto-judge component bars — fill width transitions drive the staged reveal. */
 .versus-breakdown {
   display: flex;
   flex-direction: column;
@@ -4713,7 +4732,7 @@ button[data-tour].grid-layout-btn--scroll.tour-target--active {
   font-variant-numeric: tabular-nums;
 }
 
-/* Collapsible legend explaining each robo-judge category (shown once, below the
+/* Collapsible legend explaining each auto-judge category (shown once, below the
    duel). Keeps the per-player bars compact while still teaching the scoring. */
 .versus-legend {
   padding: 0;

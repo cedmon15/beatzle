@@ -16,7 +16,7 @@ import type { BuildSeconds } from "./versusTypes.js";
 
 /**
  * Below three, a heat can only ever tie: each of two players may vote solely for
- * the other, so every heat would fall to the robo judge and the vote is theatre.
+ * the other, so every heat would fall to the auto-judge and the vote is theatre.
  */
 export const PARTY_MIN_PLAYERS = 3;
 export const PARTY_MAX_PLAYERS = 9;
@@ -68,7 +68,7 @@ export interface PartyHeat {
   stage: HeatStage;
   /** voterSeat → the seat they backed. Presence enforces one vote per player. */
   votes: Record<number, number>;
-  /** Winning seat once resolved (ties resolved to a concrete seat by the robo judge). */
+  /** Winning seat once resolved (ties resolved to a concrete seat by the auto-judge). */
   winner?: number;
   resolvedBy?: "vote" | "robo";
 }
@@ -101,7 +101,7 @@ export interface PartyPlayer {
   /** The tempo this player chose for their own beat (set at submit). */
   bpm?: number;
   submittedAt?: number;
-  /** Server-computed at submit; used for the robo tie-break and result display. */
+  /** Server-computed at submit; used for the auto-judge tie-break and result display. */
   quality?: QualityBreakdown;
 }
 

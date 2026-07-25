@@ -6,6 +6,7 @@ import { SINGLE_PLAYER_SOUND_IDS } from "../game/soundIds";
 import { audioEngine } from "../audio/AudioEngine";
 import { Shape } from "./Shape";
 import { Header } from "./Header";
+import { BUY_ME_A_COFFEE_URL } from "./SupportTipButton";
 
 // Landing / mode-select screen (mode === "menu", the app's default). Daily Puzzle
 // is the hero CTA (Wordle-style daily ritual); How to play is the secondary card.
@@ -126,7 +127,24 @@ export function Home({ onPick, onHowToPlay }: HomeProps) {
               Quick answers about Beatzle
             </span>
           </button>
-          {import.meta.env.DEV && (
+          {/* Phone-only: same secondary-card chrome in the stack. Desktop uses
+              the header tip button instead (.header-support). */}
+          <a
+            className="home-secondary__card home-support-card"
+            href={BUY_ME_A_COFFEE_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <span className="home-secondary__title">Keep Beatzle Ad Free!</span>
+            <span className="home-secondary__blurb">
+              I wish it didn&apos;t cost anything to keep Beatzle running, but it
+              does!
+            </span>
+          </a>
+        </div>
+
+        {import.meta.env.DEV && (
+          <div className="home-secondary">
             <button
               className="home-secondary__card"
               onClick={() => enter("soundlab")}
@@ -136,8 +154,6 @@ export function Home({ onPick, onHowToPlay }: HomeProps) {
                 Dev — audition every multiplayer voice
               </span>
             </button>
-          )}
-          {import.meta.env.DEV && (
             <button
               className="home-secondary__card"
               onClick={() => enter("dailylab")}
@@ -147,8 +163,6 @@ export function Home({ onPick, onHowToPlay }: HomeProps) {
                 Dev — sample 50 upcoming daily beats
               </span>
             </button>
-          )}
-          {import.meta.env.DEV && (
             <button
               className="home-secondary__card"
               onClick={() => enter("revlab")}
@@ -158,8 +172,8 @@ export function Home({ onPick, onHowToPlay }: HomeProps) {
                 Dev — compose the win-reveal bed &amp; stings
               </span>
             </button>
-          )}
-        </div>
+          </div>
+        )}
       </main>
     </>
   );

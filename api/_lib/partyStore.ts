@@ -133,7 +133,7 @@ export function settleToVoting(room: PartyRoom, now: number): void {
   const quality = room.players.map((p) => p.quality);
   const submittedAt = room.players.map((p) => p.submittedAt);
   if (n < PARTY_MIN_PLAYERS) {
-    // No voter pool possible — rank by the robo judge and crown immediately.
+    // No voter pool possible — rank by the auto-judge and crown immediately.
     const standings = computeStandings([], n, quality, submittedAt);
     room.tournament = {
       heats: [],

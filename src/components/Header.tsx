@@ -1,8 +1,11 @@
 import type { Mode } from "../types";
 import { LevelSelect } from "./LevelSelect";
+import { SupportTipButton } from "./SupportTipButton";
 
 // Top bar: brand mark (doubles as a Home button) + practice level strip + tags.
 // LevelSelect sits in the header center on desktop; wraps to full width on phones.
+// Menu mode also hosts the tip CTA in header__meta (desktop); phone uses the
+// Home stack card instead.
 
 interface LevelSelectConfig {
   currentLevel: number;
@@ -73,6 +76,9 @@ export function Header({
           >
             How to play
           </button>
+        )}
+        {mode === "menu" && (
+          <SupportTipButton className="btn--sm header-support" />
         )}
         {mode === "daily" && <span className="tag">Daily</span>}
         {mode === "sandbox" && <span className="tag">Sandbox</span>}

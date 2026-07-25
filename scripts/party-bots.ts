@@ -818,7 +818,7 @@ async function runBots(
 /**
  * How a bot judges a heat: mostly it backs the best-graded beat on offer (the
  * server publishes every quality score once voting opens), with enough noise
- * that tallies aren't a foregone conclusion and ties still reach the robo judge.
+ * that tallies aren't a foregone conclusion and ties still reach the auto-judge.
  */
 function pickBest(room: RedactedPartyRoom, seats: number[]): number {
   const ranked = [...seats].sort(

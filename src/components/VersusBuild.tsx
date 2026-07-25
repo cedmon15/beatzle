@@ -18,7 +18,7 @@ import { Palette } from "./Palette";
 import { ClearIcon } from "./ClearIcon";
 
 // The competitive build screen: locked kit, shared countdown, no procedural
-// assists (Generate/Fill/Variation would trivialize the robo-judge, which is
+// assists (Generate/Fill/Variation would trivialize the auto-judge, which is
 // derived from the same generator rules). Submit early or ride the timer out —
 // the grid auto-submits at zero.
 

@@ -47,7 +47,7 @@ interface VersusResultProps {
   onNewMatch: () => void;
 }
 
-/** ms between each robo-judge category bar filling in lockstep across both sides. */
+/** ms between each auto-judge category bar filling in lockstep across both sides. */
 const BAR_REVEAL_MS = 280;
 
 type RevealPhase = "drumroll" | "grading" | "crowned";
@@ -215,14 +215,14 @@ export function VersusResult({
     phase === "drumroll"
       ? isVote
         ? "Votes are coming in…"
-        : "Robo-judge is scoring both beats…"
+        : "Auto-judge is scoring both beats…"
       : phase === "grading"
-        ? "Robo-judge is scoring both beats…"
+        ? "Auto-judge is scoring both beats…"
         : result?.byForfeit
           ? "Won by walkover — the other player never submitted."
           : result?.votes
             ? `The crowd has spoken: ${result.votes.a + result.votes.b} votes.`
-            : "Robo-judged on pure groove.";
+            : "Auto-judged on pure groove.";
 
   return (
     <section className="versus-result" data-reveal={phase}>
@@ -246,7 +246,7 @@ export function VersusResult({
           steps={room.steps}
           shapePool={shapePool}
           winnerBiasIndex={winnerBiasIndex}
-          chipLabel={isVote ? "Crowd vote" : "Robo-judge"}
+          chipLabel={isVote ? "Crowd vote" : "Auto-judge"}
           statusLabel={isVote ? "Counting votes" : "Scoring beats"}
           onLock={continueFromDrumroll}
         />

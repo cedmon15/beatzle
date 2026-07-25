@@ -8,7 +8,7 @@ import {
 import { useCountUp } from "../hooks/useCountUp";
 import { Grid } from "./Grid";
 
-// Shared anatomy of a "here is a finished beat" panel: the robo-judge score
+// Shared anatomy of a "here is a finished beat" panel: the auto-judge score
 // hero, its category bars, the legend, and the 32-step grid in its scroll frame.
 // Lifted out of VersusResult so the 1v1 result, the party heats, and the party
 // champion all render from one implementation — the class names are unchanged,
@@ -70,11 +70,16 @@ export function BreakdownBars({
   );
 }
 
-/** One-time legend explaining what each robo-judge category rewards. */
-export function ScoringLegend() {
+/** Collapsible legend explaining what each auto-judge category rewards.
+ *  Lobby can pass a player-facing summary; results keep the shorter default. */
+export function ScoringLegend({
+  summary = "How the auto-judge scores",
+}: {
+  summary?: string;
+} = {}) {
   return (
     <details className="panel versus-legend">
-      <summary className="versus-legend__summary">How the robo-judge scores</summary>
+      <summary className="versus-legend__summary">{summary}</summary>
       <dl className="versus-legend__list">
         {COMPONENT_ORDER.map((key) => (
           <div className="versus-legend__item" key={key}>

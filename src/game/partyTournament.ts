@@ -134,7 +134,7 @@ function heatStrength(heats: PartyHeat[], n: number): number[] {
   for (const heat of heats) {
     const counts = tallyHeat(heat);
     const cast = counts.reduce((a, b) => a + b, 0);
-    if (cast === 0) continue; // robo-settled heat tells us nothing about votes
+    if (cast === 0) continue; // auto-judge-settled heat tells us nothing about votes
     heat.seats.forEach((seat, i) => {
       if (seat < n) total[seat] += (heat.seats.length * counts[i]) / cast;
     });
@@ -176,7 +176,7 @@ export function pickFinalists(
 }
 
 /**
- * The robo judge over any number of seats: best quality, then earliest submit,
+ * The auto-judge over any number of seats: best quality, then earliest submit,
  * then lowest seat. Used for tie-breaks and for empty heats nobody voted in.
  */
 export function roboBest(
@@ -199,7 +199,7 @@ export function roboBest(
   }, seats[0]);
 }
 
-/** Decide a heat: most votes wins; a tie (including 0-0) calls the robo judge. */
+/** Decide a heat: most votes wins; a tie (including 0-0) calls the auto-judge. */
 export function settleHeat(
   heat: PartyHeat,
   quality: Array<QualityBreakdown | undefined>,
@@ -221,7 +221,7 @@ export function settleHeat(
 /**
  * Final ranking: how far a beat got (champion → final runner-up → group winners
  * cut from a 3-way scramble → the rest), then how it polled against its own
- * heat, then the robo judge (quality), earliest submit, seat. Tiers keep the
+ * heat, then the auto-judge (quality), earliest submit, seat. Tiers keep the
  * comparison fair — every seat within a tier has been through the same depth.
  */
 export function computeStandings(
@@ -326,7 +326,7 @@ function openNextHeat(
 /**
  * Apply expired/complete voting heats to the tournament in place. Pure over
  * (room, now): a stale room fast-forwards through every overdue heat (settling
- * by robo when no votes came in), chaining each new deadline off the expired one
+ * by auto-judge when no votes came in), chaining each new deadline off the expired one
  * exactly like the versus draft auto-pick. Returns true if anything changed.
  */
 export function advancePartyTournament(room: PartyRoom, now: number): boolean {

@@ -106,7 +106,7 @@ export function VersusHome({ busy, onCreate, onQuickMatch }: VersusHomeProps) {
               ["algo", "vote"] as const,
               judge,
               setJudge,
-              (j) => (j === "algo" ? "Robo-judge" : "Crowd vote")
+              (j) => (j === "algo" ? "Auto-judge" : "Crowd vote")
             )}
           </div>
           <p className="versus-form__hint">
@@ -175,8 +175,8 @@ export function VersusHome({ busy, onCreate, onQuickMatch }: VersusHomeProps) {
           </div>
           <p className="versus-form__hint">
             {quickMode === "standard"
-              ? "Get paired with the next player in line — same kit, robo-judged, 3-minute build."
-              : "Get paired for a draft battle — take turns picking sounds, then build. Robo-judged, 3-minute build."}
+              ? "Get paired with the next player in line — same kit, auto-judged, 3-minute build."
+              : "Get paired for a draft battle — take turns picking sounds, then build. Auto-judged, 3-minute build."}
           </p>
           <button
             type="button"

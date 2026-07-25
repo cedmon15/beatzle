@@ -286,7 +286,7 @@ test("build: countdown, rival status, then waiting after submit", async ({ page 
   await page.screenshot({ path: shot("07-waiting.png"), fullPage: true });
 });
 
-test("result: robo-judge breakdown with winner", async ({ page }) => {
+test("result: auto-judge breakdown with winner", async ({ page }) => {
   // Reduced motion snaps the reveal to crowned so asserts see final copy/scores.
   await page.emulateMedia({ reducedMotion: "reduce" });
   await serveVersus(page, {
@@ -335,7 +335,7 @@ test("result: forfeit walkover", async ({ page }) => {
 });
 
 /** Desktop-only mid-reveal frames for the drumroll → bars → crown climax. */
-test("result: robo-judge grade climax frames", async ({ page }, testInfo) => {
+test("result: auto-judge grade climax frames", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop", "desktop-only grade QA");
 
   await serveVersus(page, {

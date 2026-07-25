@@ -28,6 +28,9 @@ test("home shows every entry point", async ({ page }) => {
   await expect(page.getByRole("button", { name: /beat party/i })).toBeVisible();
   await expect(page.getByRole("button", { name: /beat battle/i })).toBeVisible();
   await expect(page.getByRole("button", { name: /^faqs$/i })).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: /keep beatzle ad free/i })
+  ).toBeVisible();
 });
 
 test("daily hero navigates in and Back to menu returns home", async ({ page }) => {
