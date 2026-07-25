@@ -38,8 +38,17 @@ async function loadVotableRoom(
     return { status: outcome.status, error: outcome.error };
   }
   let room = outcome.room;
-  if (room.judge !== "vote" || (room.phase !== "voting" && room.phase !== "done")) {
+  if (room.judge !== "vote") {
     return { status: 404, error: "No public vote for this room" };
+  }
+  // Build/lobby/draft: room exists but the ballot isn't open yet — tell the
+  // voter to wait instead of a vague "expired" 404.
+  if (room.phase !== "voting" && room.phase !== "done") {
+    return {
+      status: 409,
+      error:
+        "Voting hasn't opened yet — both players still need to submit their beats.",
+    };
   }
   if (votingShouldClose(room, Date.now())) {
     room = (await finalizeVoting(roomId)) ?? room;
@@ -105,6 +114,11 @@ async function info(req: VercelRequest, res: VercelResponse): Promise<void> {
           : room.result.winner === aIdx
             ? "a"
             : "b"
+        : undefined,
+    // Feature: versus crowd-vote tie-break — surface auto-judge on the public page.
+    resolvedBy:
+      room.phase === "done" && room.result?.resolvedBy
+        ? room.result.resolvedBy
         : undefined,
   };
   ok(res, { vote });

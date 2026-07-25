@@ -5,11 +5,17 @@ import type {
   RedactedRoom,
   VoteInfo,
 } from "../game/versusTypes";
+import {
+  castLocalVote,
+  getLocalVoteInfo,
+  isLocalRoomId,
+} from "./versusLocalMock";
 
 // Typed fetch wrappers for the versus backend (relative /api/* — same origin
 // in production and under `vercel dev`). Every response carries `serverNow`;
 // we keep an EMA of (serverNow − Date.now()) so countdown math can render the
-// server's clock, not the device's.
+// server's clock, not the device's. Local-* room ids (Vite-only mock) short-
+// circuit the vote endpoints so Crowd vote is testable without Redis.
 
 let clockOffset = 0;
 let offsetSamples = 0;
@@ -129,18 +135,33 @@ export function queueAction(
 
 // ---------- voting ----------
 
-export function getVoteInfo(
+export async function getVoteInfo(
   roomId: string,
   voterToken: string
 ): Promise<{ vote: VoteInfo }> {
+  // Feature: local-dev crowd vote — VotePage works against sessionStorage.
+  if (import.meta.env.DEV && isLocalRoomId(roomId)) {
+    try {
+      return { vote: getLocalVoteInfo(roomId, voterToken) };
+    } catch (err) {
+      throw new ApiError(
+        404,
+        err instanceof Error ? err.message : "No public vote for this room",
+        {}
+      );
+    }
+  }
   const params = new URLSearchParams({ id: roomId, voterToken });
   return request(`vote?${params}`);
 }
 
-export function castVote(
+export async function castVote(
   roomId: string,
   voterToken: string,
   choice: "a" | "b"
 ): Promise<{ counted: boolean; tallies: { a: number; b: number } }> {
+  if (import.meta.env.DEV && isLocalRoomId(roomId)) {
+    return castLocalVote(roomId, voterToken, choice);
+  }
   return post("vote", { roomId, voterToken, choice });
 }

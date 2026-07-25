@@ -9,7 +9,7 @@ import {
 import type { PartyKitMode } from "../src/game/partyTypes.js";
 import { fail, isValidToken, ok, sanitizeName } from "./_lib/http.js";
 import { hasRedisEnv } from "./_lib/redis.js";
-import { allowRate } from "./_lib/rateLimit.js";
+import { allowRate, allowRateSampled } from "./_lib/rateLimit.js";
 import {
   buildPartyRoom,
   isPartyError,
@@ -94,7 +94,7 @@ async function create(req: VercelRequest, res: VercelResponse): Promise<void> {
 }
 
 async function poll(req: VercelRequest, res: VercelResponse): Promise<void> {
-  if (!(await allowRate("party-poll", req, 200))) {
+  if (!(await allowRateSampled("party-poll", req, 200))) {
     fail(res, 429, "Polling too fast");
     return;
   }

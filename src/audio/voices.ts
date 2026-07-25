@@ -496,7 +496,8 @@ const clave: Voice = (ctx, t, out) => {
   o.frequency.value = 2500;
   const g = ctx.createGain();
   g.gain.setValueAtTime(0.0001, t);
-  g.gain.exponentialRampToValueAtTime(0.24, t + 0.003); // quieter tok — the high tone was fatiguing when repeated
+  // Peak kept low — 2.5 kHz cuts hard through a mix even at modest gain.
+  g.gain.exponentialRampToValueAtTime(0.14, t + 0.004);
   g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
   o.connect(g).connect(out);
   o.start(t);
@@ -508,7 +509,7 @@ const clave: Voice = (ctx, t, out) => {
   bp.frequency.value = 2500;
   bp.Q.value = 2;
   const ng = ctx.createGain();
-  ng.gain.setValueAtTime(0.12, t); // softer attack transient
+  ng.gain.setValueAtTime(0.06, t); // soft click, not a spike on top of the tone
   ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.02);
   noise.connect(bp).connect(ng).connect(out);
   noise.start(t);

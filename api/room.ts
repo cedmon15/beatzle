@@ -14,7 +14,7 @@ import {
 } from "../src/game/versusTypes.js";
 import { fail, isValidToken, ok, sanitizeName } from "./_lib/http.js";
 import { hasRedisEnv } from "./_lib/redis.js";
-import { allowRate } from "./_lib/rateLimit.js";
+import { allowRate, allowRateSampled } from "./_lib/rateLimit.js";
 import { redactRoom } from "./_lib/redact.js";
 import {
   buildRoom,
@@ -106,7 +106,7 @@ async function create(req: VercelRequest, res: VercelResponse): Promise<void> {
 }
 
 async function poll(req: VercelRequest, res: VercelResponse): Promise<void> {
-  if (!(await allowRate("poll", req, 150))) {
+  if (!(await allowRateSampled("poll", req, 150))) {
     fail(res, 429, "Polling too fast");
     return;
   }

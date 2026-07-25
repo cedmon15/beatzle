@@ -46,10 +46,15 @@ export function Versus({ roomId, onHome }: VersusProps) {
   const { screen, room, error, homeError, unreachable, you, opponent, actions } =
     versus;
   const isMobile = useMobileLayout();
-  const { mode: gridLayout, toggle: toggleGridLayout } = usePhoneGridLayout();
+  // 1v1 keeps its own layout pref (default scroll) so a stacked phone choice
+  // from daily/practice doesn't force the 32-step battle into 16+16 bars.
+  const { mode: gridLayout, toggle: toggleGridLayout } = usePhoneGridLayout({
+    storageKey: "groovle-versus-grid-layout",
+    defaultMode: "scroll",
+  });
   // A "wide" grid (the 32-step versus grid) overflows even on desktop, so the
   // scroll/stacked toggle is offered on every viewport; a plain 16-step grid
-  // only needs it on phones. Default layout is scroll (usePhoneGridLayout).
+  // only needs it on phones.
   const wideGrid = room != null && barSlotsFor(room.steps) > 16;
   // Any grid that overflows its lane needs the scroll/stacked toggle: the 32-step
   // versus grid on every viewport, or a plain 16-step grid on phones.
@@ -57,6 +62,8 @@ export function Versus({ roomId, onHome }: VersusProps) {
     room != null && (wideGrid || (isMobile && barSlotsFor(room.steps) >= 16));
   // Review/result has no toggle — it mirrors the layout frozen at submit.
   const showGridToggle = screen === "build" && gridNeedsToggle;
+  // Always pass an explicit mode on build so Grid never falls through to its
+  // auto-stack path (undefined phoneLayout ⇒ wrap on overflow).
   const buildLayout = showGridToggle ? gridLayout : undefined;
 
   useEffect(() => {
@@ -209,7 +216,11 @@ export function Versus({ roomId, onHome }: VersusProps) {
             room={room}
             you={you}
             voteLink={versus.voteLink}
+            countdown={versus.countdown}
             playing={versus.playing}
+            playhead={versus.playhead}
+            revealedBeat={versus.revealedBeat}
+            onAudition={actions.auditionSound}
             onPlayBeat={(idx) => void actions.playBeat(idx)}
             onStop={actions.stopPlayback}
             onCloseVoting={actions.closeVoting}

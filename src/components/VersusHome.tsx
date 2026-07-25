@@ -29,7 +29,11 @@ const TIMER_LABEL: Record<BuildSeconds, string> = {
 export function VersusHome({ busy, onCreate, onQuickMatch }: VersusHomeProps) {
   const [name, setName] = useState(loadPlayerName);
   const [matchMode, setMatchMode] = useState<MatchMode>("standard");
-  const [judge, setJudge] = useState<JudgeMode>("algo");
+  // Dev defaults to Crowd vote so the public vote-link flow is one click away
+  // (local mock + real bots). Production still opens on Auto-judge.
+  const [judge, setJudge] = useState<JudgeMode>(
+    import.meta.env.DEV ? "vote" : "algo"
+  );
   const [buildSeconds, setBuildSeconds] = useState<BuildSeconds>(180);
   const [kitSize, setKitSize] = useState(5);
   const [quickMode, setQuickMode] = useState<MatchMode>("standard");

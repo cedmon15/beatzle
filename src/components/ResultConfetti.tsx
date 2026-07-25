@@ -40,6 +40,11 @@ interface ResultConfettiProps {
   /** Match accuracy (0–100); drives piece count and balanced full-kit spawn. */
   accuracy: number;
   onDone: () => void;
+  /**
+   * Feature: multiplayer climax — same short burst timing as single-player,
+   * just more pieces so it keeps up with ScoreDrumroll's spray.
+   */
+  dense?: boolean;
 }
 
 const GRAVITY = 900;
@@ -104,7 +109,15 @@ interface SimBody extends ConfettiPiece {
 }
 
 /** Confetti piece count for a result, scaled to the score. */
-export function confettiIntensity(accuracy: number): number {
+export function confettiIntensity(accuracy: number, dense = false): number {
+  // Feature: multiplayer dense — more shapes in the same short burst window.
+  if (dense) {
+    if (accuracy >= 100) return 220;
+    if (accuracy >= 90) return 170;
+    if (accuracy >= 75) return 130;
+    if (accuracy >= 50) return 80;
+    return 0;
+  }
   if (accuracy >= 100) return 96;
   if (accuracy >= 90) return 48;
   if (accuracy >= 75) return 28;
@@ -112,9 +125,13 @@ export function confettiIntensity(accuracy: number): number {
   return 0;
 }
 
-export function ResultConfetti({ accuracy, onDone }: ResultConfettiProps) {
+export function ResultConfetti({
+  accuracy,
+  onDone,
+  dense = false,
+}: ResultConfettiProps) {
   const reduced = prefersReducedMotion();
-  const count = confettiIntensity(accuracy);
+  const count = confettiIntensity(accuracy, dense);
   const balanced = accuracy >= 75;
   const pieces = useMemo(
     () => (reduced || count <= 0 ? [] : makePieces(count, balanced)),

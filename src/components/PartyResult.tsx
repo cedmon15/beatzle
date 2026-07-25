@@ -262,7 +262,12 @@ export function PartyResult({
   return (
     <section className="party-result" data-reveal={phase}>
       {crowned && !confettiDone && (
-        <ResultConfetti accuracy={youWon ? 100 : 90} onDone={dismissConfetti} />
+        <ResultConfetti
+          // Feature: multiplayer dense — match ScoreDrumroll spray density.
+          accuracy={youWon ? 100 : 90}
+          dense
+          onDone={dismissConfetti}
+        />
       )}
 
       <div className="versus-result__headline party-result__headline">

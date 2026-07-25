@@ -18,7 +18,7 @@ export function About({ onHome }: AboutProps) {
           <section className="about__section">
             <h2 className="about__heading">Why did you make this game?</h2>
             <p>
-              I was inspired by the streamer Ludwig with his <em>ahem</em> "beat
+              I was inspired by the streamer Ludwig and his <em>ahem</em> "beat
               offs" with his friends. I wanted to do something similar with my
               friend group but learning the producing software was such a steep
               learning curve that I wanted to create a simpler way to do it. It
@@ -37,7 +37,7 @@ export function About({ onHome }: AboutProps) {
           <section className="about__section">
             <h2 className="about__heading">Are these beats AI generated?</h2>
             <p>
-              No. Well….No. It&apos;s very similar to Minecraft and how it
+              No. Well….no. It&apos;s very similar to Minecraft and how it
               generates Biomes. Each Biome has its own set of rules for what
               blocks to use and how to arrange them, but the granular elements
               are left to the generation algorithm. I did, however, use a

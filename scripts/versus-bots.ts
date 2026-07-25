@@ -422,14 +422,22 @@ async function main(): Promise<void> {
   }
 
   const joinUrl = `${base}/#/versus?room=${roomId}`;
+  const voteUrl = `${base}/#/vote?room=${roomId}`;
   const box = "─".repeat(joinUrl.length + 2);
   console.log(`\n┌${box}┐`);
   console.log(`│ ${joinUrl} │`);
   console.log(`└${box}┘`);
   if (args.create) {
-    console.log("  ▲ open that link — Rival bot is waiting in the lobby\n");
+    console.log("  ▲ JOIN link — open that to play (lobby → build)");
   } else {
-    console.log("  ▲ bot will join your room\n");
+    console.log("  ▲ bot will join your room");
+  }
+  if (args.judge === "vote") {
+    console.log(
+      "  ▲ VOTE link appears below once BOTH of you have submitted — not before\n"
+    );
+  } else {
+    console.log("");
   }
 
   let misses = 0;
@@ -459,6 +467,16 @@ async function main(): Promise<void> {
     if (room.phase !== lastPhase) {
       log("phase", room.phase);
       lastPhase = room.phase;
+      // Crowd-vote rooms: the public ballot only exists after both submits.
+      if (room.phase === "voting" && args.judge === "vote") {
+        const vbox = "─".repeat(voteUrl.length + 2);
+        console.log(`\n┌${vbox}┐`);
+        console.log(`│ ${voteUrl} │`);
+        console.log(`└${vbox}┘`);
+        console.log(
+          "  ▲ VOTE link — open in another tab/incognito to cast a ballot\n"
+        );
+      }
     }
 
     room = await tick(room, bot, args, roomId!);
@@ -625,7 +643,7 @@ async function tick(
 
     case "voting": {
       // Feature: versus bot vote-close — bot closes its side so the human only
-      // needs one click (or the 24h deadline) to settle into the drumroll.
+      // needs one click (or the 3-minute hard cap) to settle into the drumroll.
       if (bot.closedVoting || room.players[bot.seat!]?.closedVoting) {
         bot.closedVoting = true;
         return room;

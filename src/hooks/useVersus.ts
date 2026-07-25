@@ -35,6 +35,7 @@ import {
 } from "../lib/versusApi";
 import {
   isBackendMissing,
+  closeLocalVoting,
   isLocalRoomId,
   makeLocalRoom,
   newLocalRoom,
@@ -500,7 +501,9 @@ export function useVersus(roomId: string | undefined) {
       ? room.buildDeadline
       : room?.phase === "draft"
         ? room.draft?.deadline
-        : undefined;
+        : room?.phase === "voting"
+          ? room.votingDeadline
+          : undefined;
 
   useEffect(() => {
     if (deadline === undefined) return;
@@ -839,7 +842,21 @@ export function useVersus(roomId: string | undefined) {
     },
     [runOptimisticAction]
   );
+  // Feature: 3-minute crowd-vote cap — local mock has no poll repair path, so
+  // finalize when the countdown hits 0 the same way the API does on GET.
+  useEffect(() => {
+    if (!local || !room || room.phase !== "voting") return;
+    const dl = room.votingDeadline;
+    if (dl === undefined || Date.now() <= dl) return;
+    setRoom(closeLocalVoting(room));
+  }, [local, room, countdown]);
+
   const closeVoting = useCallback(() => {
+    // Local-dev vote mock: bot closes with you so a solo tester can finish.
+    if (isLocalRoomId(roomId) && roomRef.current) {
+      setRoom(closeLocalVoting(roomRef.current));
+      return;
+    }
     void runOptimisticAction(
       { kind: "closeVoting" },
       { action: "closeVoting" },
@@ -848,7 +865,7 @@ export function useVersus(roomId: string | undefined) {
           ? applyOptimisticCloseVoting(r, r.you)
           : null
     );
-  }, [runOptimisticAction]);
+  }, [roomId, runOptimisticAction]);
   const leave = useCallback(async () => {
     stopPlayback();
     await doAction({ action: "leave" });

@@ -1,7 +1,12 @@
+import { decodeVersusPattern } from "../../src/game/versusCodec.js";
 import { hashString } from "../../src/game/rng.js";
+import {
+  decideCrowdVoteWinner,
+  gradeVersusBeat,
+} from "../../src/game/versusVote.js";
 import type { Room } from "../../src/game/versusTypes.js";
 import { redis } from "./redis.js";
-import { isMutateError, mutateRoom } from "./roomStore.js";
+import { isMutateError, kitFor, mutateRoom } from "./roomStore.js";
 
 // Public-vote plumbing. Tallies live outside the room JSON (atomic INCRs
 // don't need the CAS); the room only records the snapshot when voting closes.
@@ -49,17 +54,59 @@ export async function recordVote(
 
 /**
  * Close the vote: snapshot tallies into the room and decide the winner.
- * Idempotent — safe to call from the close-voting action, the poll path
- * (deadline expiry repair), and the vote page simultaneously.
+ * Ties (including 0–0) go to the quality auto-judge — Feature: versus
+ * crowd-vote tie-break. Idempotent — safe to call from the close-voting
+ * action, the poll path (deadline expiry repair), and the vote page
+ * simultaneously.
  */
 export async function finalizeVoting(roomId: string): Promise<Room | null> {
   const tallies = await readTallies(roomId);
   const aIdx = aSideIndex(roomId);
   const outcome = await mutateRoom(roomId, (room) => {
     if (room.phase !== "voting") return "unchanged";
-    const winner =
-      tallies.a > tallies.b ? aIdx : tallies.b > tallies.a ? ((1 - aIdx) as 0 | 1) : -1;
-    room.result = { winner, votes: tallies };
+    const graded: [
+      ReturnType<typeof gradeVersusBeat>,
+      ReturnType<typeof gradeVersusBeat>,
+    ] = [
+      gradeVersusBeat(
+        (room.players[0]?.pattern &&
+          decodeVersusPattern(
+            room.players[0].pattern,
+            kitFor(room, 0),
+            room.steps
+          )) ||
+          {},
+        kitFor(room, 0),
+        room.steps,
+        room.players[0]?.bpm ?? room.bpm
+      ),
+      gradeVersusBeat(
+        (room.players[1]?.pattern &&
+          decodeVersusPattern(
+            room.players[1].pattern,
+            kitFor(room, 1),
+            room.steps
+          )) ||
+          {},
+        kitFor(room, 1),
+        room.steps,
+        room.players[1]?.bpm ?? room.bpm
+      ),
+    ];
+    const { winner, resolvedBy } = decideCrowdVoteWinner(
+      tallies,
+      aIdx,
+      graded,
+      [room.players[0]?.submittedAt, room.players[1]?.submittedAt]
+    );
+    // Feature: versus crowd-vote tie-break UI — attach quality breakdowns so
+    // the result can show /100 + bars instead of a misleading fat "0 votes".
+    room.result = {
+      winner,
+      votes: tallies,
+      resolvedBy,
+      ...(resolvedBy === "robo" ? { breakdown: graded } : {}),
+    };
     room.phase = "done";
   });
   return isMutateError(outcome) ? null : outcome.room;

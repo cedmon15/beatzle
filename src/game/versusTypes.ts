@@ -46,8 +46,12 @@ export type BuildSeconds = (typeof BUILD_SECONDS_OPTIONS)[number];
 export const BUILD_GRACE_MS = 30_000;
 /** Opponent counts as connected if they polled within this window. */
 export const CONNECTED_WINDOW_MS = 30_000;
-/** Public voting hard cap after both players submit. */
-export const VOTING_WINDOW_MS = 24 * 60 * 60 * 1000;
+/**
+ * Public voting hard cap after both players submit. Either player can close
+ * early (both must agree), but nobody can hold the match open past this.
+ * Feature: 3-minute crowd-vote cap.
+ */
+export const VOTING_WINDOW_MS = 3 * 60 * 1000;
 
 export interface DraftState {
   /** picks[0] = host's sounds, picks[1] = guest's, in pick order. */
@@ -64,10 +68,19 @@ export interface VersusResult {
   /** 0 / 1 = player index, -1 = dead heat. */
   winner: 0 | 1 | -1;
   byForfeit?: boolean;
-  /** Algo-judged rooms: the authoritative server-computed breakdowns. */
+  /**
+   * Quality breakdowns — always set for algo-judged rooms; also set when a
+   * crowd-vote tie is broken by the auto-judge (`resolvedBy: "robo"`).
+   */
   breakdown?: [QualityBreakdown, QualityBreakdown];
   /** Vote-judged rooms: tallies snapshotted when voting closed. */
   votes?: { a: number; b: number };
+  /**
+   * Vote-judged rooms: how the winner was chosen. `"robo"` means tallies
+   * tied (incl. 0–0) and the quality auto-judge broke the deadlock — clients
+   * then show `breakdown` scores/bars instead of the tied vote totals.
+   */
+  resolvedBy?: "vote" | "robo";
 }
 
 /** Full server-side player record. `token` must never reach the other client. */
@@ -166,4 +179,6 @@ export interface VoteInfo {
   names?: { a: string; b: string };
   /** "a" | "b" | "tie", present once closed. */
   outcome?: "a" | "b" | "tie";
+  /** Present once closed — `"robo"` when auto-judge broke a vote tie. */
+  resolvedBy?: "vote" | "robo";
 }

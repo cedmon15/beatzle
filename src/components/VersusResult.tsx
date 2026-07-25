@@ -79,13 +79,18 @@ export function VersusResult({
   const winner = result?.winner ?? -1;
   const youWon = you !== null && winner === you;
   const tie = winner === -1;
-  const isAlgo = !!result?.breakdown;
+  // Crowd-vote tie-break ships both votes + breakdown; treat that like algo
+  // chrome (scores/bars) so we don't hero a misleading fat "0 votes".
+  const isRoboBreak =
+    result?.resolvedBy === "robo" && !!result.breakdown;
+  const hasBreakdown = !!result?.breakdown;
+  const isCrowdWin = !!result?.votes && !isRoboBreak;
   const isVote = !!result?.votes;
   // Drumroll needs numbers to churn — forfeit / empty result / reduced motion skip.
   const skipReveal =
     prefersReducedMotion() ||
     !!result?.byForfeit ||
-    (!isAlgo && !isVote);
+    (!hasBreakdown && !isVote);
 
   // drumroll → (algo: grading → crowned | vote: crowned). Skippers start crowned.
   const [phase, setPhase] = useState<RevealPhase>(() =>
@@ -136,17 +141,18 @@ export function VersusResult({
   }, [result?.breakdown]);
 
   // Churn ends → cut the bed, fire the sting, and auto-advance to the score
-  // reveal (bars for algo, crown for vote). Fired from the drumroll's lock, so
-  // there is no Next button and the winner never shows on the churn screen.
+  // reveal (bars when we have a breakdown, crown-only for a clean crowd win).
+  // Fired from the drumroll's lock, so there is no Next button and the winner
+  // never shows on the churn screen.
   const continueFromDrumroll = useCallback(() => {
     fireSting();
-    if (isAlgo) {
+    if (hasBreakdown) {
       setPhase("grading");
       setBarsRevealed(1);
     } else {
       setPhase("crowned");
     }
-  }, [isAlgo, fireSting]);
+  }, [hasBreakdown, fireSting]);
 
   useEffect(() => {
     if (phase !== "grading") return;
@@ -164,7 +170,8 @@ export function VersusResult({
   const drumrollSides = useMemo((): ScoreDrumrollSide[] => {
     return ([0, 1] as const).map((idx) => {
       const player = room.players[idx];
-      const target = isAlgo
+      // Robo tie-break + algo: churn the /100 totals. Clean crowd win: votes.
+      const target = hasBreakdown
         ? (result?.breakdown?.[idx]?.total ?? 0)
         : result?.votes
           ? voteCountFor(idx, room, result.votes)
@@ -177,7 +184,7 @@ export function VersusResult({
         beat: revealedBeat(idx),
       };
     });
-  }, [room, result?.breakdown, result?.votes, isAlgo, revealedBeat]);
+  }, [room, result?.breakdown, result?.votes, hasBreakdown, revealedBeat]);
 
   const shapePool = useMemo((): ScoreDrumrollShape[] => {
     const pool: ScoreDrumrollShape[] = [];
@@ -204,25 +211,36 @@ export function VersusResult({
 
   const headline =
     phase === "drumroll"
-      ? isVote
-        ? "THE CROWD"
-        : "JUDGING"
+      ? isRoboBreak
+        ? "TIE-BREAK"
+        : isCrowdWin
+          ? "THE CROWD"
+          : "JUDGING"
       : phase === "grading"
         ? "JUDGING"
         : finalHeadline;
 
+  const tiedVotes = result?.votes
+    ? result.votes.a + result.votes.b
+    : 0;
   const subline =
     phase === "drumroll"
-      ? isVote
-        ? "Votes are coming in…"
-        : "Auto-judge is scoring both beats…"
+      ? isRoboBreak
+        ? `Crowd tied ${result?.votes?.a ?? 0}–${result?.votes?.b ?? 0} — auto-judge deciding…`
+        : isCrowdWin
+          ? "Votes are coming in…"
+          : "Auto-judge is scoring both beats…"
       : phase === "grading"
-        ? "Auto-judge is scoring both beats…"
+        ? isRoboBreak
+          ? "Votes tied — scoring both beats…"
+          : "Auto-judge is scoring both beats…"
         : result?.byForfeit
           ? "Won by walkover — the other player never submitted."
-          : result?.votes
-            ? `The crowd has spoken: ${result.votes.a + result.votes.b} votes.`
-            : "Auto-judged on pure groove.";
+          : isRoboBreak
+            ? `Votes tied ${result?.votes?.a ?? 0}–${result?.votes?.b ?? 0} — auto-judge broke the deadlock.`
+            : isCrowdWin
+              ? `The crowd has spoken: ${tiedVotes} vote${tiedVotes === 1 ? "" : "s"}.`
+              : "Auto-judged on pure groove.";
 
   return (
     <section className="versus-result" data-reveal={phase}>
@@ -230,7 +248,9 @@ export function VersusResult({
         <ResultConfetti
           // Versus reuses puzzle confetti by mapping outcome to an accuracy tier.
           // Deferred until phase === "crowned" so climax isn't buried under it.
+          // Feature: multiplayer dense — match ScoreDrumroll spray density.
           accuracy={youWon ? 100 : 80}
+          dense
           onDone={dismissConfetti}
         />
       )}
@@ -246,25 +266,42 @@ export function VersusResult({
           steps={room.steps}
           shapePool={shapePool}
           winnerBiasIndex={winnerBiasIndex}
-          chipLabel={isVote ? "Crowd vote" : "Auto-judge"}
-          statusLabel={isVote ? "Counting votes" : "Scoring beats"}
+          chipLabel={
+            isRoboBreak ? "Auto-judge" : isCrowdWin ? "Crowd vote" : "Auto-judge"
+          }
+          statusLabel={
+            isRoboBreak
+              ? "Breaking the tie"
+              : isCrowdWin
+                ? "Counting votes"
+                : "Scoring beats"
+          }
           onLock={continueFromDrumroll}
         />
       )}
 
       {gradingLive && (
-        <div className="versus-duel versus-result__duel">
+        // Clean crowd win: stack full-width (no bars → side-by-side is empty).
+        // Algo + robo tie-break keep the two-up duel so scores + bars fit.
+        <div
+          className={`versus-duel versus-result__duel${
+            isCrowdWin ? " versus-result__duel--vote" : ""
+          }`}
+        >
           {([0, 1] as const).map((idx) => {
             const player = room.players[idx];
             const beat = revealedBeat(idx);
             const breakdown = result?.breakdown?.[idx];
             const isWinner = winner === idx;
             const showCrown = crowned && isWinner;
+            const seatVotes = result?.votes
+              ? voteCountFor(idx, room, result.votes)
+              : 0;
             return (
               <div
                 className={`panel versus-duel__side versus-result__side${
                   showCrown ? " versus-result__side--winner" : ""
-                }${isAlgo && !skipReveal ? " versus-result__side--reveal" : ""}`}
+                }${hasBreakdown && !skipReveal ? " versus-result__side--reveal" : ""}`}
                 key={idx}
               >
                 <div className="panel__head versus-result__head">
@@ -288,19 +325,23 @@ export function VersusResult({
                 {breakdown && (
                   // Feature: versus post-drumroll — totals already locked on
                   // ScoreDrumroll; show static /100 while bars stage in.
+                  // Also used for crowd-vote robo tie-breaks.
                   <AlgoScore
                     total={breakdown.total}
                     delay={0}
                     animate={false}
                   />
                 )}
-                {result?.votes && (
+                {isCrowdWin && (
                   <div className="versus-result__score score-readout">
-                    <b>
-                      {/* Tally sides are anonymized A/B server-side; map by seat. */}
-                      {voteCountFor(idx, room, result.votes)}
-                    </b>
+                    <b>{seatVotes}</b>
                     <span> votes</span>
+                  </div>
+                )}
+                {isRoboBreak && (
+                  // Small tied-ballot note under the grade — not the hero number.
+                  <div className="versus-result__tied-votes">
+                    Crowd: {seatVotes} vote{seatVotes === 1 ? "" : "s"} (tied)
                   </div>
                 )}
 
@@ -333,7 +374,7 @@ export function VersusResult({
         </div>
       )}
 
-      {result?.breakdown && crowned && <ScoringLegend />}
+      {hasBreakdown && crowned && <ScoringLegend />}
 
       {crowned && (
         <div className="versus-result__actions">

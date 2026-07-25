@@ -4403,10 +4403,13 @@ button[data-tour].grid-layout-btn--scroll.tour-target--active {
      auto margins + side padding) so there's a clear margin on big screens.
      A party build is the same one full-width grid, and party heats stack that
      same grid one per beat — all three take the identical cap, so the grid you
-     vote on measures exactly like the one you built the beat on. */
+     vote on measures exactly like the one you built the beat on.
+     Crowd-vote 1v1 results also stack one full-width grid per beat (no score
+     bars), so they share this wider stage. */
   .stage--versus-build,
   .stage--party-build,
-  .stage:has(.party-heat) {
+  .stage:has(.party-heat),
+  .stage:has(.versus-result__duel--vote) {
     max-width: 1320px;
   }
 }
@@ -4429,6 +4432,11 @@ button[data-tour].grid-layout-btn--scroll.tour-target--active {
 }
 .versus-result__duel {
   align-items: stretch;
+}
+/* Feature: crowd-vote result stack — fill desktop height with two full-width
+   beat rows instead of a short side-by-side duel with empty space below. */
+.versus-result__duel--vote {
+  grid-template-columns: 1fr;
 }
 .versus-result__side {
   display: flex;
@@ -4494,6 +4502,14 @@ button[data-tour].grid-layout-btn--scroll.tour-target--active {
 .versus-result__score.score-readout span {
   font-size: clamp(1rem, 2.2vw, 1.35rem);
   color: var(--ink-soft);
+}
+/* Feature: crowd-vote tie-break — demote the tied ballot under the /100 grade
+   so "0 votes" isn't the visual hero when auto-judge decided the match. */
+.versus-result__tied-votes {
+  padding: 0 var(--s-3) var(--s-2);
+  color: var(--ink-soft);
+  font-size: 0.85rem;
+  font-weight: 500;
 }
 /* Dedicated grid chrome for 32-step kits in a duel column (not SP result modal). */
 .versus-result__grid {

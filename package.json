@@ -10,6 +10,7 @@
     "dev:api": "npx tsx scripts/dev-api.ts",
     "party:bots": "npx tsx scripts/party-bots.ts",
     "versus:bots": "npx tsx scripts/versus-bots.ts",
+    "versus:bots:vote": "npx tsx scripts/versus-bots.ts --create --judge vote --close-delay 120000",
     "build": "tsc -b && vite build",
     "generate:favicons": "node scripts/generate-favicons.mjs",
     "preview": "vite preview",

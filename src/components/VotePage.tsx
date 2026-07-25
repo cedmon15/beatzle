@@ -11,12 +11,16 @@ import { usePoll } from "../hooks/usePoll";
 import { ApiError, castVote, getVoteInfo } from "../lib/versusApi";
 import { useEffect } from "react";
 import { Grid } from "./Grid";
+import { GridWrap } from "./GridWrap";
 import { Header } from "./Header";
 
 // Public listen-and-vote page (mode === "vote", reached via a shared link).
 // Two anonymous beats, big play buttons (which double as the audio-unlock
 // gesture), one vote per device. Tallies show after you vote; names and the
 // winner appear once both players close the poll.
+//
+// Feature: crowd-vote grids match party heats — full-width GridWrap + Grid
+// (scroll + lockScroll), not the compact result card / forceWrap8 layout.
 
 interface VotePageProps {
   roomId?: string;
@@ -43,24 +47,24 @@ export function VotePage({ roomId, onHome }: VotePageProps) {
 
   const [vote, setVote] = useState<VoteInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Room exists but both players haven't submitted yet — keep polling.
+  const [waitingOpen, setWaitingOpen] = useState(false);
   const [playing, setPlaying] = useState<Side | null>(null);
   const [playhead, setPlayhead] = useState(-1);
   const [justVoted, setJustVoted] = useState(false);
+  // Which side this device backed — wire only says youVoted, not which letter.
+  const [myChoice, setMyChoice] = useState<Side | null>(null);
   // In-flight cast — polls must not rewind the ballot before the POST returns.
   const voteInFlightRef = useRef<Side | null>(null);
-  const optimisticVoteRef = useRef<VoteInfo | null>(null);
 
   const applyServerVote = useCallback((serverVote: VoteInfo) => {
     const inFlight = voteInFlightRef.current;
     // Feature: optimistic cast — merge my vote onto the latest tallies so other
     // ballots aren't frozen while the POST is in flight.
     if (inFlight && !serverVote.youVoted) {
-      const merged = applyOptimisticCast(serverVote, inFlight);
-      optimisticVoteRef.current = merged;
-      setVote(merged);
+      setVote(applyOptimisticCast(serverVote, inFlight));
       return;
     }
-    optimisticVoteRef.current = null;
     setVote(serverVote);
   }, []);
 
@@ -70,7 +74,13 @@ export function VotePage({ roomId, onHome }: VotePageProps) {
       const res = await getVoteInfo(roomId, voterToken);
       applyServerVote(res.vote);
       setError(null);
+      setWaitingOpen(false);
     } catch (err) {
+      if (err instanceof ApiError && err.status === 409) {
+        setWaitingOpen(true);
+        setError(null);
+        return;
+      }
       if (err instanceof ApiError && err.status !== 0) {
         setError(
           err.status === 404
@@ -82,7 +92,11 @@ export function VotePage({ roomId, onHome }: VotePageProps) {
       throw err;
     }
   }, [roomId, voterToken, applyServerVote]);
-  usePoll(roomId && !error ? pollVote : null, vote?.open === false ? 0 : 4_000);
+  // Keep polling while waiting for voting to open; stop only on hard errors / closed.
+  usePoll(
+    roomId && !error ? pollVote : null,
+    vote?.open === false ? 0 : 4_000
+  );
 
   const melody = useMemo(
     () => (vote ? makeMelody(VERSUS_MELODY_GENRE, vote.steps, vote.seed) : undefined),
@@ -123,19 +137,21 @@ export function VotePage({ roomId, onHome }: VotePageProps) {
     [vote, beatFor, melody]
   );
 
+  const audition = useCallback((id: SoundId) => {
+    void audioEngine.preview(id);
+  }, []);
+
   const doVote = useCallback(
     async (side: Side) => {
       if (!roomId || !vote?.open || vote.youVoted || voteInFlightRef.current) return;
-      const optimistic = applyOptimisticCast(vote, side);
       voteInFlightRef.current = side;
-      optimisticVoteRef.current = optimistic;
-      setVote(optimistic);
+      setMyChoice(side);
+      setVote(applyOptimisticCast(vote, side));
       setJustVoted(true);
       try {
         const res = await castVote(roomId, voterToken, side);
         track("versus_vote");
         voteInFlightRef.current = null;
-        optimisticVoteRef.current = null;
         setVote((prev) =>
           prev
             ? {
@@ -147,7 +163,7 @@ export function VotePage({ roomId, onHome }: VotePageProps) {
         );
       } catch (err) {
         voteInFlightRef.current = null;
-        optimisticVoteRef.current = null;
+        setMyChoice(null);
         setJustVoted(false);
         try {
           const res = await getVoteInfo(roomId, voterToken);
@@ -174,6 +190,7 @@ export function VotePage({ roomId, onHome }: VotePageProps) {
 
   const showTallies = Boolean(vote && (vote.youVoted || justVoted || !vote.open));
   const total = vote ? vote.tallies.a + vote.tallies.b : 0;
+  const ballotLocked = Boolean(vote && (vote.youVoted || justVoted));
 
   return (
     <>
@@ -188,6 +205,17 @@ export function VotePage({ roomId, onHome }: VotePageProps) {
             <button type="button" className="btn btn--primary" onClick={onHome}>
               Explore Beatzle
             </button>
+          </div>
+        ) : waitingOpen && !vote ? (
+          <div className="panel versus-status-card">
+            <div className="versus-status-card__title">
+              Waiting for both beats…
+            </div>
+            <p className="versus-form__hint">
+              Voting opens once both players submit. This page will unlock
+              automatically.
+            </p>
+            <span className="versus-spinner" aria-hidden="true" />
           </div>
         ) : !vote ? (
           <div className="panel versus-status-card">
@@ -204,63 +232,86 @@ export function VotePage({ roomId, onHome }: VotePageProps) {
               </span>
             </div>
 
-            <div className="versus-duel">
+            {/* Same full-width heat rows as Beat Party — judge on the build grid. */}
+            <div className="party-heat">
               {(["a", "b"] as const).map((side) => {
                 const beat = beatFor(side);
                 const tally = vote.tallies[side];
                 const isWinner = !vote.open && vote.outcome === side;
                 const name = vote.names?.[side];
+                const isPlaying = playing === side;
+                const letter = side.toUpperCase();
+                const votedThis = myChoice === side;
+                const label = name
+                  ? `${name}${isWinner ? " 🏆" : ""}`
+                  : `Beat ${letter}`;
                 return (
                   <div
-                    className={`panel versus-duel__side${isWinner ? " versus-duel__side--winner" : ""}`}
+                    className={`panel party-heat__beat${
+                      votedThis || isWinner ? " party-heat__beat--picked" : ""
+                    }`}
                     key={side}
                   >
-                    <div className="panel__head">
-                      <span className="label">
-                        {name ?? `Beat ${side.toUpperCase()}`}
-                        {isWinner ? " 🏆" : ""}
-                      </span>
+                    <div className="panel__head party-heat__head">
                       <button
                         type="button"
-                        className="btn btn--sm btn--ghost"
+                        className={`btn party-heat__play${
+                          isPlaying ? " btn--primary" : " btn--ghost"
+                        }`}
                         disabled={!beat}
-                        onClick={playing === side ? stop : () => void play(side)}
+                        onClick={isPlaying ? stop : () => void play(side)}
                       >
-                        {playing === side ? "■ Stop" : "▶ Play"}
+                        {isPlaying ? "■ Stop" : "▶ Play"}
                       </button>
+                      <span className="label party-heat__label">
+                        {label}
+                        {showTallies && (
+                          <span className="party-heat__tally">
+                            {tally}
+                            <small> vote{tally === 1 ? "" : "s"}</small>
+                          </span>
+                        )}
+                      </span>
+                      {vote.open ? (
+                        <button
+                          type="button"
+                          className={`btn party-heat__vote${
+                            votedThis ? " btn--primary" : ""
+                          }`}
+                          // Once cast, both Vote buttons stay off (no cancel on public page).
+                          disabled={ballotLocked || !beat}
+                          onClick={() => void doVote(side)}
+                        >
+                          {votedThis
+                            ? "Vote cast ✓"
+                            : ballotLocked
+                              ? "Vote"
+                              : `Vote ${letter}`}
+                        </button>
+                      ) : (
+                        // Keep the Play | label | Vote column widths when the poll is closed.
+                        <span className="party-heat__vote" aria-hidden="true" />
+                      )}
                     </div>
 
-                    {showTallies && (
-                      <div className="versus-duel__score">
-                        <b>{tally}</b>
-                        <span> vote{tally === 1 ? "" : "s"}</span>
-                      </div>
-                    )}
-
-                    {beat && (
-                      <div className="grid-wrap result__feedback-wrap">
+                    {beat ? (
+                      <GridWrap>
                         <Grid
                           sounds={beat.kit}
                           pattern={beat.pattern}
                           steps={vote.steps}
-                          playhead={playing === side ? playhead : -1}
+                          playhead={isPlaying ? playhead : -1}
                           readOnly
-                          forceWrap8
+                          onSoundPreview={audition}
+                          phoneLayout="scroll"
+                          lockScroll
+                          followPlayhead
                         />
+                      </GridWrap>
+                    ) : (
+                      <div className="versus-result__empty">
+                        <p>No beat was submitted.</p>
                       </div>
-                    )}
-
-                    {vote.open && (
-                      <button
-                        type="button"
-                        className="btn btn--primary versus-form__cta"
-                        disabled={vote.youVoted || justVoted}
-                        onClick={() => void doVote(side)}
-                      >
-                        {vote.youVoted || justVoted
-                          ? "Vote cast ✓"
-                          : `Vote ${side.toUpperCase()} 🗳`}
-                      </button>
                     )}
                   </div>
                 );
@@ -274,7 +325,12 @@ export function VotePage({ roomId, onHome }: VotePageProps) {
                 {vote.open && (vote.youVoted || justVoted) && (
                   <span> — thanks for voting!</span>
                 )}
-                {!vote.open && vote.outcome === "tie" && <span> — dead heat!</span>}
+                {!vote.open && vote.resolvedBy === "robo" && (
+                  <span> — auto-judge broke the tie</span>
+                )}
+                {!vote.open && vote.outcome === "tie" && (
+                  <span> — dead heat!</span>
+                )}
               </div>
             )}
           </>
