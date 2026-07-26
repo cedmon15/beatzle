@@ -38,6 +38,8 @@ interface SimBody extends ClearParticle {
   simY: number;
   simRot: number;
   opacity: number;
+  /** Feature: submit jank — stop style writes once fully faded. */
+  dead: boolean;
 }
 
 export function ClearBurst({ particles, onDone }: ClearBurstProps) {
@@ -55,6 +57,7 @@ export function ClearBurst({ particles, onDone }: ClearBurstProps) {
       simY: p.y,
       simRot: p.rot,
       opacity: 1,
+      dead: false,
     }));
 
     let start = performance.now();
@@ -69,7 +72,7 @@ export function ClearBurst({ particles, onDone }: ClearBurstProps) {
       const h = window.innerHeight;
 
       for (const b of bodies) {
-        if (elapsed < b.delay) continue;
+        if (b.dead || elapsed < b.delay) continue;
 
         b.vy += GRAVITY * dt;
         b.simX += b.vx * dt;
@@ -103,9 +106,8 @@ export function ClearBurst({ particles, onDone }: ClearBurstProps) {
         const el = refs.current.get(b.id);
         if (!el) continue;
 
-        el.style.left = `${b.simX}px`;
-        el.style.top = `${b.simY}px`;
-        el.style.transform = `rotate(${b.simRot}deg)`;
+        // One compositor-friendly transform (same look as left/top + rotate).
+        el.style.transform = `translate(${b.simX}px, ${b.simY}px) rotate(${b.simRot}deg)`;
 
         // Fade shapes that have fallen off-screen, and everything as the sim
         // winds down so settled shapes dissolve instead of blinking away.
@@ -115,8 +117,12 @@ export function ClearBurst({ particles, onDone }: ClearBurstProps) {
           b.simX > w + 20 ||
           elapsed > MAX_MS - 300
         ) {
-          b.opacity = Math.max(0, b.opacity - dt * 3.5);
-          el.style.opacity = String(b.opacity);
+          const next = Math.max(0, b.opacity - dt * 3.5);
+          if (next !== b.opacity) {
+            b.opacity = next;
+            el.style.opacity = String(b.opacity);
+          }
+          if (b.opacity <= 0) b.dead = true;
         }
       }
 
@@ -142,10 +148,10 @@ export function ClearBurst({ particles, onDone }: ClearBurstProps) {
           }}
           className="clear-burst__particle"
           style={{
-            left: p.x,
-            top: p.y,
+            // Origin at 0,0 — sim drives position via translate (see tick).
             width: p.size,
             height: p.size,
+            transform: `translate(${p.x}px, ${p.y}px) rotate(${p.rot}deg)`,
           }}
         >
           <Shape kind={p.kind} color={p.color} className="clear-burst__shape" />

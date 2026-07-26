@@ -106,6 +106,8 @@ interface SimBody extends ConfettiPiece {
   simY: number;
   simRot: number;
   opacity: number;
+  /** Feature: submit jank — stop style writes once fully faded. */
+  dead: boolean;
 }
 
 /** Confetti piece count for a result, scaled to the score. */
@@ -118,10 +120,12 @@ export function confettiIntensity(accuracy: number, dense = false): number {
     if (accuracy >= 50) return 80;
     return 0;
   }
-  if (accuracy >= 100) return 96;
-  if (accuracy >= 90) return 48;
-  if (accuracy >= 75) return 28;
-  if (accuracy >= 50) return 14;
+  // Feature: submit jank — half the prior single-player caps so the rain still
+  // reads as a full-kit celebration without stacking ~100 SVG sims on open.
+  if (accuracy >= 100) return 48;
+  if (accuracy >= 90) return 28;
+  if (accuracy >= 75) return 18;
+  if (accuracy >= 50) return 8;
   return 0;
 }
 
@@ -152,6 +156,7 @@ export function ResultConfetti({
       simY: -p.size - Math.random() * 120,
       simRot: p.rot,
       opacity: 1,
+      dead: false,
     }));
 
     const start = performance.now();
@@ -165,7 +170,7 @@ export function ResultConfetti({
       const h = window.innerHeight;
 
       for (const b of bodies) {
-        if (elapsed < b.delay) continue;
+        if (b.dead || elapsed < b.delay) continue;
         const t = (elapsed - b.delay) / 1000;
 
         b.vy += GRAVITY * dt;
@@ -181,8 +186,12 @@ export function ResultConfetti({
 
         // Fade as pieces approach and pass the bottom edge.
         if (b.simY > h - 120) {
-          b.opacity = Math.max(0, 1 - (b.simY - (h - 120)) / 160);
-          el.style.opacity = String(b.opacity);
+          const next = Math.max(0, 1 - (b.simY - (h - 120)) / 160);
+          if (next !== b.opacity) {
+            b.opacity = next;
+            el.style.opacity = String(b.opacity);
+          }
+          if (b.opacity <= 0) b.dead = true;
         }
       }
 

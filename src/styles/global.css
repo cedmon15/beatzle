@@ -1810,8 +1810,11 @@ button {
 }
 .clear-burst__particle {
   position: fixed;
+  /* Sim drives position via translate — left/top stay at the fixed origin. */
+  top: 0;
+  left: 0;
   margin: 0;
-  will-change: transform, left, top, opacity;
+  will-change: transform, opacity;
 }
 .clear-burst__shape {
   width: 100%;
@@ -3326,7 +3329,7 @@ button[data-tour].grid-layout-btn--scroll.tour-target--active {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 12px;
+  gap: 8px 16px;
   padding: 8px 12px;
   border: 2px solid var(--ink);
   border-radius: 10px;
@@ -3367,6 +3370,14 @@ button[data-tour].grid-layout-btn--scroll.tour-target--active {
     animation-duration: 0.01ms;
   }
 }
+/* Score + isolate tip stacked so the row-color legend can sit beside them. */
+.attempt-tip__main {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+}
 .attempt-tip__text {
   font-family: var(--font-display);
   font-size: 1.4rem;
@@ -3374,17 +3385,13 @@ button[data-tour].grid-layout-btn--scroll.tour-target--active {
   line-height: 1;
   color: var(--accent);
 }
-/* Daily tries left — shown in the feedback pill on mobile (clears the grid header). */
-.attempt-tip__tries {
-  font-size: 0.74rem;
-  font-weight: 600;
-  color: var(--ink-soft);
-  white-space: nowrap;
-}
+/* Green/red swatches stacked on the far right of the pill (color = meaning). */
 .attempt-tip__legend {
   display: flex;
-  flex-wrap: wrap;
-  gap: 4px 10px;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  margin-left: auto;
   font-size: 0.72rem;
   font-weight: 700;
 }
@@ -3427,7 +3434,6 @@ button[data-tour].grid-layout-btn--scroll.tour-target--active {
   opacity: 0.8;
 }
 .attempt-tip__close {
-  margin-left: auto;
   border: none;
   background: none;
   padding: 0 4px;
@@ -4312,7 +4318,7 @@ textarea.versus-input {
   .transport__spacer {
     display: none;
   }
-  /* Daily tries live on the Check chip — drop from the feedback pill on phone. */
+  /* Daily tries live on the Check chip on phone. */
   .transport__check-tries {
     display: inline-flex;
     align-items: center;
@@ -4320,9 +4326,6 @@ textarea.versus-input {
     right: 14px;
     top: 50%;
     transform: translateY(-50%);
-  }
-  .attempt-tip__tries {
-    display: none;
   }
 
   /* Sandbox: tempo slider takes the full row on small screens. */

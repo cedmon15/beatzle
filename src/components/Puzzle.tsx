@@ -173,8 +173,6 @@ export function Puzzle({
     handleClear,
     spawnCellFall,
     spawnCellsFall,
-    collectLaunch,
-    spawnLaunch,
     bursts,
     dismissBurst,
   } = useClearAnimation(actions.clear);
@@ -334,25 +332,13 @@ export function Puzzle({
 
   const handleCheck = useCallback(() => {
     setShowHowToPlay(false);
-    // Submit celebration: snapshot the placed shapes BEFORE check() flips the
-    // phase, then launch them skyward over the result reveal — scaled back for
-    // middling scores, skipped entirely for a rough one (or a non-final daily
-    // attempt, where the grid stays up for further editing).
+    // Feature: submit jank — result confetti alone celebrates the reveal.
+    // Running ClearBurst launch on top of it double-taxed the main thread.
     const submitPhoneLayout = effectivePhoneLayout;
-    const particles = collectLaunch();
     const outcome = actions.check();
     // Persist submit-time layout only when this check actually opens results.
     setSubmittedPhoneLayout(outcome.opensResult ? submitPhoneLayout : undefined);
-    if (outcome.opensResult && particles.length > 0) {
-      const scaled =
-        outcome.accuracy >= 75
-          ? particles
-          : outcome.accuracy >= 50
-            ? particles.filter((_, i) => i % 2 === 0)
-            : [];
-      spawnLaunch(scaled);
-    }
-  }, [actions, collectLaunch, spawnLaunch, effectivePhoneLayout]);
+  }, [actions, effectivePhoneLayout]);
 
   // Daily post-exhaustion Remix: encode the grid shown as "Your beat" into sandbox.
   const handleRemix = useCallback(() => {
@@ -450,7 +436,13 @@ export function Puzzle({
           <LevelIntro config={config} onStart={actions.begin} />
         </main>
       ) : (
-        <main className="stage" data-tour="stage">
+        // Feature: submit jank — hide the covered build stage once the result
+        // overlay is up so we don't paint a full grid under the modal.
+        <main
+          className="stage"
+          data-tour="stage"
+          hidden={phase === "result"}
+        >
           <div className="build-prompt">
             {helpInBuildRow ? (
               <div className="build-prompt__actions">
@@ -499,33 +491,33 @@ export function Puzzle({
 
           {isChallenge && shownFeedback && (
             <div className={`attempt-tip attempt-tip--${tipState}`} role="status">
-              <span className="attempt-tip__text">
-                {shownFeedback.accuracy}% match
-              </span>
-              <span className="attempt-tip__tries">
-                {triesRemaining} of {DAILY_MAX_TRIES} tries left
-              </span>
-              {/* Daily row-hint legend explains the label colors without exposing cells. */}
+              {/* Left stack: score + isolate tip; right stack: row-color legend. */}
+              <div className="attempt-tip__main">
+                <span className="attempt-tip__text">
+                  {shownFeedback.accuracy}% match
+                </span>
+                {canPeek && (
+                  <span className="attempt-tip__help">
+                    Having Trouble?{" "}
+                    <button
+                      type="button"
+                      className="attempt-tip__link"
+                      onClick={openHowToPlayAtFocus}
+                    >
+                      Try isolating a layer →
+                    </button>
+                  </span>
+                )}
+              </div>
+              {/* Daily row-hint legend — far-right stack; color is the swatch only. */}
               <span className="attempt-tip__legend">
                 <span className="attempt-tip__key attempt-tip__key--correct">
-                  Green = row correct
+                  = row correct
                 </span>
                 <span className="attempt-tip__key attempt-tip__key--incorrect">
-                  Red = row needs changes
+                  = needs changes
                 </span>
               </span>
-              {canPeek && (
-                <span className="attempt-tip__help">
-                  Having Trouble?{" "}
-                  <button
-                    type="button"
-                    className="attempt-tip__link"
-                    onClick={openHowToPlayAtFocus}
-                  >
-                    Try isolating a layer →
-                  </button>
-                </span>
-              )}
               <button
                 type="button"
                 className="attempt-tip__close"

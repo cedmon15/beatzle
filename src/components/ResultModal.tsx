@@ -62,6 +62,38 @@ function prefersReducedMotion(): boolean {
   );
 }
 
+/**
+ * Feature: submit jank — % climb + bar live here so useCountUp's per-frame
+ * setState doesn't reconcile the two feedback Grids in ResultModal.
+ */
+function ScoreReadout({
+  accuracy,
+  onPerfect,
+}: {
+  accuracy: number;
+  onPerfect: () => void;
+}) {
+  const shownAccuracy = useCountUp(accuracy, {
+    onDone: () => {
+      if (accuracy === 100) onPerfect();
+    },
+  });
+  const filled = Math.round((shownAccuracy / 100) * BAR_SEGMENTS);
+  return (
+    <>
+      <div className="score-readout">
+        <b>{shownAccuracy}</b>
+        <span>% MATCH</span>
+      </div>
+      <div className="score-bar" aria-hidden="true">
+        {Array.from({ length: BAR_SEGMENTS }).map((_, i) => (
+          <i key={i} className={i < filled ? "on" : ""} />
+        ))}
+      </div>
+    </>
+  );
+}
+
 export function ResultModal({
   level,
   score,
@@ -107,6 +139,7 @@ export function ResultModal({
   // Perfect score: once the count-up lands on 100, flash the screen and shake
   // the card for a beat.
   const [perfectHit, setPerfectHit] = useState(false);
+  const onPerfect = useCallback(() => setPerfectHit(true), []);
   const exitTimer = useRef<number | null>(null);
   useEffect(() => () => {
     if (exitTimer.current !== null) window.clearTimeout(exitTimer.current);
@@ -125,14 +158,6 @@ export function ResultModal({
     },
     [],
   );
-
-  // The big percentage counts up from 0; the segmented bar fills in lockstep.
-  const shownAccuracy = useCountUp(score.accuracy, {
-    onDone: () => {
-      if (score.accuracy === 100) setPerfectHit(true);
-    },
-  });
-  const filled = Math.round((shownAccuracy / 100) * BAR_SEGMENTS);
 
   // Stack 16-step feedback as 8+8 whenever the result card is in its narrow mode.
   useEffect(() => {
@@ -249,16 +274,7 @@ export function ResultModal({
         </div>
 
         <div className="result__body">
-          <div className="score-readout">
-            <b>{shownAccuracy}</b>
-            <span>% MATCH</span>
-          </div>
-
-          <div className="score-bar" aria-hidden="true">
-            {Array.from({ length: BAR_SEGMENTS }).map((_, i) => (
-              <i key={i} className={i < filled ? "on" : ""} />
-            ))}
-          </div>
+          <ScoreReadout accuracy={score.accuracy} onPerfect={onPerfect} />
 
           {/* Phone drops matched/missed/extra so the beat-rating can take that slot. */}
           {!mobileLayout && (
