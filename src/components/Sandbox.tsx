@@ -1,5 +1,6 @@
 import { useCallback } from "react";
 import type { SoundId } from "../types";
+import type { CellRef } from "../game/patternEdit";
 import { useSandbox } from "../hooks/useSandbox";
 import { useClearAnimation } from "../hooks/useClearAnimation";
 import { useBeatShare } from "../hooks/useBeatShare";
@@ -59,6 +60,15 @@ export function Sandbox({ onHome, remix }: SandboxProps) {
   const handleUndo = useCallback(
     () => actions.undo(spawnCellsFall),
     [actions.undo, spawnCellsFall]
+  );
+  // Delete on a marquee block: the selection tumbles off as one staggered burst
+  // rather than blinking out — same move as toggling each of its cells off.
+  const handleClearCells = useCallback(
+    (cells: CellRef[]) => {
+      spawnCellsFall(cells);
+      actions.clearCells(cells);
+    },
+    [actions.clearCells, spawnCellsFall]
   );
   const { toast, share } = useBeatShare({
     pattern,
@@ -156,7 +166,7 @@ export function Sandbox({ onHome, remix }: SandboxProps) {
               // Desktop marquee: select a block, drag it to move it, Ctrl+V to repeat it.
               selectable
               onStampCells={actions.stampCells}
-              onClearCells={actions.clearCells}
+              onClearCells={handleClearCells}
               onUndo={handleUndo}
               onToggle={handleToggle}
               onSoundPreview={actions.auditionSound}

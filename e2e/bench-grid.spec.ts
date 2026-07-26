@@ -90,8 +90,7 @@ test("grid shows a resolution caption", async ({ page }) => {
 
 test("phone grid layout toggle switches scroll and stacked", async ({ page }) => {
   test.skip(!isPhone(page), "phone-only build-row layout toggle");
-  // Level 6 is the first true 16-step grid where the toggle is live (the daily
-  // and levels 1–3 pin the phone grid to scroll, so their toggle is inert).
+  // Practice L1–L3 pin scroll (toggle hidden). Live from L4+ and on Daily/Personal.
   await gotoPracticeBuilding(page);
   await selectPracticeLevel(page, 6);
   const toggle = page.locator('[data-tour="grid-layout-toggle"]');
@@ -102,4 +101,21 @@ test("phone grid layout toggle switches scroll and stacked", async ({ page }) =>
   await expect(toggle).toHaveAttribute("aria-pressed", "false");
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-pressed", "true");
+});
+
+test("daily phone grid layout toggle switches scroll and stacked", async ({ page }) => {
+  test.skip(!isPhone(page), "phone-only build-row layout toggle");
+  // Regression: daily uses level:0 — must not trip the practice L1–L3 scroll pin.
+  await gotoDaily(page);
+  const toggle = page.locator('[data-tour="grid-layout-toggle"]');
+  await expect(toggle).toBeVisible();
+  const grid = page.locator('[data-tour="grid-body"]');
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  await expect(grid).toHaveAttribute("data-phone-layout", "scroll");
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await expect(grid).toHaveAttribute("data-phone-layout", "stacked");
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  await expect(grid).toHaveAttribute("data-phone-layout", "scroll");
 });

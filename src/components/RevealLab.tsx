@@ -1,5 +1,6 @@
 import { useCallback, useState } from "react";
 import type { SoundId } from "../types";
+import type { CellRef } from "../game/patternEdit";
 import { useRevealLab } from "../hooks/useRevealLab";
 import { RevealPreview } from "./RevealPreview";
 import { useClearAnimation } from "../hooks/useClearAnimation";
@@ -76,6 +77,15 @@ export function RevealLab({ onHome }: RevealLabProps) {
       actions.toggleCell(sound, step);
     },
     [pattern, spawnCellFall, actions.toggleCell]
+  );
+  // Delete on a marquee block: the selection tumbles off as one staggered burst
+  // rather than blinking out — same move as toggling each of its cells off.
+  const handleClearCells = useCallback(
+    (cells: CellRef[]) => {
+      spawnCellsFall(cells);
+      actions.clearCells(cells);
+    },
+    [actions.clearCells, spawnCellsFall]
   );
   const isMobile = useMobileLayout();
   const { mode: phoneGridLayout, toggle: togglePhoneGridLayout } =
@@ -243,7 +253,7 @@ export function RevealLab({ onHome }: RevealLabProps) {
                     phoneLayout={buildLayout}
                     selectable
                     onStampCells={actions.stampCells}
-                    onClearCells={actions.clearCells}
+                    onClearCells={handleClearCells}
                     onUndo={handleUndo}
                     onToggle={handleToggle}
                     onSoundPreview={actions.auditionSound}

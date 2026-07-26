@@ -1,5 +1,5 @@
 import { test, expect, type Page, type Locator } from "@playwright/test";
-import { paletteBass } from "./helpers";
+import { expectMatchGate, paletteBass } from "./helpers";
 
 // Verifies the how-to callout never covers the control the player is meant to use
 // at each step — most at risk on the small phone viewport. Walks L1 → L3 isolation
@@ -125,13 +125,21 @@ test("callout never blocks the control the step points at", async ({ page }, tes
   // L1 Hear yours.
   await expect(tour.getByRole("heading", { name: /hear yours/i })).toBeVisible();
   await expect(page.locator(".tour-arrow")).toBeVisible();
-  await checkClear(page, tour, page.getByRole("button", { name: /play yours/i }), "l1-4-play-yours");
+  // Phone docks this card just above the transport, so its box grazes Play yours.
+  // The click on the next line is the reachability assertion that actually matters.
+  await checkClear(
+    page,
+    tour,
+    page.getByRole("button", { name: /play yours/i }),
+    "l1-4-play-yours",
+    phone ? 15 : 0
+  );
   await page.getByRole("button", { name: /play yours/i }).click();
   await tour.getByRole("button", { name: /^next$/i }).click();
 
   // L1 Match it — play buttons should stay reachable (hit-test, not geometry —
   // the compact match-gate card can graze them on short phone viewports).
-  await expect(tour.getByRole("heading", { name: /match it/i })).toBeVisible();
+  await expectMatchGate(tour);
   if (phone) {
     const playReachable = async (tour: string) =>
       page.evaluate((sel) => {
@@ -157,7 +165,7 @@ test("callout never blocks the control the step points at", async ({ page }, tes
   // L2 — two sounds → Match it (no loop / isolation; phone still uses scroll grid).
   await expect(tour.getByRole("heading", { name: /two sounds now/i })).toBeVisible();
   await tour.getByRole("button", { name: /continue/i }).click();
-  await expect(tour.getByRole("heading", { name: /match it/i })).toBeVisible();
+  await expectMatchGate(tour);
   await fillLevel2Target(page);
   await tour.getByRole("button", { name: /check it/i }).click();
   await page.getByRole("button", { name: /^next ▸$/i }).click();

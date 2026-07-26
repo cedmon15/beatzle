@@ -1,11 +1,16 @@
+import { useCallback, useMemo, useState } from "react";
 import type { Mode } from "../types";
 import { SOUNDS } from "../game/sounds";
 // The decorative hero kit shows only the single-player 16 (the versus-expansion
 // voices are versus-only and would also overflow this fixed glyph row).
 import { SINGLE_PLAYER_SOUND_IDS } from "../game/soundIds";
+import { readDailyStreak } from "../game/dailyStreak";
 import { audioEngine } from "../audio/AudioEngine";
 import { Shape } from "./Shape";
 import { Header } from "./Header";
+import { DailyCountdown } from "./DailyCountdown";
+import { StreakBadge } from "./StreakBadge";
+import { DevStreakCycler } from "./DevStreakCycler";
 import { BUY_ME_A_COFFEE_URL } from "./SupportTipButton";
 
 // Landing / mode-select screen (mode === "menu", the app's default). Daily Puzzle
@@ -34,7 +39,20 @@ function formatDailyDate(date = new Date()): string {
 }
 
 export function Home({ onPick, onHowToPlay }: HomeProps) {
-  const dailyDate = formatDailyDate();
+  // Bumped by DailyCountdown when it crosses local midnight. Both derivations
+  // below read the wall clock / storage, which React can't know went stale, so
+  // dayTick is deliberately their only dependency — it refreshes the date label
+  // and the streak at rollover without a reload.
+  const [dayTick, setDayTick] = useState(0);
+  const handleRollover = useCallback(() => setDayTick((n) => n + 1), []);
+  const dailyDate = useMemo(() => formatDailyDate(), [dayTick]);
+  const streak = useMemo(() => readDailyStreak(), [dayTick]);
+
+  // Dev-only badge preview override (null = show the real streak). Guarded by
+  // import.meta.env.DEV at every use so it vanishes from production builds.
+  const [devStreak, setDevStreak] = useState<number | null>(null);
+  const devActive = import.meta.env.DEV && devStreak !== null;
+  const shownStreak = devActive ? devStreak! : streak.current;
 
   // Navigate first, then defer audio cold-start so the menu click feels instant.
   const enter = (mode: Mode) => {
@@ -79,19 +97,37 @@ export function Home({ onPick, onHowToPlay }: HomeProps) {
         <button
           className="home-daily"
           onClick={() => enter("daily")}
-          aria-label="Play today's Daily Puzzle"
+          /* aria-label overrides the child text for screen readers, so the streak
+             has to be spelled out here or it's inaudible. The countdown is left
+             out on purpose — a per-second announcement would be hostile. */
+          aria-label={`Play today's Daily Puzzle. Current streak ${shownStreak} ${
+            shownStreak === 1 ? "day" : "days"
+          }.`}
         >
-          {/* {" "} between each span: harmless in a flex column (whitespace-only
+          {/* {" "} between each span: harmless in a grid container (whitespace-only
               text nodes aren't rendered, so no gap changes) but it gives DOM text
               extractors — e.g. Google's snippet builder — a real space so the
               lines don't run together ("score.Play…") when concatenated. */}
-          <span className="home-daily__eyebrow">{dailyDate}</span>{" "}
+          <span className="home-daily__meta">
+            <span className="home-daily__eyebrow">{dailyDate}</span>{" "}
+            <DailyCountdown onRollover={handleRollover} />
+          </span>{" "}
           <span className="home-daily__title">Daily Puzzle</span>{" "}
           <span className="home-daily__blurb">
             Same beat for everyone. Match it and share your score.
           </span>{" "}
-          <span className="home-daily__cta">Play today&apos;s beat ▸</span>
+          <span className="home-daily__cta">Play today&apos;s beat ▸</span>{" "}
+          {/* Last in DOM order at every breakpoint — the grid-template-areas in
+              global.css move it beside the CTA (phone) or into a full-height
+              right column (desktop). */}
+          <span className="home-daily__streak">
+            <StreakBadge current={shownStreak} />
+          </span>
         </button>
+
+        {import.meta.env.DEV && (
+          <DevStreakCycler value={devStreak} onChange={setDevStreak} />
+        )}
 
         <div className="home-secondary">
           {/* Order: Daily hero above, then How to play, Beat Party, Beat Battle,
@@ -165,6 +201,15 @@ export function Home({ onPick, onHowToPlay }: HomeProps) {
               <span className="home-secondary__title">Daily lab</span>{" "}
               <span className="home-secondary__blurb">
                 Dev — sample 50 upcoming daily beats
+              </span>
+            </button>
+            <button
+              className="home-secondary__card"
+              onClick={() => enter("personallab")}
+            >
+              <span className="home-secondary__title">Personal lab</span>{" "}
+              <span className="home-secondary__blurb">
+                Dev — sample upcoming personal challenges
               </span>
             </button>
             <button

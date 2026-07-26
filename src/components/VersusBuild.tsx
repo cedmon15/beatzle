@@ -105,6 +105,15 @@ export function VersusBuild({
     () => onUndo(spawnCellsFall),
     [onUndo, spawnCellsFall]
   );
+  // Delete on a marquee block: the selection tumbles off as one staggered burst
+  // rather than blinking out — same move as toggling each of its cells off.
+  const handleClearCells = useCallback(
+    (cells: CellRef[]) => {
+      spawnCellsFall(cells);
+      onClearCells(cells);
+    },
+    [onClearCells, spawnCellsFall]
+  );
 
   return (
     <>
@@ -196,7 +205,7 @@ export function VersusBuild({
             // or Ctrl+V to repeat it — fastest way to work a punch across 2 bars.
             selectable
             onStampCells={onStampCells}
-            onClearCells={onClearCells}
+            onClearCells={handleClearCells}
             onUndo={handleUndo}
             onToggle={handleToggle}
             onSoundPreview={onAudition}

@@ -1,5 +1,9 @@
-import type { BuildSeconds } from "../game/versusTypes";
-import type { PartyKitMode, RedactedPartyRoom } from "../game/partyTypes";
+import type {
+  PartyGameMode,
+  PartyKitMode,
+  PartySeconds,
+  RedactedPartyRoom,
+} from "../game/partyTypes";
 import { post, request } from "./versusApi";
 
 // Typed fetch wrappers for the Beat Party backend. Reuses the versus request
@@ -9,8 +13,11 @@ import { post, request } from "./versusApi";
 export interface CreatePartyOpts {
   token: string;
   name: string;
+  /** Omitted by older callers — the server reads that as "tournament". */
+  gameMode?: PartyGameMode;
   kitMode: PartyKitMode;
-  buildSeconds: BuildSeconds;
+  /** Build timer (tournament) or turn timer (telephone) — different ladders. */
+  buildSeconds: PartySeconds;
   kitSize?: number;
   picksPerPlayer?: number;
 }
@@ -38,6 +45,9 @@ export type PartyActionMsg =
   | { action: "vote"; heat: number; seat: number }
   | { action: "unvote"; heat: number }
   | { action: "forceVote" }
+  // Telephone only.
+  | { action: "listen" }
+  | { action: "revealNext" }
   | { action: "leave" };
 
 export function partyAction(

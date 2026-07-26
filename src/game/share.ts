@@ -26,19 +26,24 @@ export interface CaptionParams {
   config: LevelConfig;
   /** F1 match score (0–100) shown as the brag line in the share message. */
   accuracy: number;
-  /** Daily puzzles omit the "Level N" tag. */
-  daily?: boolean;
+  /** Challenge puzzles (daily and personal) have no level, so they omit the tag. */
+  challenge?: "daily" | "personal";
 }
 
-/** Short caption shared next to the audio clip in the native share sheet. */
+/**
+ * Short caption shared next to the audio clip in the native share sheet. The
+ * personal challenge reads the same as the daily on purpose: the artifact is a
+ * clip of the player's own beat either way, and naming a puzzle the recipient
+ * can't open (it's seeded to the sender's device) would only confuse them.
+ */
 export function buildAudioCaption({
   level,
   config,
   accuracy,
-  daily,
+  challenge,
 }: CaptionParams): string {
   const genre = GENRE_LABEL[config.genre];
-  const header = daily
+  const header = challenge
     ? `🥁 Check out my beat on Beatzle · ${genre} · ${config.bpm} BPM`
     : `🥁 Check out my beat on Beatzle · Level ${level} · ${genre} · ${config.bpm} BPM`;
   return `${header}\n${accuracy}% match`;

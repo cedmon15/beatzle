@@ -31,3 +31,15 @@ export function dailySeed(date = new Date()): number {
   // parity with already-shared links. Do not rename despite the Beatzle rebrand.
   return hashString(`groovle-${key}`);
 }
+
+/**
+ * Personal Challenge seed: the player's anonymous device token folded in with the
+ * date, so the bonus puzzle unlocked by finishing the daily is theirs alone and
+ * still rotates every day. The token arrives as an argument rather than being read
+ * here — game/rng.ts is reachable from api/ and must stay DOM-free, while the token
+ * lives in localStorage (see game/deviceToken.ts).
+ */
+export function personalSeed(token: string, date = new Date()): number {
+  const key = `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`;
+  return hashString(`groovle-personal-${token}-${key}`);
+}

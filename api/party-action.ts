@@ -9,6 +9,7 @@ import {
 import {
   PARTY_MAX_PLAYERS,
   PARTY_MIN_PLAYERS,
+  TELEPHONE_MAX_LISTENS,
   type PartyRoom,
 } from "../src/game/partyTypes.js";
 import { advancePartyTournament } from "../src/game/partyTournament.js";
@@ -18,12 +19,16 @@ import { allowRate } from "./_lib/rateLimit.js";
 import {
   applyPartyPick,
   isPartyError,
+  isTelephone,
   mutatePartyRoom,
   partyKitForSeat,
   partySeatOf,
   redactPartyRoom,
+  settleTelephoneTurn,
   settleToVoting,
   startParty,
+  stepTelephoneReveal,
+  telephoneActiveSeat,
   type MutateError,
   type PartyMutator,
 } from "./_lib/partyStore.js";
@@ -163,6 +168,37 @@ function buildMutator(
         const player = room.players[seat];
         const pattern = typeof body.pattern === "string" ? body.pattern : "";
 
+        // Telephone submits go to the caller's link, not their player record,
+        // and only the seat whose turn is live may submit at all.
+        if (isTelephone(room)) {
+          const t = room.telephone;
+          if (!t || room.phase !== "build") {
+            return err(409, "Not accepting submissions");
+          }
+          if (telephoneActiveSeat(room) !== seat) return err(409, "Not your turn");
+          const link = t.links[t.turnIndex];
+          if (!link) return err(409, "Not your turn");
+          if (link.pattern) {
+            return link.pattern === pattern ? "unchanged" : err(409, "Already submitted");
+          }
+          if (
+            room.buildDeadline !== undefined &&
+            now > room.buildDeadline + BUILD_GRACE_MS
+          ) {
+            return err(409, "Turn expired");
+          }
+          if (!decodeVersusPattern(pattern, link.kit, room.steps)) {
+            return err(400, "Malformed pattern");
+          }
+          touch(room, token, now);
+          link.pattern = pattern;
+          link.submittedAt = now;
+          // Locking in early ends the turn immediately — the next player is not
+          // made to wait out a clock nobody is using.
+          settleTelephoneTurn(room, now);
+          return;
+        }
+
         if (player.pattern) {
           if (player.pattern === pattern) return "unchanged";
           return err(409, "Already submitted");
@@ -186,11 +222,43 @@ function buildMutator(
         if (room.players.every((p) => p.pattern)) settleToVoting(room, now);
       };
 
+    // Telephone: spend one of the caller's three plays. Server-owned so a
+    // refresh can't hand out a fourth listen.
+    case "listen":
+      return (room, now) => {
+        const seat = requireSeat(room, token);
+        if (typeof seat !== "number") return seat;
+        const t = room.telephone;
+        if (!isTelephone(room) || !t || room.phase !== "build") {
+          return err(409, "Nothing to listen to");
+        }
+        if (telephoneActiveSeat(room) !== seat) return err(409, "Not your turn");
+        const link = t.links[t.turnIndex];
+        if (!link) return err(409, "Not your turn");
+        if (link.listens >= TELEPHONE_MAX_LISTENS) {
+          return err(409, "No listens left");
+        }
+        touch(room, token, now);
+        link.listens += 1;
+      };
+
+    // Telephone: host walks the group through the chain one beat at a time.
+    case "revealNext":
+      return (room, now) => {
+        const seat = requireSeat(room, token);
+        if (typeof seat !== "number") return seat;
+        if (seat !== 0) return err(403, "Only the host can advance the reveal");
+        if (!isTelephone(room) || room.phase !== "reveal") return "unchanged";
+        touch(room, token, now);
+        stepTelephoneReveal(room, now);
+      };
+
     case "vote":
       return (room, now) => {
         const seat = requireSeat(room, token);
         if (typeof seat !== "number") return seat;
         const t = room.tournament;
+        if (isTelephone(room)) return err(409, "Telephone has no voting");
         if (room.phase !== "voting" || !t) return err(409, "Voting is not open");
         const heatIndex = Number(body.heat);
         const forSeat = Number(body.seat);
@@ -217,6 +285,7 @@ function buildMutator(
         const seat = requireSeat(room, token);
         if (typeof seat !== "number") return seat;
         const t = room.tournament;
+        if (isTelephone(room)) return err(409, "Telephone has no voting");
         if (room.phase !== "voting" || !t) return err(409, "Voting is not open");
         const heatIndex = Number(body.heat);
         if (heatIndex !== t.heatIndex) return err(409, "That heat is not open");
@@ -234,6 +303,11 @@ function buildMutator(
         if (seat !== 0) return err(403, "Only the host can skip to voting");
         if (room.phase !== "build") return "unchanged";
         touch(room, token, now);
+        // Telephone: end the turn that's dragging rather than the whole build.
+        if (isTelephone(room)) {
+          settleTelephoneTurn(room, now);
+          return;
+        }
         settleToVoting(room, now);
       };
 

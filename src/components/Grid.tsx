@@ -561,9 +561,9 @@ export function Grid({
       }
 
       const onScroll = () => {
-        // Skip at-start/at-end toggles when chrome is hidden so SP ResultModal keeps
-        // its right-only fade (the phone-scroll left fade would dissolve sticky labels).
-        if (!hidePhoneScrollChrome) syncScrollEdges(wrap);
+        // Always track edges — result/versus right-fade masks clear on at-end.
+        // hidePhoneScrollChrome only suppresses the swipe-hint bounce, not this.
+        syncScrollEdges(wrap);
       };
       // Wheel pan lives in a separate effect (maps vertical → horizontal); touch /
       // pointer still cancel the load-time swipe hint here.

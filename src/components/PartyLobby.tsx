@@ -3,6 +3,7 @@ import { loadPlayerName, MAX_PLAYER_NAME } from "../game/deviceToken";
 import {
   PARTY_MAX_PLAYERS,
   PARTY_MIN_PLAYERS,
+  TELEPHONE_MAX_LISTENS,
   type PartyKitMode,
   type RedactedPartyRoom,
 } from "../game/partyTypes";
@@ -45,19 +46,32 @@ export function PartyLobby({
   const canJoin = you === null && !roomFull && count < PARTY_MAX_PLAYERS;
   const enoughPlayers = count >= PARTY_MIN_PLAYERS;
 
-  const summary = [
-    KIT_LABEL[room.kitMode],
-    room.kitMode === "draft"
-      ? `${room.picksPerPlayer} picks each`
-      : `${room.kitSize} sounds`,
-    `${Math.round(room.buildSeconds / 60)} min build`,
-  ].join(" · ");
+  const telephone = room.gameMode === "telephone";
+  const summary = telephone
+    ? [
+        `${count} in the chain`,
+        `${room.buildSeconds}s per turn`,
+        `${TELEPHONE_MAX_LISTENS} plays each`,
+      ].join(" · ")
+    : [
+        KIT_LABEL[room.kitMode],
+        room.kitMode === "draft"
+          ? `${room.picksPerPlayer} picks each`
+          : `${room.kitSize} sounds`,
+        `${Math.round(room.buildSeconds / 60)} min build`,
+      ].join(" · ");
 
   return (
     <>
       <div className="build-prompt">
-        <b>Beat Party.</b>
+        <b>{telephone ? "Telephone." : "Beat Party."}</b>
         <span>{summary}</span>
+        {telephone && (
+          <span>
+            One beat gets copied down the line. You only ever hear the person
+            before you. The drift is revealed at the end.
+          </span>
+        )}
       </div>
 
       <div className="panel versus-lobby">

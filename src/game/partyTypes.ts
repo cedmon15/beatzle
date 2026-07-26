@@ -1,4 +1,4 @@
-import type { SoundId } from "../types.js";
+import type { Genre, SoundId } from "../types.js";
 import type { QualityBreakdown } from "./quality.js";
 import type { BuildSeconds } from "./versusTypes.js";
 
@@ -26,18 +26,101 @@ export type PartyPhase =
   | "draft"
   | "build"
   | "voting"
+  | "reveal"
   | "done"
   | "abandoned";
+
+/**
+ * Which game the party is playing.
+ * - `tournament` — the original: everyone builds at once, heats vote to a champion.
+ * - `telephone`  — a chain: one generated beat, copied player by player, each
+ *                  hearing only the previous recreation. See TelephoneState.
+ *
+ * Rooms created before this field existed have no `gameMode`; every reader must
+ * treat `undefined` as `"tournament"` (the party TTL is 3h, so they linger).
+ */
+export type PartyGameMode = "tournament" | "telephone";
 
 /**
  * How kits are assigned before the build:
  * - `shared`     — every player gets the same kit (host picks the size).
  * - `randomEach` — every player gets a different random kit of the same size.
  * - `draft`      — an N-player snake draft.
+ *
+ * Telephone ignores this entirely — its kits are derived per turn.
  */
 export type PartyKitMode = "shared" | "randomEach" | "draft";
 
 export type HeatStage = "group" | "final";
+
+// ---------- telephone ----------
+
+/**
+ * One bar. Telephone is recreate-from-memory with only TELEPHONE_MAX_LISTENS
+ * plays, so it uses the daily puzzle's grid length rather than the 32-step
+ * tournament grid — two bars is far more than anyone can hold after 3 listens.
+ */
+export const TELEPHONE_STEPS = 16;
+export const TELEPHONE_MAX_LISTENS = 3;
+
+/**
+ * Per-turn seconds. Telephone is sequential — only one player builds at a time —
+ * so a full nine-player lobby multiplies whatever is chosen here nine times. The
+ * tournament's 1/2/3/5 minute options would run 45 minutes; these keep a full
+ * lobby around 15. Players can always lock in early.
+ */
+export const TELEPHONE_TURN_SECONDS_OPTIONS = [45, 60, 90, 120] as const;
+export type TelephoneTurnSeconds =
+  (typeof TELEPHONE_TURN_SECONDS_OPTIONS)[number];
+
+/** Backstop per reveal step if the host stops pressing Next (or leaves). */
+export const TELEPHONE_REVEAL_SECONDS = 60;
+
+/**
+ * Seconds on the clock for one build (tournament) or one turn (telephone). The
+ * two ladders overlap at 60/120 but are otherwise different, and `buildSeconds`
+ * carries whichever applies — so the deadline math in startParty needs no branch.
+ */
+export type PartySeconds = BuildSeconds | TelephoneTurnSeconds;
+
+/** Reveal cursor value for the generated original, before any player's link. */
+export const TELEPHONE_REVEAL_ORIGIN = -1;
+
+/** One player's turn in the chain. */
+export interface TelephoneLink {
+  seat: number;
+  /**
+   * The kit this player is shown: the lanes they actually have to copy, plus
+   * seeded decoys picked to be timbrally confusable (see game/confusable.ts).
+   * Canonical ALL_SOUND_IDS order.
+   */
+  kit: SoundId[];
+  /** Plays spent, capped at TELEPHONE_MAX_LISTENS. Server-owned so F5 can't reset it. */
+  listens: number;
+  /** versusCodec-encoded recreation. */
+  pattern?: string;
+  submittedAt?: number;
+  /** F1 accuracy 0-100 against the beat this player actually heard. */
+  accuracy?: number;
+}
+
+/** Full server-side telephone state. Most of this never reaches a client. */
+export interface TelephoneState {
+  /** Server-only: revealing the genre would narrow the kit. Never redacted out. */
+  genre: Genre;
+  /** Server-only until the reveal phase: the generated beat that started it all. */
+  origin: string;
+  originKit: SoundId[];
+  /** Seat play order, shuffled off room.seed. */
+  order: number[];
+  /** Index into `order` / `links` whose turn is live. */
+  turnIndex: number;
+  links: TelephoneLink[];
+  /** Reveal cursor: TELEPHONE_REVEAL_ORIGIN, then 0..links.length-1. */
+  revealIndex: number;
+  /** ms epoch backstop for the current reveal step. */
+  revealDeadline?: number;
+}
 
 // ---------- draft ----------
 
@@ -112,6 +195,8 @@ export interface PartyRoom {
   v: number;
   createdAt: number;
   phase: PartyPhase;
+  /** Absent on rooms created before telephone shipped — read as "tournament". */
+  gameMode?: PartyGameMode;
   kitMode: PartyKitMode;
   /** shared/randomEach: host-chosen sound count (VERSUS_KIT_MIN..MAX). */
   kitSize: number;
@@ -120,7 +205,7 @@ export interface PartyRoom {
   /** Default tempo each player's slider starts from; each may override it. */
   bpm: number;
   steps: number;
-  buildSeconds: BuildSeconds;
+  buildSeconds: PartySeconds;
   /** Melody seed + kit/draft/tournament seed namespace. */
   seed: number;
   /** shared mode only: the one kit everyone builds with (canonical order). */
@@ -130,6 +215,7 @@ export interface PartyRoom {
   /** Index 0 = host. */
   players: PartyPlayer[];
   tournament?: PartyTournament;
+  telephone?: TelephoneState;
 }
 
 // ---------- redacted wire form (what clients actually receive) ----------
@@ -170,17 +256,53 @@ export interface RedactedPartyTournament {
   championSeat?: number;
 }
 
+export interface RedactedTelephoneLink {
+  seat: number;
+  /** The caller's own presented kit while they play; everyone's once revealed. */
+  kit?: SoundId[];
+  listens: number;
+  submitted: boolean;
+  /** Revealed with the beat itself, in phase reveal/done. */
+  pattern?: string;
+  accuracy?: number;
+}
+
+/** A beat plus the kit needed to decode and render it. */
+export interface TelephoneBeat {
+  pattern: string;
+  kit: SoundId[];
+}
+
+export interface RedactedTelephone {
+  order: number[];
+  turnIndex: number;
+  links: RedactedTelephoneLink[];
+  revealIndex: number;
+  revealDeadline?: number;
+  /**
+   * The beat to copy — sent ONLY to the seat whose turn it is. Playback is local
+   * synthesis, so the active player's own client has to hold the pattern; the
+   * point of gating it here is that nobody *else* (waiting player, spectator,
+   * someone who has already gone) ever receives the link ahead of them.
+   */
+  hearing?: TelephoneBeat;
+  /** The generated original. Withheld until phase is reveal/done. */
+  origin?: TelephoneBeat;
+}
+
 export interface RedactedPartyRoom {
   id: string;
   /** CAS version from the server room — clients drop snapshots with an older `v`. */
   v: number;
   phase: PartyPhase;
+  /** Always emitted, even for legacy rooms that stored no gameMode. */
+  gameMode: PartyGameMode;
   kitMode: PartyKitMode;
   kitSize: number;
   picksPerPlayer: number;
   bpm: number;
   steps: number;
-  buildSeconds: BuildSeconds;
+  buildSeconds: PartySeconds;
   seed: number;
   kit?: SoundId[];
   draft?: PartyDraftState;
@@ -193,4 +315,5 @@ export interface RedactedPartyRoom {
   /** Every player's encoded pattern by seat, present once phase is voting/done. */
   patterns?: (string | null)[];
   tournament?: RedactedPartyTournament;
+  telephone?: RedactedTelephone;
 }

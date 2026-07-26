@@ -13,6 +13,18 @@ interface LevelSelectConfig {
   onSelect: (level: number) => void;
 }
 
+/**
+ * Turns the daily/personal mode tag into a two-way switch between the two
+ * challenge puzzles. Absent until the Personal Challenge is unlocked, at which
+ * point the same chip becomes a button in-place — no header reflow.
+ */
+interface ChallengeSwitchConfig {
+  current: "daily" | "personal";
+  onSwitch: () => void;
+  /** Orange bob — Personal Challenge unlocked but not yet opened today. */
+  pulse?: boolean;
+}
+
 interface HeaderProps {
   mode: Mode;
   onHome?: () => void;
@@ -20,6 +32,8 @@ interface HeaderProps {
   onHowToPlay?: () => void;
   /** Practice mode only — level carousel embedded in the header. */
   levelSelect?: LevelSelectConfig | null;
+  /** Daily/personal only — swap between the two challenge puzzles. */
+  challengeSwitch?: ChallengeSwitchConfig | null;
 }
 
 export function Header({
@@ -27,6 +41,7 @@ export function Header({
   onHome,
   onHowToPlay,
   levelSelect,
+  challengeSwitch,
 }: HeaderProps) {
   const showLevelSelect = mode === "practice" && levelSelect != null;
 
@@ -80,10 +95,32 @@ export function Header({
         {mode === "menu" && (
           <SupportTipButton className="btn--sm header-support" />
         )}
-        {mode === "daily" && <span className="tag">Daily</span>}
+        {challengeSwitch ? (
+          <button
+            type="button"
+            className={`tag tag--switch${challengeSwitch.pulse ? " tag--pulse" : ""}`}
+            onClick={challengeSwitch.onSwitch}
+            aria-label={
+              challengeSwitch.current === "daily"
+                ? "Showing the Daily puzzle. Switch to your Personal Challenge."
+                : "Showing your Personal Challenge. Switch to the Daily puzzle."
+            }
+          >
+            {challengeSwitch.current === "daily" ? "Daily" : "Personal"}
+            <span className="tag__switch-glyph" aria-hidden="true">
+              ⇄
+            </span>
+          </button>
+        ) : (
+          <>
+            {mode === "daily" && <span className="tag">Daily</span>}
+            {mode === "personal" && <span className="tag">Personal</span>}
+          </>
+        )}
         {mode === "sandbox" && <span className="tag">Sandbox</span>}
         {mode === "soundlab" && <span className="tag">Sound lab</span>}
         {mode === "dailylab" && <span className="tag">Daily lab</span>}
+        {mode === "personallab" && <span className="tag">Personal lab</span>}
         {mode === "revlab" && <span className="tag">Reveal lab</span>}
         {mode === "versus" && <span className="tag tag--accent">Battle</span>}
         {mode === "vote" && <span className="tag tag--accent">Vote</span>}

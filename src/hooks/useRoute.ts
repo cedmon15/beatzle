@@ -17,6 +17,7 @@ export type Route = { mode: Mode; remix?: string; room?: string };
 
 const SLUGS: Record<Exclude<Mode, "menu">, string> = {
   daily: "daily",
+  personal: "personal",
   practice: "practice",
   sandbox: "sandbox",
   versus: "versus",
@@ -25,6 +26,7 @@ const SLUGS: Record<Exclude<Mode, "menu">, string> = {
   about: "about",
   soundlab: "soundlab",
   dailylab: "dailylab",
+  personallab: "personallab",
   revlab: "revlab",
 };
 
@@ -40,6 +42,7 @@ export function parseHash(hash: string): Route {
 
   for (const mode of [
     "daily",
+    "personal",
     "practice",
     "sandbox",
     "versus",
@@ -48,12 +51,16 @@ export function parseHash(hash: string): Route {
     "about",
     "soundlab",
     "dailylab",
+    "personallab",
     "revlab",
   ] as const) {
     if (slug === SLUGS[mode]) {
       // Dev-only tooling screens never resolve in production.
       if (
-        (mode === "soundlab" || mode === "dailylab" || mode === "revlab") &&
+        (mode === "soundlab" ||
+          mode === "dailylab" ||
+          mode === "personallab" ||
+          mode === "revlab") &&
         !import.meta.env.DEV
       ) {
         return { mode: "menu" };
@@ -86,6 +93,46 @@ export function formatHash(route: Route): string {
     return `#/${slug}?room=${route.room}`;
   }
   return `#/${slug}`;
+}
+
+/** What we report to Vercel Web Analytics for the current screen. */
+export interface AnalyticsPageview {
+  /** Concrete URL, one row per screen in the dashboard's Pages tab. */
+  path: string;
+  /** Payload-free pattern, one row per screen in the Routes tab. */
+  route: string;
+}
+
+/**
+ * Map a Route to the synthetic path/pattern pair reported to Web Analytics.
+ *
+ * Vercel keys pageviews off `location.pathname`, and ours is always "/" because
+ * the router lives in the hash — so every screen collapses into a single "/" row
+ * and the Pages tab says nothing about what players actually opened. Passing
+ * these to <Analytics route path> reports each screen instead.
+ *
+ * Room ids stay in `path` (so an individual match is still inspectable) and are
+ * collapsed to "[room]" in `route`, which is what makes the Routes tab a clean
+ * per-screen tally. Both strings must be non-empty: <Analytics> disables its own
+ * auto-tracking as soon as a `route` prop is present, so an empty one would
+ * report nothing at all.
+ */
+export function analyticsPageview(current: Route): AnalyticsPageview {
+  if (current.mode === "menu") return { path: "/", route: "/" };
+  const slug = SLUGS[current.mode];
+  if (current.mode === "sandbox") {
+    // A remix code is an entire encoded beat, not an id worth its own Pages row.
+    // Report only whether this was a shared-link arrival — that distinguishes
+    // "opened someone's beat" from "hit Remix on the daily", which is the part
+    // worth counting.
+    return current.remix
+      ? { path: `/${slug}/shared`, route: `/${slug}/shared` }
+      : { path: `/${slug}`, route: `/${slug}` };
+  }
+  if (current.room) {
+    return { path: `/${slug}/${current.room}`, route: `/${slug}/[room]` };
+  }
+  return { path: `/${slug}`, route: `/${slug}` };
 }
 
 /**

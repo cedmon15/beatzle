@@ -1,5 +1,19 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { expect } from "@playwright/test";
+
+/**
+ * The guided tour's "Match it" step, still locked (grid does not match the
+ * target yet).
+ *
+ * Assert on the callout's `howto--match-gate` class rather than a "Match it"
+ * heading: HowToPlayTour deliberately suppresses its `<h2>` while the gate is
+ * locked ("coaching body is enough"), so the heading does not exist at the
+ * moment a test arrives at the step. The class is set from the same
+ * `matchLocked` flag and only ever on this step, so it identifies it exactly.
+ */
+export async function expectMatchGate(tour: Locator) {
+  await expect(tour).toHaveClass(/howto--match-gate/);
+}
 
 /** Deep-link to practice — the home screen routes new players via How to play instead. */
 export async function gotoPractice(page: Page) {

@@ -310,7 +310,10 @@ test("party result: climax frames", async ({ page }, testInfo) => {
   await page.mouse.move(5, 5);
 
   const root = page.locator(".party-result");
-  // Drumroll churn (~4s) then locked pause — sample frames, then click Next.
+  await expect(root).toHaveAttribute("data-reveal", "drumroll");
+  // Sample the churn. PartyResult passes ScoreDrumroll an `onLock` but no
+  // `onContinue`, so there is no Next CTA — the drumroll hands off to the score
+  // reveal on its own at the lock (DRUMROLL_MS - LOCK_MS ≈ 9.1s in).
   for (let i = 0; i < 10; i++) {
     await page.screenshot({
       path: shot(`result-climax-${String(i).padStart(2, "0")}.png`),
@@ -318,12 +321,11 @@ test("party result: climax frames", async ({ page }, testInfo) => {
     });
     if (i < 9) await page.waitForTimeout(500);
   }
-  await expect(root).toHaveAttribute("data-reveal", "drumroll");
-  const next = page.getByRole("button", { name: /^next/i });
-  await expect(next).toBeVisible({ timeout: 8_000 });
+  await expect(root).not.toHaveAttribute("data-reveal", "drumroll", {
+    timeout: 15_000,
+  });
   await page.screenshot({ path: shot("result-climax-locked.png"), fullPage: true });
-  await next.click();
-  // Grade climax after Next.
+  // Grade climax after the hand-off.
   for (let i = 0; i < 6; i++) {
     await page.screenshot({
       path: shot(`result-climax-grade-${String(i).padStart(2, "0")}.png`),

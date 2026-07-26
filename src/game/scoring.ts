@@ -1,4 +1,6 @@
-import type { CellResult, Pattern, Score, SoundId } from "../types";
+// NodeNext (api/tsconfig.json) requires the extension even on a type-only import
+// — Telephone scores its chain server-side, so this module is api-reachable.
+import type { CellResult, Pattern, Score, SoundId } from "../types.js";
 
 // Accuracy scoring. Compares the player's grid against the target using an
 // F1-style measure over *hit* cells rather than raw cell equality. Drum grids

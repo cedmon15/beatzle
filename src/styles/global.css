@@ -236,6 +236,56 @@ button {
   background: var(--c-hat);
   color: var(--ink);
 }
+/* Interactive .tag — the Daily ⇄ Personal switch, which replaces the plain Daily
+   label in-place once the Personal Challenge unlocks. Keeps .tag's exact box so
+   the header never reflows when it turns into a button; borrows .chip's
+   shadow-collapse press. */
+.tag--switch {
+  appearance: none;
+  font-family: inherit;
+  cursor: pointer;
+  color: var(--ink);
+  box-shadow: var(--sh-sm);
+  transition: transform 0.05s linear, box-shadow 0.05s linear;
+}
+.tag--switch:hover {
+  transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0 var(--ink);
+}
+.tag--switch:active {
+  transform: translate(3px, 3px);
+  box-shadow: 0 0 0 var(--ink);
+}
+.tag__switch-glyph {
+  font-weight: 800;
+  font-size: 0.85rem;
+  line-height: 1;
+}
+/* Unlock cue (Personal Challenge feature): solid accent + bob, shared with
+   .btn--glow so the header switch and result CTA read as one language. No glow
+   ring — orange fill is the affordance. transform is keyframed, so drop the
+   hover/press transform transition that would fight it. */
+.tag--switch.tag--pulse {
+  background: var(--accent);
+  animation: unlock-float 1.4s ease-in-out infinite;
+  transition: box-shadow 0.05s linear;
+}
+@keyframes unlock-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tag--switch.tag--pulse {
+    animation: none;
+    /* Still orange so the switch reads as the thing to press without motion. */
+    background: var(--accent);
+  }
+}
 /* Phone grid layout toggle — icon-only, sits in the build row beside How to play. */
 .grid-layout-btn {
   display: inline-flex;
@@ -768,6 +818,24 @@ button {
 @media (prefers-reduced-motion: reduce) {
   .btn--pulse {
     animation: none;
+  }
+}
+/* "Go here next" CTA on the result card (Personal Challenge / Beat Battle) —
+   Personal Challenge feature unlock affordance. Accent fill + bob (same
+   unlock-float as the header .tag--pulse). Hard --sh comes from .btn so it
+   stays level with neighbouring action-row buttons. Class kept as btn--glow
+   for existing e2e selectors even though the glow is gone. */
+.btn--glow {
+  background: var(--accent);
+  color: var(--ink);
+  animation: unlock-float 1.4s ease-in-out infinite;
+  /* transform is keyframed — keep .btn's transform transition off */
+  transition: background 0.1s linear, box-shadow 0.05s linear;
+}
+@media (prefers-reduced-motion: reduce) {
+  .btn--glow {
+    animation: none;
+    background: var(--accent);
   }
 }
 .btn--accent2 {
@@ -2340,10 +2408,17 @@ body.is-grid-selecting {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: var(--s-3);
   padding: 10px var(--s-3);
   border-bottom: var(--border);
   background: var(--ink);
   color: var(--card);
+}
+.result__top-start {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-width: 0;
 }
 .result__grade {
   font-family: var(--font-display);
@@ -2412,6 +2487,75 @@ body.is-grid-selecting {
   font-size: 1.4rem;
   color: var(--ink);
 }
+/* Daily/Personal result: How was this beat? Good/Bad → Web3Forms email.
+   Flat row (no slab) — .btn--sm supplies the neo-brutalist hover/press. */
+.beat-rating {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.beat-rating__prompt {
+  font-family: var(--font-display);
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.beat-rating__actions {
+  display: flex;
+  gap: 8px;
+}
+/* Color only — size/shadow/press come from .btn.btn--sm. */
+.beat-rating__btn--good {
+  background: var(--c-hat);
+}
+.beat-rating__btn--bad {
+  background: var(--c-snare);
+  color: #fff;
+}
+.beat-rating__status {
+  margin: 0;
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: var(--ink);
+}
+.beat-rating__error {
+  flex: 1 0 100%;
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--c-snare);
+}
+/* Desktop: sits in the ink result header — light type so it reads on dark. */
+.beat-rating--top {
+  flex-shrink: 0;
+  justify-content: flex-end;
+}
+.beat-rating--top .beat-rating__prompt,
+.beat-rating--top .beat-rating__status {
+  color: var(--paper-2);
+}
+.beat-rating--top .beat-rating__error {
+  color: var(--c-hat);
+}
+/* Phone: prompt on its own line, slim Good/Bad underneath (desktop stays a row). */
+.beat-rating--inline {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.beat-rating--inline .beat-rating__actions {
+  width: 100%;
+}
+.beat-rating--inline .beat-rating__btn {
+  /* Slimmer than .btn--sm — phone-only; keeps the press shadow from .btn. */
+  padding: 3px 12px;
+  font-size: 0.68rem;
+  min-height: unset;
+  height: auto;
+  box-shadow: var(--sh-sm);
+}
 .share-box {
   border: var(--border);
   background: var(--paper-2);
@@ -2432,6 +2576,21 @@ body.is-grid-selecting {
 .reveal .label {
   margin-bottom: 8px;
 }
+/* "Your beat" caption row: label left, next-step CTA right. Owns the 8px gap the
+   bare .label carries otherwise, so both grids sit at the same offset. */
+.result__feedback-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+  margin-bottom: 8px;
+}
+.result__feedback-head .label {
+  margin-bottom: 0;
+}
+.result__feedback-head .btn {
+  flex-shrink: 0;
+}
 /* Feedback grid in the result card — icon labels are cell-sized squares that
    share the same fluid --cell-size as step cells (one label + N steps per row). */
 .result__feedback-wrap {
@@ -2445,13 +2604,36 @@ body.is-grid-selecting {
   overflow-y: hidden;
   container-type: inline-size;
 }
+/* Frame vars must live on .grid-wrap-frame (parent) — custom props don't inherit
+   upward, and the no-peek ::before strip reads them from the frame. Clip so a
+   scrolled cell can't paint past the wrap's left border onto the page. */
+.grid-wrap-frame:has(.result__feedback-wrap) {
+  --wrap-pad-x: var(--s-2);
+  --gutter-cover: var(--paper-2);
+  overflow: hidden;
+}
+/* Nudge left 1px; +1px on the right closes the subpixel gap at the label edge
+   without thickening the strip into the pink/green fill. */
+.grid-wrap-frame:has(.result__feedback-wrap.grid-wrap--scroll)::before {
+  top: var(--bw);
+  bottom: var(--bw);
+  left: calc(var(--bw) - 1px);
+  width: calc(var(--wrap-pad-x) + 1px);
+}
+/* Drop the frame's scroll-gated ::after so it doesn't stack with the result
+   wrap's own right-edge mask. Specificity must beat the phone-scroll ::after. */
+.grid-wrap-frame:has(
+    .result__feedback-wrap.grid-wrap--phone-scroll.grid-wrap--overflow
+  )::after {
+  content: none;
+  background: none;
+}
 /* Scroll-layout submissions keep the natural (larger) phone-scroll cell size and
    scroll horizontally instead of shrinking to fit; the two result grids are kept
    in sync by ResultModal so the player can compare them side by side. */
 .result__feedback-wrap.grid-wrap--phone-scroll {
-  --label-fade-w: 10px;
-  /* Own the inline padding explicitly: the label's ::before cover must be exactly
-     this wide to hide cells that scroll into the gutter left of the sticky label. */
+  /* Own the inline padding explicitly: the frame ::before strip must match this
+     width to hide cells that scroll into the gutter left of the sticky label. */
   --wrap-pad-x: var(--s-2);
   overflow-x: auto;
   overflow-y: hidden;
@@ -2464,11 +2646,16 @@ body.is-grid-selecting {
      the bottom padding rather than taking layout, so it needs no compensation —
      the old `padding-bottom: var(--s-1)` is what made the row ride high. */
   padding: var(--s-2) var(--wrap-pad-x);
-  /* Right-edge fade cues that the row scrolls (the interactive swipe-hint chrome
-     stays suppressed on results — this is a static affordance only). The left
-     edge is handled by the sticky label's own fade, not a container mask: a mask
-     here is in viewport space and would fade the sticky label itself. */
+}
+/* Right-edge fog while there's more to scroll — clears at the end (at-end is
+   toggled even with hidePhoneScrollChrome). Never fade the LEFT edge. */
+.result__feedback-wrap.grid-wrap--phone-scroll.grid-wrap--overflow:not(
+    .grid-wrap--at-end
+  ) {
   mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent);
+}
+.result__feedback-wrap.grid-wrap--phone-scroll.grid-wrap--at-end {
+  mask-image: none;
 }
 .result__feedback-wrap.grid-wrap--phone-scroll::-webkit-scrollbar {
   height: 5px;
@@ -2536,49 +2723,25 @@ body.is-grid-selecting {
   border: var(--border-thin);
   overflow: hidden;
 }
-/* Scroll mode: the label is sticky at left:0 and cells scroll underneath it.
-   Give it an opaque fill (it is transparent in fit mode, where nothing passes
-   behind it) so cells disappear *behind* the label instead of showing through,
-   and hang a short gradient tail off its right edge so a cell dissolves into the
-   label rather than being hard-clipped by it. overflow:hidden is dropped so the
-   tail can escape the label box; the glyph is 72% of the cell so nothing spills. */
+/* Scroll mode: opaque fill so cells disappear behind the sticky label. Gutter
+   cover is the frame ::before strip (not a box-shadow) — a left shadow in the
+   row-feedback tint bled pink/green into the pad, and the old ::after dissolve
+   ghosted into the row gap as fog (same smear versus-result already dropped). */
 .result__feedback-wrap.grid-wrap--phone-scroll .grid__label {
-  /* Width of --border-thin; the ::after fade is offset by it so it clears the
-     label's border instead of painting over it. */
-  --label-bw: var(--bw-thin);
   background: var(--paper-2);
-  overflow: visible;
-  /* Left-only gutter cover (no spread). Omnidirectional spread was painting over
-     neighboring label borders when row-gap < spread — same bracket artifact as
-     versus-result. Label's own background covers cells scrolling underneath. */
-  box-shadow: calc(-1 * var(--wrap-pad-x, 14px)) 0 0 0 var(--paper-2);
+  overflow: hidden;
+  box-shadow: none;
 }
 .result__feedback-wrap .grid__label--correct,
 .result__feedback-wrap .grid__label--incorrect {
   background: var(--row-feedback-bg);
 }
+/* Higher specificity than the phone-scroll paper-2 fill above — keep the
+   green/red lane summary on daily "Your beat" scroll results. */
 .result__feedback-wrap.grid-wrap--phone-scroll .grid__label--correct,
 .result__feedback-wrap.grid-wrap--phone-scroll .grid__label--incorrect {
-  box-shadow:
-    calc(-1 * var(--wrap-pad-x, 14px)) 0 0 0 var(--row-feedback-bg);
-}
-/* Gradient tail hanging into the row gap so a cell dissolves into the label
-   instead of being hard-clipped by its edge. */
-.result__feedback-wrap.grid-wrap--phone-scroll .grid__label::after {
-  content: "";
-  position: absolute;
-  top: calc(var(--label-bw) * -1);
-  bottom: calc(var(--label-bw) * -1);
-  /* Start flush outside the right border so the border stays fully drawn. */
-  left: calc(100% + var(--label-bw));
-  width: var(--label-fade-w);
-  /* Sits in the row gap, above the scrolling cells (label is z-index:2). */
-  background: linear-gradient(90deg, var(--paper-2), transparent);
-  pointer-events: none;
-}
-.result__feedback-wrap.grid-wrap--phone-scroll
-  .grid__label:is(.grid__label--correct, .grid__label--incorrect)::after {
-  background: linear-gradient(90deg, var(--row-feedback-bg), transparent);
+  background: var(--row-feedback-bg);
+  box-shadow: none;
 }
 .result__feedback-wrap .grid__label-text {
   display: none;
@@ -2645,7 +2808,8 @@ body.is-grid-selecting {
   gap: var(--s-2);
   flex-wrap: wrap;
   padding: var(--s-2) var(--s-4) var(--s-1);
-  /* Room for the Remix lift shadow so overflow:hidden on .result doesn't clip it */
+  /* Room for the next-step CTA's glow ring, which is drawn outside its border box
+     — .result is overflow:hidden and would otherwise clip it. */
   margin-bottom: 4px;
 }
 .result__actions .btn {
@@ -3142,6 +3306,20 @@ button[data-tour].grid-layout-btn--scroll.tour-target--active {
   font-weight: 600;
   color: var(--ink-soft);
 }
+/* Personal Challenge feature: unique daily beat + no streak credit, same row
+   as How to play — sits immediately to its right. On phones it wraps under
+   the button (see the 640px layer). */
+.personal-challenge-note {
+  margin: 0;
+  flex: 0 1 auto;
+  min-width: 0;
+  align-self: center;
+  text-align: left;
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--ink);
+}
 
 /* Inline daily-attempt feedback (non-modal): % match + spots off + tour link. */
 .attempt-tip {
@@ -3305,12 +3483,20 @@ button[data-tour].grid-layout-btn--scroll.tour-target--active {
   width: 62%;
   height: 62%;
 }
-/* Featured daily CTA — the main action on the home screen (Wordle-style). */
+/* Featured daily CTA — the main action on the home screen (Wordle-style).
+   Grid with named areas rather than a flex column: the streak badge is last in
+   DOM order at every breakpoint, and the areas move it beside the CTA on phones
+   or into a full-height right column on desktop (see the 761px block below). */
 .home-daily {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 10px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "meta meta"
+    "title title"
+    "cta streak";
+  justify-items: start;
+  align-content: start;
+  gap: 10px var(--s-4);
   width: 100%;
   text-align: left;
   padding: var(--s-5) var(--s-4);
@@ -3328,6 +3514,15 @@ button[data-tour].grid-layout-btn--scroll.tour-target--active {
   transform: translate(6px, 6px);
   box-shadow: 0 0 0 var(--ink);
 }
+/* Date chip on its own line with the countdown beneath it — side by side the
+   two ran long enough to unbalance the row. */
+.home-daily__meta {
+  grid-area: meta;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
 .home-daily__eyebrow {
   font-size: 0.74rem;
   letter-spacing: 0.1em;
@@ -3337,7 +3532,28 @@ button[data-tour].grid-layout-btn--scroll.tour-target--active {
   border: var(--border-thin);
   padding: 3px 10px;
 }
+/* Label and clock sit on one line here — the meta column already gives this its
+   own row, so there's width for it without crowding the date chip. */
+.home-daily__next {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  line-height: 1.2;
+}
+.home-daily__next-label {
+  font-size: 0.66rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+.home-daily__next b {
+  font-weight: 800;
+  color: var(--ink);
+  /* Fixed-width digits: without this the whole row twitches every second. */
+  font-variant-numeric: tabular-nums;
+}
 .home-daily__title {
+  grid-area: title;
   font-family: var(--font-display);
   font-size: clamp(2.2rem, 6vw, 3.2rem);
   font-weight: 800;
@@ -3346,12 +3562,17 @@ button[data-tour].grid-layout-btn--scroll.tour-target--active {
   line-height: 0.95;
 }
 .home-daily__blurb {
+  /* Phone: hidden to free the row the streak badge and countdown now need.
+     Restored (and given its own grid area) at 761px. */
+  display: none;
   font-size: 0.98rem;
   line-height: 1.45;
   color: var(--ink);
   max-width: 42ch;
 }
 .home-daily__cta {
+  grid-area: cta;
+  align-self: center;
   margin-top: var(--s-2);
   font-family: var(--font-display);
   font-size: 1.15rem;
@@ -3363,6 +3584,133 @@ button[data-tour].grid-layout-btn--scroll.tour-target--active {
   border: var(--border);
   padding: 14px 22px;
   box-shadow: var(--sh);
+}
+.home-daily__streak {
+  grid-area: streak;
+  justify-self: end;
+  align-self: center;
+}
+
+/* ---------- Daily streak badge (home) ---------- */
+.streak-badge {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  text-align: center;
+}
+/* The 3D camera. Perspective here is what makes translateZ scale the orbiting
+   shapes with depth — no manual scale factor needed. */
+.streak-badge__orbit {
+  position: relative;
+  width: clamp(88px, 11vw, 128px);
+  aspect-ratio: 1;
+  perspective: 520px;
+}
+/* NEVER give this element overflow, filter, opacity, or a mask: any of them
+   silently flattens the 3D context, and the shapes stop passing behind the
+   number (they'd all paint on top instead). */
+.streak-badge__stage {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  transform-style: preserve-3d;
+}
+.streak-badge__piece {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  display: block;
+  will-change: transform, opacity;
+}
+.streak-badge__shape {
+  width: 100%;
+  height: 100%;
+}
+.streak-badge__count {
+  font-family: var(--font-display);
+  font-size: clamp(1.9rem, 4vw, 2.8rem);
+  white-space: nowrap;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+  /* Sits in the preserve-3d context at z = 0 so the browser depth-sorts it
+     against the pieces — that's what puts shapes behind and in front of it. */
+  transform: translateZ(0);
+}
+/* Step the type down as the streak gains digits so it always clears the orbit
+   box (and therefore the card). See the data-digits note in StreakBadge.tsx. */
+.streak-badge__count[data-digits="3"] {
+  font-size: clamp(1.5rem, 3.2vw, 2.2rem);
+}
+.streak-badge__count[data-digits="4"] {
+  font-size: clamp(1.1rem, 2.4vw, 1.65rem);
+}
+/* Same chip vocabulary as the date eyebrow at the card's other corner, which
+   ties the two together. Pulled up into the dead space below the centred
+   number so the tag and the number read as one lockup. */
+.streak-badge__label {
+  margin-top: -14px;
+  font-family: var(--font-display);
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--ink);
+  background: var(--c-hat);
+  border: var(--border-thin);
+  padding: 3px 12px;
+}
+.streak-badge__hint {
+  font-size: 0.62rem;
+  line-height: 1.3;
+  color: var(--ink-soft);
+  max-width: 14ch;
+}
+
+/* Dev-only streak preview strip (import.meta.env.DEV in Home.tsx — never ships). */
+.dev-streak {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+  padding: 8px 10px;
+  background: var(--card-2);
+  border: var(--border-thin);
+  border-radius: var(--r-card);
+}
+.dev-streak__tag {
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  padding: 2px 7px;
+  background: var(--c-hat);
+  border: var(--border-thin);
+}
+.dev-streak__label {
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+  min-width: 9ch;
+}
+.dev-streak__btn {
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink);
+  background: var(--card);
+  border: var(--border-thin);
+  padding: 6px 10px;
+  cursor: pointer;
+}
+.dev-streak__btn--on {
+  background: var(--accent);
 }
 
 /* Practice sits below as a compact secondary option. */
@@ -3595,6 +3943,33 @@ textarea.versus-input {
   .home-support-card {
     display: none;
   }
+  /* Desktop daily card: the blurb comes back and the streak takes a full-height
+     right column beside the whole copy stack. Same DOM order as phone. */
+  .home-daily {
+    grid-template-areas:
+      "meta streak"
+      "title streak"
+      "blurb streak"
+      "cta streak";
+  }
+  .home-daily__blurb {
+    display: block;
+    grid-area: blurb;
+  }
+  .home-daily__streak {
+    padding-right: var(--s-3);
+  }
+}
+/* Phone: CTA and streak share one row, so the CTA sheds enough width for both
+   to fit a 360px screen. This is the tightest spot in the home layout. */
+@media (max-width: 760px) {
+  .home-daily {
+    padding: var(--s-4) var(--s-3);
+  }
+  .home-daily__cta {
+    font-size: 1rem;
+    padding: 12px 16px;
+  }
 }
 
 /* ---------- Sandbox controls ---------- */
@@ -3770,6 +4145,14 @@ textarea.versus-input {
   .stage {
     padding-left: calc(var(--s-3) + env(safe-area-inset-left));
     padding-right: calc(var(--s-3) + env(safe-area-inset-right));
+  }
+
+  /* Personal Challenge note: wrap under How to play when the row is tight. */
+  .build-prompt__actions:has(.personal-challenge-note) {
+    flex-wrap: wrap;
+  }
+  .personal-challenge-note {
+    flex: 1 1 100%;
   }
 
   /* Beefier hit sparks on phones. A 7px fleck that shrinks to 20% on an ease-out
@@ -4621,11 +5004,18 @@ textarea.versus-input {
   padding: var(--s-2) var(--wrap-pad-x);
   border-top: var(--border-thin);
   background: var(--paper-2);
-  overflow-x: auto;
+  /* Hidden like .grid-wrap: playhead sparks fly past early/edge cells and briefly
+     grow scrollWidth. With overflow-x:auto that blinked a horizontal bar for the
+     0.4s spark-fly — loud on telephone reveal, which is a fitted 16-step grid.
+     Real scrollers (32-step / phone-scroll) re-enable auto via --overflow below. */
+  overflow-x: hidden;
   overflow-y: hidden;
   container-type: inline-size;
   scrollbar-width: thin;
   scrollbar-color: var(--ink) transparent;
+}
+.versus-result__grid.grid-wrap--overflow {
+  overflow-x: auto;
 }
 /* Soft right fade only while content actually overflows — don't dim a fitted grid.
    Never fade the LEFT edge: the row labels are sticky there, and the base
@@ -5387,5 +5777,137 @@ textarea.versus-input {
   .party-champion.versus-result__side--reveal {
     animation: none;
     transition: none;
+  }
+}
+
+/* ===========================================================================
+   Telephone (Beat Party game mode)
+   Chrome specific to the copy-the-beat chain. Everything structural — panels,
+   grids, transports, standings rows — is reused from .party-* / .versus-*;
+   only what is genuinely new to this mode lives here.
+   =========================================================================== */
+
+/* Shared empty-grid hint on the turn + free-play screens. The grid starts with
+   no rows in this mode, so an empty state is the normal opening view, not an
+   error. Mirrors .revlab-empty, whose interaction it inherits. */
+.telephone-empty {
+  margin: 0;
+  padding: var(--s-4) var(--s-3);
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+}
+
+/* ---- your turn: the three-plays budget ---- */
+.telephone-listen {
+  flex-wrap: wrap;
+}
+.telephone-listen__group {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-width: 0;
+}
+.telephone-listen__pips {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.telephone-listen__pip {
+  width: 9px;
+  height: 9px;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  background: var(--accent);
+}
+/* A spent play empties out rather than disappearing, so the budget stays
+   legible as three slots however many are left. */
+.telephone-listen__pip--spent {
+  background: transparent;
+  opacity: 0.4;
+}
+
+.telephone-doodle__transport {
+  padding: 0;
+  gap: var(--s-2);
+}
+
+/* ---- reveal walkthrough ---- */
+.telephone-reveal {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+.telephone-reveal__headline b {
+  display: block;
+}
+
+/* Progress track: one dot per beat in the chain, tinted with the seat colour
+   so the dots read as the same people listed on the result screen. */
+.telephone-reveal__track {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.telephone-reveal__dot {
+  --seat-color: var(--ink-soft);
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  background: var(--paper-2);
+}
+.telephone-reveal__dot--past {
+  background: var(--seat-color);
+}
+.telephone-reveal__dot--now {
+  width: 16px;
+  height: 16px;
+  background: var(--accent);
+}
+.telephone-reveal__accuracy {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+.telephone-reveal__stage .transport {
+  padding-bottom: var(--s-2);
+}
+.telephone-reveal__actions {
+  align-items: center;
+  gap: var(--s-3);
+}
+
+/* ---- result: the whole chain ---- */
+.telephone-result {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+.telephone-chain__row {
+  --seat-color: var(--accent);
+}
+/* Beat 0 is not a player, so it gets no seat swatch and a muted rank. */
+.telephone-chain__row--origin .party-standings__rank {
+  background: var(--card-2);
+}
+.telephone-chain__note {
+  margin-left: auto;
+  font-size: 0.78rem;
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+.telephone-chain__legend {
+  padding: var(--s-3);
+  border-top: var(--border-thin);
+  margin: 0;
+}
+@media (max-width: 559px) {
+  .telephone-chain__note {
+    display: none;
   }
 }

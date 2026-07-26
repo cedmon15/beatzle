@@ -1,6 +1,7 @@
-// Anonymous device identity for versus mode. There are no accounts: a random
-// token minted on first use is this browser's identity for room seats, queue
-// entries, and vote dedup. Same try/catch localStorage style as
+// Anonymous device identity. There are no accounts: a random token minted on
+// first use is this browser's identity for room seats, queue entries, and vote
+// dedup — and it seeds the Personal Challenge (see rng.ts personalSeed), which is
+// what makes that puzzle unique per player. Same try/catch localStorage style as
 // practiceProgress.ts; if storage is unavailable (private mode, quota) the
 // token lives in memory for the session so multiplayer still works — you just
 // can't reclaim a seat after a refresh.
@@ -20,7 +21,11 @@ function mintToken(): string {
   } catch {
     // fall through to the manual fallback
   }
-  // Identity only — never a generation path, so Math.random is fine here.
+  // Math.random is confined to this fallback, which only runs when crypto is
+  // missing — and there, the token isn't persisted either, so the Personal
+  // Challenge re-rolls each session rather than being stably wrong. Progress
+  // can't save in that situation anyway, so the degradation is consistent.
+  // Never seed a *shared* beat (daily/level) from here.
   return Array.from({ length: 4 }, () =>
     Math.random().toString(36).slice(2, 10)
   ).join("-");

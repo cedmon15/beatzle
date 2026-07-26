@@ -143,6 +143,9 @@ export type Genre =
 export type Mode =
   | "menu"
   | "daily"
+  // Personal Challenge (#/personal): the per-device bonus puzzle today's daily
+  // unlocks. Same screen as the daily; App gates the route on that unlock.
+  | "personal"
   | "practice"
   | "sandbox"
   | "versus"
@@ -156,6 +159,9 @@ export type Mode =
   // Dev-only daily-beat sampler (#/dailylab): audition N upcoming dailies exactly
   // as generated; ignored in prod hashes.
   | "dailylab"
+  // Dev-only Personal Challenge sampler (#/personallab): audition N upcoming
+  // personals for this device token; ignored in prod hashes.
+  | "personallab"
   // Dev-only composer (#/revlab) for the result-reveal audio (bed loop + win/loss
   // stings); ignored in prod hashes.
   | "revlab";

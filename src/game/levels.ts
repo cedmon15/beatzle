@@ -1,7 +1,7 @@
 import type { Genre, LevelConfig, Role, SoundId } from "../types.js";
 import { ALL_SOUND_IDS } from "./soundIds.js";
 import { SOUND_ROLE } from "./generator.js";
-import { dailySeed, hashString, mulberry32 } from "./rng.js";
+import { dailySeed, hashString, mulberry32, personalSeed } from "./rng.js";
 
 // Level progression. Encodes the "incredibly gentle learning curve" from the
 // product plan: level 1 is a 4-step grid with a single sound, then steps and
@@ -194,7 +194,7 @@ const CURATED: Omit<LevelConfig, "level">[] = [
   },
 ];
 
-const GENRE_CYCLE: Genre[] = [
+export const GENRE_CYCLE: Genre[] = [
   "boombap",
   "disco",
   "trap",
@@ -278,7 +278,7 @@ const DAILY_FRIDAY_KIT_CAP = 6;
  * `extrasCount` extras (capped at `cap` total). Seeded by the level so the kit
  * — and therefore the shareable target — is stable for everyone.
  */
-function pickPracticeKit(
+export function pickPracticeKit(
   profile: (typeof GENRE_PROFILE)[Genre],
   extrasCount: number,
   seed: number,
@@ -319,6 +319,34 @@ function pickDailyKit(date: Date, genre: Genre): SoundId[] {
   );
 }
 
+// --- Personal Challenge: the per-device bonus puzzle. -------------------------
+// Same generation rules as the daily (it reuses the whole pipeline below); only
+// the genre choice and the kit-size draw differ. See getPersonalLevel.
+
+/** Personal Challenge: chance of one statement FX, replacing the daily's Thu/Fri gating. */
+const PERSONAL_FX_STATEMENT_PROB = 0.3;
+
+/**
+ * Genre for a Personal Challenge — anything except the one today's daily is
+ * using, so playing the two back to back doesn't feel like the same puzzle twice.
+ */
+function pickPersonalGenre(seed: number, dailyGenre: Genre): Genre {
+  const pool = GENRE_CYCLE.filter((g) => g !== dailyGenre);
+  return pool[Math.floor(mulberry32(seed)() * pool.length)];
+}
+
+/**
+ * Extras drawn on top of the genre core (always three), weighted 30/45/25 toward
+ * two — so a 5-sound kit is the norm and 6 is common, while a plain 4-sound kit
+ * still turns up. "Bigger kits more often", never a guaranteed big one.
+ */
+function pickPersonalExtrasCount(seed: number): number {
+  const roll = mulberry32(seed)();
+  if (roll < 0.3) return 1;
+  if (roll < 0.75) return 2;
+  return 3;
+}
+
 // --- Daily freshness: same-role reskin + spice FX. ----------------------------
 // Daily-only (Practice/levels keep GENRE_PROFILE unchanged). Seeded off dailySeed
 // with separate XOR constants, kept apart from the pattern RNG and kit-size
@@ -349,7 +377,7 @@ const WEAK_KEEPTIME = new Set<SoundId>(["tamb"]);
 /** Fast genres where a weak timekeeper can't hold the beat on its own. */
 const FAST_GENRES: Genre[] = ["trap", "drill", "dnb"];
 
-const DAILY_ROLE_ALIASES: Partial<Record<Role, SoundId[]>> = {
+export const DAILY_ROLE_ALIASES: Partial<Record<Role, SoundId[]>> = {
   kick: ["bass", "punch", "thud"],
   // Snap remains available in versus, but daily reskins exclude its synthetic timbre.
   backbeat: ["snare", "clap", "smack", "brush"],
@@ -432,7 +460,7 @@ const DAILY_MELODIC = new Set<SoundId>([
 const DAILY_MELODIC_KEEP_PROB = 0.7;
 
 /** Whether `id` is allowed to reskin into `genre` (unrestricted voices → true). */
-function genreAllowsVoice(id: SoundId, genre: Genre): boolean {
+export function genreAllowsVoice(id: SoundId, genre: Genre): boolean {
   const allow = VOICE_GENRE_ALLOW[id];
   return !allow || allow.includes(genre);
 }
@@ -444,7 +472,7 @@ function genreAllowsVoice(id: SoundId, genre: Genre): boolean {
  * and no two voices collide). Vibe-defining voices (see VOICE_GENRE_ALLOW) only
  * swap in where they fit the genre. Deterministic; returns canonical ALL_SOUND_IDS order.
  */
-function reskinDailyKit(kit: SoundId[], seed: number, genre: Genre): SoundId[] {
+export function reskinDailyKit(kit: SoundId[], seed: number, genre: Genre): SoundId[] {
   const rng = mulberry32(seed);
   const chosen = new Set<SoundId>(kit);
   for (const id of kit) {
@@ -532,7 +560,7 @@ function addSpiceFx(
  * one, keep it with DAILY_MELODIC_KEEP_PROB; otherwise swap it for a non-melodic
  * genre extra so drums stay the default and pitched voices stay niche (~15/100).
  */
-function throttleMelodicDaily(
+export function throttleMelodicDaily(
   kit: SoundId[],
   seed: number,
   genre: Genre
@@ -627,6 +655,59 @@ export function getDailyLevel(date = new Date()): LevelConfig & { seed: number }
     bpm: GENRE_PROFILE[genre].bpm,
     hint: "",
     seed: dailySeed(date),
+  };
+}
+
+/**
+ * The Personal Challenge: a bonus puzzle seeded by this browser's device token, so
+ * every player gets a different beat. Unlocked by finishing the shared daily and
+ * rotating with it at local midnight.
+ *
+ * Deliberately the *same rules* as the daily — 16 steps, requirePresence
+ * generation, the same reskin / melodic-throttle / spice pipeline — with two
+ * differences: the genre is never today's daily genre, and kits skew larger (4–6
+ * sounds, 5 typical) because this is the bonus round. Sub-seeds are XOR-decorrelated
+ * exactly like getDailyLevel's, so kit tweaks never shift the generated beat.
+ */
+export function getPersonalLevel(
+  token: string,
+  date = new Date()
+): LevelConfig & { seed: number } {
+  const seed = personalSeed(token, date);
+  const genre = pickPersonalGenre(
+    seed ^ 0x7f4a7c15,
+    GENRE_CYCLE[date.getDate() % GENRE_CYCLE.length]
+  );
+  let sounds = throttleMelodicDaily(
+    reskinDailyKit(
+      pickPracticeKit(
+        GENRE_PROFILE[genre],
+        pickPersonalExtrasCount(seed ^ 0x2545f491),
+        seed ^ 0x9e3779b9,
+        DAILY_KIT_MAX
+      ),
+      seed ^ 0xbb67ae85,
+      genre
+    ),
+    seed ^ 0x51eb5a7e,
+    genre
+  );
+  // Spice FX ungated from the weekday: a modest seeded chance of one statement any
+  // day, and a no-op when the kit draw already filled DAILY_KIT_MAX. Ornament
+  // stacking stays a Friday-only treat — allowing it here pinned two thirds of all
+  // personal kits to the 6-sound cap, which swallowed the size draw above.
+  sounds = addSpiceFx(sounds, seed ^ 0x3c6ef372, {
+    statementProb: PERSONAL_FX_STATEMENT_PROB,
+    ornamentProb: 0,
+  });
+  return {
+    level: 0,
+    steps: 16,
+    sounds,
+    genre,
+    bpm: GENRE_PROFILE[genre].bpm,
+    hint: "",
+    seed,
   };
 }
 

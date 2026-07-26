@@ -10,7 +10,10 @@ import { test, expect, type Page } from "@playwright/test";
  * trap. Mouse-only, so the touch projects skip.
  */
 
-const LATCH_RELEASE_MS = 600;
+/** Must exceed `LATCH_MS` in Grid.tsx (1000ms) — while the latch is live the grid
+ *  keeps claiming the wheel, so a "fresh" gesture inside it never reaches the
+ *  page. Keep a margin: this is the wait *before* the next wheel, not a race. */
+const LATCH_RELEASE_MS = 1200;
 
 /** A point over the grid that is actually inside the viewport — the Sound Lab
     row is taller than the window, so its bounding-box centre is off-screen. */

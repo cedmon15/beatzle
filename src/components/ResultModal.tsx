@@ -9,7 +9,9 @@ import { buildAudioCaption, SHARE_URL } from "../game/share";
 import { useBeatShare } from "../hooks/useBeatShare";
 import { useCountUp } from "../hooks/useCountUp";
 import type { PhoneGridLayout } from "../hooks/usePhoneGridLayout";
+import { BeatRating } from "./BeatRating";
 import { Grid } from "./Grid";
+import { GridWrap } from "./GridWrap";
 import { ResultConfetti } from "./ResultConfetti";
 
 // Result overlay (phase === "result"). Flat, blocky readout: a big percentage,
@@ -20,12 +22,22 @@ interface ResultModalProps {
   level: number;
   score: Score;
   config: LevelConfig;
+  /** Challenge seed — emailed with Good/Bad ratings so the beat can be recreated. */
+  seed?: number;
   target: Pattern;
   player: Pattern;
   /** Resolver for melodic-voice pitches, so the shared clip matches playback. */
   melody?: MelodyResolver;
-  /** Daily puzzles have no "Next" - they offer Share + Remix + Back to menu instead. */
-  daily?: boolean;
+  /**
+   * Which challenge puzzle this is, or undefined for a practice level. Challenges
+   * have no "Next" — they offer Share + Remix + Back to menu instead.
+   */
+  challenge?: "daily" | "personal";
+  /**
+   * Pulsing CTA above the "Your beat" grid pointing at whatever comes next: the
+   * Personal Challenge after the daily, Beat Battle after the personal.
+   */
+  nextStep?: { label: string; onGo: () => void };
   onRetry: () => void;
   onNext: () => void;
   onHome?: () => void;
@@ -54,10 +66,12 @@ export function ResultModal({
   level,
   score,
   config,
+  seed,
   target,
   player,
   melody,
-  daily,
+  challenge,
+  nextStep,
   onRetry,
   onNext,
   onHome,
@@ -65,13 +79,20 @@ export function ResultModal({
   onGoDaily,
   submittedPhoneLayout,
 }: ResultModalProps) {
+  // Daily and Personal share every result behavior; only the top label differs.
+  const daily = challenge != null;
   const { toast, share } = useBeatShare({
     pattern: player,
     steps: config.steps,
     bpm: config.bpm,
     genre: config.genre,
     melody,
-    caption: buildAudioCaption({ level, config, daily, accuracy: score.accuracy }),
+    caption: buildAudioCaption({
+      level,
+      config,
+      challenge,
+      accuracy: score.accuracy,
+    }),
     url: SHARE_URL,
   });
   const [narrowLayout, setNarrowLayout] = useState(
@@ -194,10 +215,37 @@ export function ResultModal({
         }`}
       >
         <div className="result__top">
-          <span className="result__grade">{gradeLabel(score.accuracy)}</span>
-          <span className="label" style={{ color: "var(--paper-2)" }}>
-            {daily ? "Daily" : `Level ${level}`}
-          </span>
+          <div className="result__top-start">
+            <span className="result__grade">{gradeLabel(score.accuracy)}</span>
+            {/* Desktop challenge: mode sits with the grade so the right side can
+                hold the How-was-this-beat rating. Phone keeps mode on the right. */}
+            {challenge && !mobileLayout && (
+              <span className="label" style={{ color: "var(--paper-2)" }}>
+                {challenge === "daily" ? "Daily" : "Personal"}
+              </span>
+            )}
+          </div>
+          {challenge && seed != null && !mobileLayout ? (
+            <BeatRating
+              placement="top"
+              puzzle={challenge}
+              seed={seed}
+              genre={config.genre}
+              bpm={config.bpm}
+              steps={config.steps}
+              sounds={config.sounds}
+              target={target}
+              accuracy={score.accuracy}
+            />
+          ) : (
+            <span className="label" style={{ color: "var(--paper-2)" }}>
+              {challenge === "daily"
+                ? "Daily"
+                : challenge === "personal"
+                  ? "Personal"
+                  : `Level ${level}`}
+            </span>
+          )}
         </div>
 
         <div className="result__body">
@@ -212,21 +260,60 @@ export function ResultModal({
             ))}
           </div>
 
-          <div className="result__stats">
-            <div>
-              <b>{score.correct}</b> matched
+          {/* Phone drops matched/missed/extra so the beat-rating can take that slot. */}
+          {!mobileLayout && (
+            <div className="result__stats">
+              <div>
+                <b>{score.correct}</b> matched
+              </div>
+              <div>
+                <b>{score.missed}</b> missed
+              </div>
+              <div>
+                <b>{score.extra}</b> extra
+              </div>
             </div>
-            <div>
-              <b>{score.missed}</b> missed
-            </div>
-            <div>
-              <b>{score.extra}</b> extra
-            </div>
-          </div>
+          )}
+
+          {/* Phone: rating fills the stats slot (desktop parks it in result__top). */}
+          {challenge && seed != null && mobileLayout && (
+            <BeatRating
+              placement="inline"
+              puzzle={challenge}
+              seed={seed}
+              genre={config.genre}
+              bpm={config.bpm}
+              steps={config.steps}
+              sounds={config.sounds}
+              target={target}
+              accuracy={score.accuracy}
+            />
+          )}
 
           <div className="reveal result__feedback">
-            <div className="label">Your beat</div>
-            <div className="grid-wrap result__feedback-wrap" ref={yourWrapRef}>
+            {/* Remix rides opposite the caption, above the grid — never inside
+                result__feedback-wrap, which clips and owns the container query the
+                cell sizing depends on. The emphasized next-step CTA sits in the
+                action row instead; these two swapped slots deliberately.
+                Phone hides Remix to free vertical space for the rating. */}
+            <div className="result__feedback-head">
+              <div className="label">Your beat</div>
+              {onRemix && !mobileLayout && (
+                <button
+                  className="btn btn--sm btn--primary"
+                  onClick={() => closeWith(onRemix)}
+                >
+                  Remix
+                </button>
+              )}
+            </div>
+            {/* GridWrap's frame paints the left gutter outside overflow:auto so
+                sticky labels don't need a colored box-shadow (that bled pink/green
+                into the pad and read as fog on phone daily results). */}
+            <GridWrap
+              className="result__feedback-wrap"
+              ref={yourWrapRef}
+            >
               <Grid
                 sounds={config.sounds}
                 pattern={player}
@@ -241,12 +328,15 @@ export function ResultModal({
                 hidePhoneScrollChrome
                 forceWrap8={forceResultWrap8}
               />
-            </div>
+            </GridWrap>
           </div>
 
           <div className="reveal result__feedback">
             <div className="label">The real beat</div>
-            <div className="grid-wrap result__feedback-wrap" ref={realWrapRef}>
+            <GridWrap
+              className="result__feedback-wrap"
+              ref={realWrapRef}
+            >
               <Grid
                 sounds={config.sounds}
                 pattern={target}
@@ -258,7 +348,7 @@ export function ResultModal({
                 hidePhoneScrollChrome
                 forceWrap8={forceResultWrap8}
               />
-            </div>
+            </GridWrap>
           </div>
 
         </div>
@@ -275,14 +365,16 @@ export function ResultModal({
               <button className="btn" onClick={() => closeWith(onRetry)}>
                 Keep playing
               </button>
-              {/* Share + Remix are both always available; Remix is the emphasized CTA. */}
               {shareButton("btn")}
-              {onRemix && (
+              {/* Where to go next is the emphasized CTA: orange fill + bob
+                  (Personal Challenge unlock language). Remix stays in the
+                  "Your beat" caption row. */}
+              {nextStep && (
                 <button
-                  className="btn btn--primary btn--pulse"
-                  onClick={() => closeWith(onRemix)}
+                  className="btn btn--glow"
+                  onClick={() => closeWith(nextStep.onGo)}
                 >
-                  Remix
+                  {nextStep.label}
                 </button>
               )}
             </>

@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { expectMatchGate } from "./helpers";
 
 // Behavioral validation of the guided "How to play" tutorial spread across
 // practice levels 1–4 (bare bones → two sounds → forced isolation → faster +
@@ -202,7 +203,7 @@ test("how to play launches the guided level-1 tutorial", async ({
 
   // Match it: Submit Next stays gated until 100%; disabled click pops the tip.
   await expect(tour.getByText(`${total} / ${total}`)).toBeVisible();
-  await expect(tour.getByRole("heading", { name: /match it/i })).toBeVisible();
+  await expectMatchGate(tour);
   await expect(tour.getByRole("button", { name: /got it/i })).toBeHidden();
   await expectNextGated(tour);
   await tour.getByRole("button", { name: /check it/i }).click({ force: true });
@@ -221,7 +222,7 @@ test("level 1 → 2 → 3 → 4 chain, then L5 has no auto-overlay", async ({
   await advanceL1ToHearYours(page, tour);
   await page.getByRole("button", { name: /play yours/i }).click();
   await tour.getByRole("button", { name: /^next$/i }).click();
-  await expect(tour.getByRole("heading", { name: /match it/i })).toBeVisible();
+  await expectMatchGate(tour);
   await fillLevel1Target(page);
   await expectNextOpen(tour);
   await tour.getByRole("button", { name: /check it/i }).click();
@@ -236,7 +237,7 @@ test("level 1 → 2 → 3 → 4 chain, then L5 has no auto-overlay", async ({
   await expect(page.locator('[data-tour="grid-layout-toggle"]')).toHaveCount(0);
   if (isPhone(testInfo)) await expectPhoneTourScrollGrid(page);
   await tour.getByRole("button", { name: /continue/i }).click();
-  await expect(tour.getByRole("heading", { name: /match it/i })).toBeVisible();
+  await expectMatchGate(tour);
   await fillLevel2Target(page);
   await expectNextOpen(tour);
   await tour.getByRole("button", { name: /check it/i }).click();
@@ -269,7 +270,7 @@ test("level 1 → 2 → 3 → 4 chain, then L5 has no auto-overlay", async ({
   await expect(tour.getByText(/focus cleared/i)).toBeVisible();
   await expectNextOpen(tour);
   await tour.getByRole("button", { name: /^next$/i }).click();
-  await expect(tour.getByRole("heading", { name: /match it/i })).toBeVisible();
+  await expectMatchGate(tour);
   await fillLevel3Target(page);
   await expectNextOpen(tour);
   await tour.getByRole("button", { name: /check it/i }).click();
@@ -384,7 +385,7 @@ test("hear yours step unlocks after place & remove requirement is met", async ({
   await expect(tour.getByText(/press play yours/i)).toBeVisible();
   await page.getByRole("button", { name: /play yours/i }).click();
   await tour.getByRole("button", { name: /^next$/i }).click();
-  await expect(tour.getByRole("heading", { name: /match it/i })).toBeVisible();
+  await expectMatchGate(tour);
 });
 
 test("place & remove step lets the player scroll freely — no snap-back", async ({
@@ -448,7 +449,7 @@ test("level 1 unlocks submit only once the grid matches the target", async ({
   await advanceL1ToHearYours(page, tour);
   await page.getByRole("button", { name: /play yours/i }).click();
   await tour.getByRole("button", { name: /^next$/i }).click();
-  await expect(tour.getByRole("heading", { name: /match it/i })).toBeVisible();
+  await expectMatchGate(tour);
   await expectNextGated(tour);
   await tour.getByRole("button", { name: /check it/i }).click({ force: true });
   await expect(page.locator(".howto__gate-tip")).toBeVisible();
@@ -467,7 +468,7 @@ test("retry after a guided submit does not restart the tour", async ({ page }) =
   await advanceL1ToHearYours(page, tour);
   await page.getByRole("button", { name: /play yours/i }).click();
   await tour.getByRole("button", { name: /^next$/i }).click();
-  await expect(tour.getByRole("heading", { name: /match it/i })).toBeVisible();
+  await expectMatchGate(tour);
   await fillLevel1Target(page);
   await tour.getByRole("button", { name: /check it/i }).click();
   await expect(tour).toBeHidden();

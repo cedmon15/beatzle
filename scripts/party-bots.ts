@@ -1,11 +1,12 @@
 /**
  * Fill a Beat Party lobby with bots so one person can play-test the 3–9 player
- * tournament mode end to end.
+ * modes end to end — both Tournament and Telephone.
  *
  *   npm run dev:full                          # app + api/ on http://localhost:3000
  *   npx tsx scripts/party-bots.ts ABC123      # you host, 8 bots join your room
  *   npx tsx scripts/party-bots.ts --create    # bots host, you join the printed link
  *   npx tsx scripts/party-bots.ts --create --bots 8 --start-at 8   # bots only, no human
+ *   npx tsx scripts/party-bots.ts --create --game telephone        # copy-the-beat chain
  *
  * Nothing is stubbed: the bots are ordinary API clients hitting the real
  * /api/party endpoints, so this exercises the live Redis room, the CAS races,
@@ -27,7 +28,10 @@ import { setTimeout as sleep } from "node:timers/promises";
 import type { Pattern, SoundId } from "../src/types.ts";
 import { generatePattern, spanOf } from "../src/game/generator.ts";
 import { mulberry32 } from "../src/game/rng.ts";
-import { encodeVersusPattern } from "../src/game/versusCodec.ts";
+import {
+  decodeVersusPattern,
+  encodeVersusPattern,
+} from "../src/game/versusCodec.ts";
 import { partyAutoPickSound } from "../src/game/partyKit.ts";
 import {
   COMPONENT_LABELS,
@@ -45,8 +49,13 @@ import { VERSUS_KIT_MAX, VERSUS_KIT_MIN } from "../src/game/versusKit.ts";
 import {
   PARTY_MAX_PLAYERS,
   PARTY_MIN_PLAYERS,
+  TELEPHONE_MAX_LISTENS,
+  TELEPHONE_TURN_SECONDS_OPTIONS,
+  type PartyGameMode,
   type PartyKitMode,
+  type PartySeconds,
   type RedactedPartyRoom,
+  type TelephoneTurnSeconds,
 } from "../src/game/partyTypes.ts";
 
 const HELP = `
@@ -62,9 +71,13 @@ Options
   --start-at N        create mode: bot host starts once N players are in
                       (default bots+1, i.e. it waits for you; pass --start-at <bots>
                       to run a bots-only party with no human at all)
-  --kit-mode M        create mode: shared | randomEach | draft (default shared)
+  --game G            create mode: tournament | telephone (default tournament)
+  --kit-mode M        create mode: shared | randomEach | draft (default shared;
+                      ignored by telephone, which derives a kit per turn)
   --kit-size N        create mode: ${VERSUS_KIT_MIN}-${VERSUS_KIT_MAX} sounds (default 6, also = draft picks each)
-  --timer S           create mode: build seconds, one of ${BUILD_SECONDS_OPTIONS.join(" | ")} (default 180)
+  --timer S           create mode: seconds on the clock. Tournament takes one of
+                      ${BUILD_SECONDS_OPTIONS.join(" | ")} (default 180); telephone is per TURN and
+                      takes one of ${TELEPHONE_TURN_SECONDS_OPTIONS.join(" | ")} (default 90)
   --start-after MS    create mode: grace after the lobby fills before the bot host
                       starts, so you get a look at the roster (default 6000)
   --poll MS           shared poll interval (default 1500)
@@ -98,9 +111,10 @@ interface Args {
   create: boolean;
   bots: number;
   startAt: number | null;
+  game: PartyGameMode;
   kitMode: PartyKitMode;
   kitSize: number;
-  buildSeconds: BuildSeconds;
+  buildSeconds: PartySeconds;
   pollMs: number;
   pickMs: number;
   submitMs: number;
@@ -117,6 +131,7 @@ function parseArgs(argv: string[]): Args {
     create: false,
     bots: 8,
     startAt: null,
+    game: "tournament",
     kitMode: "shared",
     kitSize: 6,
     buildSeconds: 180,
@@ -161,6 +176,17 @@ function parseArgs(argv: string[]): Args {
         a.startAt = Math.floor(num(next, "start-at"));
         i++;
         break;
+      case "--game":
+        if (next !== "tournament" && next !== "telephone") {
+          die("--game must be tournament or telephone");
+        }
+        a.game = next;
+        // Telephone runs a much shorter ladder (its clock is per turn, and a
+        // full lobby multiplies it by nine). Move off the tournament default
+        // unless the caller pinned a timer explicitly.
+        if (!argv.includes("--timer")) a.buildSeconds = 90;
+        i++;
+        break;
       case "--kit-mode":
         if (next !== "shared" && next !== "randomEach" && next !== "draft") {
           die("--kit-mode must be shared, randomEach or draft");
@@ -173,9 +199,17 @@ function parseArgs(argv: string[]): Args {
         i++;
         break;
       case "--timer": {
-        const s = Math.floor(num(next, "timer")) as BuildSeconds;
-        if (!BUILD_SECONDS_OPTIONS.includes(s)) {
-          die(`--timer must be one of ${BUILD_SECONDS_OPTIONS.join(", ")}`);
+        const s = Math.floor(num(next, "timer")) as PartySeconds;
+        // Which ladder is legal depends on the game; --game may appear after
+        // --timer on the command line, so validate against whichever contains it.
+        const ok =
+          BUILD_SECONDS_OPTIONS.includes(s as BuildSeconds) ||
+          TELEPHONE_TURN_SECONDS_OPTIONS.includes(s as TelephoneTurnSeconds);
+        if (!ok) {
+          die(
+            `--timer must be one of ${BUILD_SECONDS_OPTIONS.join(", ")} (tournament) ` +
+              `or ${TELEPHONE_TURN_SECONDS_OPTIONS.join(", ")} (telephone)`
+          );
         }
         a.buildSeconds = s;
         i++;
@@ -324,6 +358,8 @@ interface Bot {
   seat: number | null;
   bpm: number;
   submitted: boolean;
+  /** Telephone host: when to press Next on the reveal walkthrough. */
+  revealAt: number | null;
   /** Draft pick this bot is currently mulling, and when it will commit. */
   pickingIndex: number | null;
   pickAt: number;
@@ -364,6 +400,7 @@ function makeBots(count: number, salt: string): Bot[] {
         Math.max(VERSUS_BPM_MIN, 92 + Math.floor(rng() * 48))
       ),
       submitted: false,
+      revealAt: null,
       pickingIndex: null,
       pickAt: 0,
       submitAt: null,
@@ -386,6 +423,47 @@ function hash32(s: string): number {
 /** The kit this seat builds with — shared mode keeps it on the room. */
 function kitForSeat(room: RedactedPartyRoom, seat: number): SoundId[] {
   return room.players[seat]?.kit ?? room.kit ?? [];
+}
+
+/**
+ * A bot's telephone turn: copy what it heard, badly. Drops the odd hit, nudges
+ * one off by a step, and now and then attributes a whole lane to a decoy that
+ * sounds like it — which is what makes the chain drift instead of just decaying.
+ * Seeded, so a given bot on a given turn always mishears the same way.
+ */
+function misheard(
+  heard: Pattern,
+  presented: SoundId[],
+  steps: number,
+  seed: number
+): Pattern {
+  const rng = mulberry32(seed);
+  const out: Pattern = {};
+  for (const id of presented) out[id] = new Array(steps).fill(false);
+  const realLanes = presented.filter((id) => heard[id]?.some(Boolean));
+  const decoys = presented.filter((id) => !realLanes.includes(id));
+
+  for (const id of realLanes) {
+    const row = heard[id]!;
+    const target =
+      decoys.length > 0 && rng() < 0.2
+        ? decoys[Math.floor(rng() * decoys.length)]
+        : id;
+    const lane = out[target]!;
+    // A span-N voice only sits on multiples of N; snap so the copy stays legal.
+    const span = spanOf(target);
+    row.forEach((on, i) => {
+      if (!on) {
+        if (rng() < 0.04) lane[Math.floor(i / span) * span] = true;
+        return;
+      }
+      if (rng() < 0.18) return;
+      const slip = rng() < 0.12 ? (rng() < 0.5 ? -1 : 1) : 0;
+      const at = Math.min(steps - 1, Math.max(0, i + slip));
+      lane[Math.floor(at / span) * span] = true;
+    });
+  }
+  return out;
 }
 
 /**
@@ -448,6 +526,7 @@ async function main(): Promise<void> {
       {
         token: host.token,
         name: host.name,
+        gameMode: args.game,
         kitMode: args.kitMode,
         buildSeconds: args.buildSeconds,
         kitSize: args.kitSize,
@@ -462,7 +541,12 @@ async function main(): Promise<void> {
     }
     roomId = res.json.roomId;
     host.seat = 0;
-    log(host.name, `created party ${roomId} (${args.kitMode}, ${args.buildSeconds}s build)`);
+    log(
+      host.name,
+      args.game === "telephone"
+        ? `created telephone chain ${roomId} (${args.buildSeconds}s per turn)`
+        : `created party ${roomId} (${args.kitMode}, ${args.buildSeconds}s build)`
+    );
   }
 
   const startAt = Math.max(
@@ -702,6 +786,73 @@ async function runBots(
     }
 
     case "build": {
+      // Telephone builds one seat at a time — only the bot on the clock acts,
+      // and it copies what the server let it hear rather than generating fresh.
+      if (room.gameMode === "telephone") {
+        const t = room.telephone;
+        if (!t) return room;
+        const activeSeat = t.order[t.turnIndex];
+        const bot = bots.find((b) => b.seat === activeSeat);
+        const link = t.links[t.turnIndex];
+        if (!bot || !link || link.submitted) return room;
+
+        if (bot.submitAt === null) {
+          bot.submitAt = Date.now() + args.submitMs * (0.25 + 0.75 * Math.random());
+          return room;
+        }
+        if (Date.now() < bot.submitAt) return room;
+
+        // `hearing` is redacted to the seat on the clock only, and the shared
+        // poll loop rotates whose token it uses — so this snapshot almost never
+        // carries it. Re-poll as the active bot to get the beat to copy.
+        const mine = await get(`party?id=${roomId}&token=${bot.token}`, bot.index);
+        if (mine.status !== 200 || !mine.json.room) return room;
+        room = mine.json.room;
+        const t2 = room.telephone;
+        const link2 = t2?.links[t2.turnIndex];
+        if (!t2 || !link2 || link2.submitted) return room;
+        const kit = link2.kit ?? [];
+        if (kit.length === 0) return room;
+        // Spend the listens the way a player would, so the budget is exercised.
+        while ((link2.listens ?? 0) < TELEPHONE_MAX_LISTENS) {
+          const res = await post(
+            "party-action",
+            { roomId, token: bot.token, action: "listen" },
+            bot.index
+          );
+          if (res.status !== 200 || !res.json.room) break;
+          room = res.json.room;
+          const fresh = room.telephone?.links[room.telephone.turnIndex];
+          if (!fresh || fresh.listens <= (link2.listens ?? 0)) break;
+          link2.listens = fresh.listens;
+        }
+
+        const heard = t2.hearing
+          ? (decodeVersusPattern(t2.hearing.pattern, t2.hearing.kit, room.steps) ?? {})
+          : {};
+        const seed = (room.seed ^ hash32(`${bot.token}:tele${t2.turnIndex}`)) >>> 0;
+        const beat = misheard(heard, kit, room.steps, seed);
+        const res = await post(
+          "party-action",
+          {
+            roomId,
+            token: bot.token,
+            action: "submit",
+            pattern: encodeVersusPattern(beat, kit, room.steps),
+            bpm: room.bpm,
+          },
+          bot.index
+        );
+        if (res.status === 200 && res.json.room) {
+          room = res.json.room;
+          bot.submitAt = null;
+          log(bot.name, `passed on turn ${t2.turnIndex + 1}`);
+        } else if (res.status !== 409) {
+          log(bot.name, `turn submit failed: ${res.json.error ?? res.status}`);
+        }
+        return room;
+      }
+
       for (const bot of bots) {
         if (bot.seat === null || bot.submitted) continue;
         if (room.players[bot.seat]?.submitted) {
@@ -810,6 +961,31 @@ async function runBots(
       return room;
     }
 
+    // Telephone: the host drives the walkthrough. If a human is hosting we stay
+    // out of it; if a bot has seat 0 it advances on a timer so a bots-only run
+    // still reaches `done`.
+    case "reveal": {
+      const host = bots.find((b) => b.seat === 0);
+      if (!host) return room;
+      if (host.revealAt === null) {
+        host.revealAt = Date.now() + args.voteMs;
+        return room;
+      }
+      if (Date.now() < host.revealAt) return room;
+      const res = await post(
+        "party-action",
+        { roomId, token: host.token, action: "revealNext" },
+        host.index
+      );
+      if (res.status === 200 && res.json.room) {
+        room = res.json.room;
+        host.revealAt = null;
+      } else if (res.status !== 409) {
+        log(host.name, `revealNext failed: ${res.json.error ?? res.status}`);
+      }
+      return room;
+    }
+
     default:
       return room;
   }
@@ -835,6 +1011,7 @@ function pickBest(room: RedactedPartyRoom, seats: number[]): number {
 // ---------- final report ----------
 
 function report(room: RedactedPartyRoom): void {
+  if (room.gameMode === "telephone") return reportTelephone(room);
   const t = room.tournament;
   console.log("");
   if (t?.championSeat !== undefined) {
@@ -865,6 +1042,31 @@ function report(room: RedactedPartyRoom): void {
           `${field.padEnd(48)} → ${win} (${h.resolvedBy ?? "—"})`
       );
     });
+  }
+  console.log("");
+  console.log(`  Replay it in the browser: ${base}/#/party?room=${room.id}`);
+  console.log("");
+}
+
+/** The chain, in play order, with how faithful each link was to what it heard. */
+function reportTelephone(room: RedactedPartyRoom): void {
+  const t = room.telephone;
+  console.log("");
+  console.log("  Down the line");
+  console.log(`   00. ${"(the original)".padEnd(14)}   —`);
+  (t?.links ?? []).forEach((link, i) => {
+    const kit = (link.kit ?? []).join(" ");
+    console.log(
+      `   ${String(i + 1).padStart(2)}. ${seatName(room, link.seat).padEnd(14)} ` +
+        `${link.accuracy !== undefined ? String(link.accuracy).padStart(3) + "%" : "   —"}` +
+        `   ${kit}`
+    );
+  });
+  const scored = (t?.links ?? []).filter((l) => l.accuracy !== undefined);
+  if (scored.length) {
+    const best = scored.reduce((a, b) => ((b.accuracy ?? 0) > (a.accuracy ?? 0) ? b : a));
+    console.log("");
+    console.log(`  👂 Best ear: ${seatName(room, best.seat)} (${best.accuracy}%)`);
   }
   console.log("");
   console.log(`  Replay it in the browser: ${base}/#/party?room=${room.id}`);

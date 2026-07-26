@@ -504,6 +504,45 @@ test.describe("grid marquee select, move, repeat", () => {
     await expect(page.locator(".grid-select__frame")).toHaveCount(0);
   });
 
+  test("Delete tumbles the block off the grid", async ({ page }) => {
+    // Deleting a selection reads as the same physical act as toggling each of
+    // its cells off: the shapes detach and fall, they don't blink out.
+    await page.goto("/#/sandbox");
+    await page.waitForSelector(".grid");
+
+    const a = cell(page, "bass", 0);
+    const b = cell(page, "bass", 1);
+    await a.click();
+    await b.click();
+
+    const box = await a.boundingBox();
+    const end = await b.boundingBox();
+    if (!box || !end) throw new Error("cells have no box");
+    await page.mouse.move(box.x + 3, box.y + 3);
+    await page.mouse.down();
+    await page.mouse.move(end.x + end.width - 3, end.y + end.height - 3, {
+      steps: 6,
+    });
+    await page.mouse.up();
+    await expect(page.locator(".grid-select__frame")).toBeVisible();
+
+    await page.keyboard.press("Delete");
+
+    // One ghost per deleted shape, and they're actually simulating — the rAF
+    // physics moves them, rather than a static overlay sitting on the cells.
+    const particles = page.locator(".clear-burst__particle");
+    await expect(particles).toHaveCount(2);
+    const first = await particles.first().boundingBox();
+    await expect
+      .poll(async () => (await particles.first().boundingBox())?.y ?? 0, {
+        timeout: 2000,
+      })
+      .not.toBe(first?.y ?? 0);
+
+    await expect(a).toHaveAttribute("aria-pressed", "false");
+    await expect(b).toHaveAttribute("aria-pressed", "false");
+  });
+
   test("moving into a multi-cell lane snaps to that lane's onset", async ({
     page,
   }) => {

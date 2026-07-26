@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 import {
   gotoDaily,
+  isPhone,
   placeExactFirstDailyRow,
   stepCells,
 } from "./bench-helpers";
@@ -88,12 +89,19 @@ test("three tries open the full result modal with share + remix", async ({
   const result = page.getByRole("dialog", { name: /results/i });
   await expect(result).toBeVisible();
   await expect(result.getByText(/%\s*match/i)).toBeVisible();
-  await expect(result.getByText(/matched/i)).toBeVisible();
   await expect(result.getByText(/your beat/i)).toBeVisible();
   await expect(result.getByText(/the real beat/i)).toBeVisible();
   await expect(result.getByRole("button", { name: /^share$/i })).toBeVisible();
-  await expect(result.getByRole("button", { name: /^remix$/i })).toBeVisible();
   await expect(result.getByRole("button", { name: /keep playing/i })).toBeVisible();
+  // Phone swaps matched/missed/extra + Remix for the stacked How-was-this-beat vote.
+  if (isPhone(page)) {
+    await expect(result.getByText(/matched/i)).toHaveCount(0);
+    await expect(result.getByRole("button", { name: /^remix$/i })).toHaveCount(0);
+    await expect(result.locator(".beat-rating")).toBeVisible();
+  } else {
+    await expect(result.getByText(/matched/i)).toBeVisible();
+    await expect(result.getByRole("button", { name: /^remix$/i })).toBeVisible();
+  }
   const feedbackGrids = result.locator(".result__feedback-wrap");
   await expect(
     feedbackGrids.first().locator(".grid__label[data-row-result]").first(),

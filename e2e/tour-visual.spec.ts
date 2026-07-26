@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { paletteBass } from "./helpers";
+import { expectMatchGate, paletteBass } from "./helpers";
 
 // Visual QA loop for the guided how-to tour. Captures each step of the scripted
 // practice run (L1 bare bones → L2 two sounds → L3 isolation → L4 faster/layout)
@@ -115,7 +115,7 @@ test("how-to tour — guided steps captured for visual review", async ({ page },
   await page.waitForTimeout(350);
 
   // L1 Match it (locked tip → completed)
-  await expect(tour.getByRole("heading", { name: /match it/i })).toBeVisible();
+  await expectMatchGate(tour);
   await page.screenshot({ path: shot("l1-05-match-locked.png") });
   await tour.getByRole("button", { name: /check it/i }).click({ force: true });
   await expect(page.locator(".howto__gate-tip")).toBeVisible();
@@ -131,7 +131,7 @@ test("how-to tour — guided steps captured for visual review", async ({ page },
   await page.screenshot({ path: shot("l2-01-intro.png") });
   await tour.getByRole("button", { name: /continue/i }).click();
   await page.waitForTimeout(350);
-  await expect(tour.getByRole("heading", { name: /match it/i })).toBeVisible();
+  await expectMatchGate(tour);
   await page.screenshot({ path: shot("l2-02-match.png") });
   await fillLevel2Target(page);
   await tour.getByRole("button", { name: /check it/i }).click();

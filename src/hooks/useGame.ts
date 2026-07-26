@@ -1,12 +1,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { CellResult, GamePhase, Pattern, Score, SoundId } from "../types";
+import type {
+  CellResult,
+  GamePhase,
+  LevelConfig,
+  Pattern,
+  Score,
+  SoundId,
+} from "../types";
 import { audioEngine, AUDIO_WAKE_EVENT } from "../audio/AudioEngine";
 import { Sequencer } from "../audio/Sequencer";
 import {
-  DAILY_PROGRESS_STORAGE_KEY,
-  loadDailyProgress,
-  saveDailyProgress,
+  challengeProgressKey,
+  loadChallengeProgress,
+  saveChallengeProgress,
+  type ChallengeSlot,
 } from "../game/dailyProgress";
+import { recordDailyResult } from "../game/dailyStreak";
+import { getDeviceToken } from "../game/deviceToken";
 import { generateDailyPattern, generatePattern } from "../game/generator";
 import { makeMelody } from "../game/melody";
 import {
@@ -17,7 +27,12 @@ import {
 } from "../game/patternEdit";
 import type { StampMode } from "./useGridSelection";
 import { isPracticeLevelUnlocked, MAX_PRACTICE_LEVEL } from "../game/dev";
-import { getDailyLevel, getLevel, levelSeed } from "../game/levels";
+import {
+  getDailyLevel,
+  getLevel,
+  getPersonalLevel,
+  levelSeed,
+} from "../game/levels";
 import {
   loadPracticeProgress,
   markLevelCompleted,
@@ -57,12 +72,17 @@ function filterPattern(target: Pattern, sounds: Iterable<SoundId>): Pattern {
 }
 /**
  * What puzzle this game instance is running. "level" walks the campaign and
- * supports Next; "daily" is the single date-seeded puzzle (no Next). App picks
- * one when routing to a mode; switching modes remounts the screen.
+ * supports Next; "daily" is the single date-seeded puzzle shared by everyone;
+ * "personal" is the bonus puzzle seeded from this device's token, unlocked by
+ * finishing the daily. Daily and personal share the entire 3-try challenge flow
+ * (see isChallenge below) and differ only in where their config and save slot
+ * come from. App picks one when routing to a mode; switching modes remounts the
+ * screen.
  */
 export type Puzzle =
   | { kind: "level"; level: number }
-  | { kind: "daily" };
+  | { kind: "daily" }
+  | { kind: "personal" };
 /** Build an all-false grid for the given sounds/steps (the player starts empty). */
 function emptyPattern(sounds: SoundId[], steps: number): Pattern {
   const p: Pattern = {};
@@ -83,16 +103,37 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
   const seqRef = useRef<Sequencer>();
   if (!seqRef.current) seqRef.current = new Sequencer();
   const isDaily = puzzle.kind === "daily";
-  // The daily puzzle is fixed for the session (seeded by today's date). Computing
-  // it once keeps config/seed stable across renders.
+  const isPersonal = puzzle.kind === "personal";
+  /** Daily and personal run the identical 3-try flow — this gates all of it. */
+  const isChallenge = isDaily || isPersonal;
+  /** Which save slot this run reads and writes (null for practice levels). */
+  const slot: ChallengeSlot | null = isDaily
+    ? "daily"
+    : isPersonal
+      ? "personal"
+      : null;
+  // Each challenge puzzle is fixed for the session (seeded by today's date, plus
+  // the device token for personal). Computing once keeps config/seed stable across
+  // renders. The personal build is skipped off the personal screen because it
+  // mints the device token, and nothing else here needs one.
   const daily = useMemo(() => getDailyLevel(), []);
-  // Daily reads browser storage once on mount so returning players resume today's grid.
+  const personal = useMemo(
+    () => (isPersonal ? getPersonalLevel(getDeviceToken()) : null),
+    [isPersonal]
+  );
+  const challenge = isPersonal ? personal! : daily;
+  // Challenges read browser storage once on mount so returning players resume
+  // today's grid.
   const savedDaily = useMemo(
     () =>
-      isDaily ? loadDailyProgress(daily.sounds, daily.steps) : null,
-    [isDaily, daily.sounds, daily.steps]
+      slot ? loadChallengeProgress(slot, challenge.sounds, challenge.steps) : null,
+    [slot, challenge.sounds, challenge.steps]
   );
-  const skipDailyResetRef = useRef(isDaily && savedDaily !== null);
+  // Which config the working grid has already been initialized for. Identity, not
+  // a one-shot flag: Strict Mode double-invokes mount effects, and a "skip the
+  // reset once" boolean gets spent by the first pass, so the second pass wiped the
+  // save we had just hydrated (an F5 on the daily lost the day's tries).
+  const resetForConfigRef = useRef<LevelConfig | null>(null);
   const bestHydratedRef = useRef(false);
   // Practice reads browser storage once on mount so returning players jump back
   // to their last level.
@@ -115,9 +156,9 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
   const [completedLevels, setCompletedLevels] = useState<number[]>(() =>
     puzzle.kind === "level" ? savedPractice!.completedLevels : []
   );
-  // Daily skips intro (home CTA committed them). Resumed practice skips intro too.
+  // Challenges skip intro (home CTA committed them). Resumed practice skips it too.
   const [phase, setPhase] = useState<GamePhase>(() => {
-    if (isDaily) return "building";
+    if (isChallenge) return "building";
     if (
       savedPractice &&
       (savedPractice.hasBegun || savedPractice.level > 1)
@@ -127,7 +168,7 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
     return "intro";
   });
   const [player, setPlayer] = useState<Pattern>(() =>
-    isDaily && savedDaily ? savedDaily.player : {}
+    isChallenge && savedDaily ? savedDaily.player : {}
   );
   const playerRef = useRef(player);
   playerRef.current = player;
@@ -147,25 +188,25 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
   loopPlaybackRef.current = loopPlayback;
   const [score, setScore] = useState<Score | null>(null);
   // Grid shown on the result screen: the live grid for practice, the best attempt
-  // for daily (which may differ from the current grid).
+  // for a challenge (which may differ from the current grid).
   const [resultPlayer, setResultPlayer] = useState<Pattern>({});
-  // Daily 3-try flow: attempts spent, the best attempt so far, and the inline
+  // Challenge 3-try flow: attempts spent, the best attempt so far, and the inline
   // feedback for the most recent (non-final) submit.
   const [attemptsUsed, setAttemptsUsed] = useState(() =>
-    isDaily && savedDaily ? savedDaily.attemptsUsed : 0
+    isChallenge && savedDaily ? savedDaily.attemptsUsed : 0
   );
   const [bestResult, setBestResult] = useState<AttemptResult | null>(null);
   const bestResultRef = useRef(bestResult);
   bestResultRef.current = bestResult;
   const [finalResultShown, setFinalResultShown] = useState(() =>
-    isDaily && savedDaily ? savedDaily.finalResultShown : false
+    isChallenge && savedDaily ? savedDaily.finalResultShown : false
   );
   const finalResultShownRef = useRef(finalResultShown);
   finalResultShownRef.current = finalResultShown;
   const [attemptFeedback, setAttemptFeedback] = useState<AttemptFeedback | null>(null);
   // Layer peek: unlocked instruments and active isolation set while target plays.
   const [peekedSounds, setPeekedSounds] = useState<Set<SoundId>>(() =>
-    isDaily && savedDaily ? new Set(savedDaily.peekedSounds) : new Set()
+    isChallenge && savedDaily ? new Set(savedDaily.peekedSounds) : new Set()
   );
   const [isolatedSounds, setIsolatedSounds] = useState<Set<SoundId>>(() => new Set());
   const peekedSoundsRef = useRef(peekedSounds);
@@ -173,8 +214,8 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
   const isolatedSoundsRef = useRef(isolatedSounds);
   isolatedSoundsRef.current = isolatedSounds;
   const config = useMemo(
-    () => (isDaily ? daily : getLevel(level)),
-    [isDaily, daily, level]
+    () => (isChallenge ? challenge : getLevel(level)),
+    [isChallenge, challenge, level]
   );
   // One write path for every grid edit. Reads the live grid from a ref (not
   // inside setState): Strict Mode double-invokes updaters, and deriving the new
@@ -200,19 +241,20 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
     steps: config.steps,
   });
   // Level 1 practice: one-shot playback only — Loop unlocks from level 2 onward.
-  const loopEnabled = isDaily || config.level > 1;
-  const seed = isDaily ? daily.seed : levelSeed(level);
+  const loopEnabled = isChallenge || config.level > 1;
+  const seed = isChallenge ? challenge.seed : levelSeed(level);
   // Target is derived deterministically from the seed so it's stable and
   // shareable; regenerated only when the puzzle (config/seed) changes.
   const target = useMemo(
     () =>
-      isDaily
-        ? generateDailyPattern(seed, config.genre, config.steps, config.sounds)
+      isChallenge
+        ? // requirePresence generation, so every kit member speaks at least once.
+          generateDailyPattern(seed, config.genre, config.steps, config.sounds)
         : // Early guided levels ship a hand-authored target (teaching overlap + a
           // fair 100% gate); everything else generates deterministically from the seed.
           config.target ??
           generatePattern(seed, config.genre, config.steps, config.sounds),
-    [isDaily, seed, config]
+    [isChallenge, seed, config]
   );
   const targetRef = useRef(target);
   targetRef.current = target;
@@ -225,8 +267,8 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
   const maxPeeks = maxPeeksForSoundCount(config.sounds.length);
   const peeksRemaining = maxPeeks - peekedSounds.size;
   // Isolation (layer-peek) is introduced on level 3: hidden on the bare-bones L1/L2
-  // (where it confused players), always available on the daily.
-  const canPeek = config.sounds.length > 1 && (isDaily || config.level >= 3);
+  // (where it confused players), always available on the challenge puzzles.
+  const canPeek = config.sounds.length > 1 && (isChallenge || config.level >= 3);
   // A layer counts against the budget once it's revealed (heard in isolation) or
   // armed (toggled on, awaiting playback). You can arm another only under the cap.
   const revealedOrArmed = (() => {
@@ -241,7 +283,7 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
   }, []);
   // Rebuild bestResult from storage once target is available (perCell needs scoring).
   useEffect(() => {
-    if (bestHydratedRef.current || !isDaily || !savedDaily?.bestPlayer) return;
+    if (bestHydratedRef.current || !isChallenge || !savedDaily?.bestPlayer) return;
     bestHydratedRef.current = true;
     const s = scorePattern(
       target,
@@ -250,15 +292,19 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
       config.steps
     );
     setBestResult({ score: s, player: savedDaily.bestPlayer });
-  }, [isDaily, savedDaily, target, config]);
-  // Reset the working grid and selection whenever we move to a new level.
-  // Daily: skip once when hydrating today's save; fresh days still reset.
+  }, [isChallenge, savedDaily, target, config]);
+  // Reset the working grid and selection whenever we move to a new puzzle.
+  // Challenges: keep the grid we hydrated from today's save; fresh days still reset.
   useEffect(() => {
+    // Idempotent per config, so a repeated invocation of this effect can't wipe
+    // state the first one deliberately preserved (see resetForConfigRef).
+    if (resetForConfigRef.current === config) return;
+    const isFirstConfig = resetForConfigRef.current === null;
+    resetForConfigRef.current = config;
     // A new puzzle is a new kit and a new step count — undoing into the old
     // one would restore lanes this grid no longer renders.
     history.reset();
-    if (isDaily && skipDailyResetRef.current) {
-      skipDailyResetRef.current = false;
+    if (isChallenge && isFirstConfig && savedDaily) {
       setSelected(config.sounds[0]);
       return;
     }
@@ -272,18 +318,19 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
     setFinalResultShown(false);
     setAttemptFeedback(null);
     resetPeeks();
-  }, [config, history, resetPeeks, isDaily]);
+  }, [config, history, resetPeeks, isChallenge, savedDaily]);
   // Sync loop mode to the level: L1 one-shot; L2–L3 off until the player toggles; L4+ on.
   useEffect(() => {
-    if (isDaily) return;
+    if (isChallenge) return;
     setLoopPlayback(defaultLoopPlayback(config.level));
-  }, [config.level, isDaily]);
-  // Persist daily progress so menu → daily resumes free play after official tries.
+  }, [config.level, isChallenge]);
+  // Persist challenge progress so menu → daily/personal resumes free play after
+  // the official tries. Each slot writes its own key, so the two never collide.
   useEffect(() => {
-    if (!isDaily) return;
+    if (!slot) return;
     // Wait for bestResult hydration so we don't clobber a stored best on first paint.
     if (savedDaily?.bestPlayer && !bestHydratedRef.current) return;
-    saveDailyProgress({
+    saveChallengeProgress(slot, {
       player,
       attemptsUsed,
       finalResultShown,
@@ -294,7 +341,7 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
       steps: config.steps,
     });
   }, [
-    isDaily,
+    slot,
     player,
     attemptsUsed,
     finalResultShown,
@@ -457,31 +504,41 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
   const begin = useCallback(() => {
     void audioEngine.resume();
     setPhase("building");
-    if (!isDaily) {
+    if (!isChallenge) {
       savePracticeProgress({
         level: frontierLevel,
         hasBegun: true,
         completedLevels,
       });
     }
-  }, [isDaily, frontierLevel, completedLevels]);
-  // Returns whether this submit opens the result modal (vs. the inline daily
+  }, [isChallenge, frontierLevel, completedLevels]);
+  // Returns whether this submit opens the result modal (vs. the inline challenge
   // attempt tip) and the accuracy shown — the screen keys the submit
   // celebration off both.
   const check = useCallback((): { opensResult: boolean; accuracy: number } => {
     stop();
     markSubmitted();
     const s = scorePattern(target, player, config.sounds, config.steps);
-    if (!isDaily) {
+    if (!isChallenge) {
       setResultPlayer(player);
       setScore(s);
       setPhase("result");
       return { opensResult: true, accuracy: s.accuracy };
     }
-    // Daily: track best attempt. Early perfect opens the full result once (Share).
-    // After 3 official tries, every submit reopens the comparison modal (Remix).
+    // Challenge: track best attempt. Early perfect opens the full result once
+    // (Share). After 3 official tries, every submit reopens the comparison modal.
     const used = attemptsUsed + 1;
     setAttemptsUsed(used);
+    // Streak counts only within the 3 official tries — post-result free play can
+    // be resubmitted without limit, which would make a 90%+ day trivial to farm.
+    // Fires on every official try (not just the last) so a strong first attempt
+    // banks the day even if the player keeps tinkering; recordDailyResult is
+    // idempotent per calendar day, so the extra calls are harmless.
+    //
+    // Daily only: the streak is about the shared puzzle, and the Personal
+    // Challenge is a second gradeable beat on the same day — counting it too
+    // would let one day bank the streak twice.
+    if (isDaily && used <= DAILY_MAX_TRIES) recordDailyResult(s.accuracy);
     const prevBest = bestResultRef.current;
     const best =
       !prevBest || s.accuracy > prevBest.score.accuracy
@@ -515,7 +572,7 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
       perCell: s.perCell,
     });
     return { opensResult: false, accuracy: s.accuracy };
-  }, [stop, target, player, config, isDaily, attemptsUsed]);
+  }, [stop, target, player, config, isChallenge, isDaily, attemptsUsed]);
   const dismissAttemptFeedback = useCallback(() => setAttemptFeedback(null), []);
   const clear = useCallback(() => {
     stop();
@@ -532,8 +589,8 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
     // Retry keeps the grid so players can tweak and resubmit rather than
     // rebuild from scratch. Use the explicit "clear" action to wipe the board.
   }, [stop, resetPeeks]);
-  /** Daily: leave the result modal and keep editing today's grid (post-submit free play). */
-  const continueDaily = useCallback(() => {
+  /** Challenge: leave the result modal and keep editing today's grid (post-submit free play). */
+  const continueChallenge = useCallback(() => {
     stop();
     setScore(null);
     setPhase("building");
@@ -557,20 +614,20 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
   }, [stop, completedLevels, level, frontierLevel]);
   const selectLevel = useCallback(
     (n: number) => {
-      if (isDaily) return;
+      if (isChallenge) return;
       if (!isPracticeLevelUnlocked(n, completedLevels) || n === level) return;
       stop();
       setScore(null);
       setLevel(n);
       setPhase("building");
     },
-    [isDaily, completedLevels, level, stop]
+    [isChallenge, completedLevels, level, stop]
   );
   // Guided "How to play" tour: jump to the requested level and start building,
   // regardless of saved progress. Unlike selectLevel this has no n===level guard.
   const startTutorial = useCallback(
     (tutorialLevel = 1) => {
-      if (isDaily) return;
+      if (isChallenge) return;
       stop();
       setScore(null);
       resetPeeks();
@@ -578,11 +635,11 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
       setLevel(tutorialLevel);
       setPhase("building");
     },
-    [isDaily, stop, resetPeeks]
+    [isChallenge, stop, resetPeeks]
   );
   // Another tab may advance practice progress — refresh unlock highlights only.
   useEffect(() => {
-    if (isDaily) return;
+    if (isChallenge) return;
     const onStorage = (e: StorageEvent) => {
       if (e.key !== PRACTICE_PROGRESS_STORAGE_KEY) return;
       const saved = loadPracticeProgress();
@@ -591,13 +648,14 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
     };
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
-  }, [isDaily]);
-  // Cross-tab daily sync: another tab may submit or edit today's grid.
+  }, [isChallenge]);
+  // Cross-tab challenge sync: another tab may submit or edit today's grid. Keyed
+  // to this run's slot, so a personal-tab edit never overwrites a daily tab.
   useEffect(() => {
-    if (!isDaily) return;
+    if (!slot) return;
     const onStorage = (e: StorageEvent) => {
-      if (e.key !== DAILY_PROGRESS_STORAGE_KEY) return;
-      const saved = loadDailyProgress(config.sounds, config.steps);
+      if (e.key !== challengeProgressKey(slot)) return;
+      const saved = loadChallengeProgress(slot, config.sounds, config.steps);
       if (!saved) return;
       // Another tab's edits arrive here; undoing across them would clobber work
       // this tab never saw.
@@ -619,7 +677,7 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
     };
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
-  }, [isDaily, config.sounds, config.steps, history, target]);
+  }, [slot, config.sounds, config.steps, history, target]);
   // Tidy up the scheduler if the component tree unmounts mid-loop.
   useEffect(() => () => seqRef.current?.stop(), []);
   // iPhone lock/unlock: resync the look-ahead scheduler when audio wakes.
@@ -633,8 +691,12 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
     frontierLevel,
     completedLevels,
     config,
+    /** Challenge/practice seed — result-screen beat ratings email this for recreate. */
+    seed,
     phase,
     isDaily,
+    isPersonal,
+    isChallenge,
     target,
     melody,
     player,
@@ -673,7 +735,7 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
       dismissAttemptFeedback,
       clear,
       retry,
-      continueDaily,
+      continueChallenge,
       nextLevel,
       selectLevel,
       startTutorial,

@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CellResult, SoundId } from "../types";
 import type { Puzzle as PuzzleDescriptor } from "../hooks/useGame";
+import type { CellRef } from "../game/patternEdit";
 import { useGame, DAILY_MAX_TRIES } from "../hooks/useGame";
 import { useClearAnimation } from "../hooks/useClearAnimation";
 import { useMobileLayout } from "../hooks/useMobileLayout";
 import { usePhoneGridLayout, type PhoneGridLayout } from "../hooks/usePhoneGridLayout";
 import { encodeRemix } from "../game/share";
+import { challengeStarted } from "../game/dailyProgress";
 import { barSlotsFor } from "../game/grid";
 import { SOUNDS } from "../game/sounds";
 import { ClearBurst } from "./ClearBurst";
@@ -30,6 +32,10 @@ interface PuzzleProps {
   onHome: () => void;
   /** Daily post-exhaustion: navigate to sandbox with an encoded remix payload. */
   onRemix?: (code: string) => void;
+  /** Daily/personal: move between the two challenge puzzles (header switch + CTA). */
+  onSwitchChallenge?: (to: "daily" | "personal") => void;
+  /** Personal only: the result screen hands off to Beat Battle. */
+  onGoVersus?: () => void;
   /** Launch the guided "How to play" tutorial (navigates to practice). */
   onStartTutorial?: (level?: number) => void;
   /** Bumps each time the tutorial is requested — practice mount starts the guided tour. */
@@ -53,6 +59,8 @@ export function Puzzle({
   puzzle,
   onHome,
   onRemix,
+  onSwitchChallenge,
+  onGoVersus,
   onStartTutorial,
   tutorialNonce,
   tutorialLevel = 1,
@@ -84,8 +92,12 @@ export function Puzzle({
   const lastNonceRef = useRef<number>();
   const {
     config,
+    seed,
     phase,
     isDaily,
+    isPersonal,
+    isChallenge,
+    finalResultShown,
     completedLevels,
     player,
     target,
@@ -110,16 +122,23 @@ export function Puzzle({
   const isMobile = useMobileLayout();
   const { mode: phoneGridLayout, setMode: setPhoneGridLayout } = usePhoneGridLayout();
   // Layout toggle is taught on L4: hidden on L1–L3 (those levels always use the
-  // scrollable one-row bar on phone), shown from L4 and on the daily.
+  // scrollable one-row bar on phone), shown from L4 and on the challenge puzzles.
   const showPhoneGridToggle =
     isMobile &&
     barSlotsFor(config.steps) >= 16 &&
-    (isDaily || config.level >= 4);
+    (isChallenge || config.level >= 4);
   // How-to L1–L2: no Your kit panel — placement is per grid row; isolation (and the
   // palette that teaches it) arrives on L3 with canPeek.
-  const showKitPalette = isDaily || config.level >= 3;
+  const showKitPalette = isChallenge || config.level >= 3;
   // Phone: How to play lives in the build row (above transport), same as Daily.
-  const helpInBuildRow = isDaily || isMobile;
+  const helpInBuildRow = isChallenge || isMobile;
+  // The Personal Challenge unlocks the moment the daily's final result fires, so
+  // finalResultShown is a live signal here — no storage polling needed. On the
+  // personal screen it's unlocked by definition (App gates the route).
+  const personalUnlocked = isPersonal || finalResultShown;
+  // Pulse the switch until they've opened the Personal Challenge once today.
+  // Switching remounts this screen, so a mount-time read is always current.
+  const [personalVisited] = useState(() => challengeStarted("personal"));
 
   // Loop anchor: orange column on step 0 only while hearing the reference beat.
   const gridPlayhead =
@@ -175,6 +194,15 @@ export function Puzzle({
     () => actions.undo(spawnCellsFall),
     [actions.undo, spawnCellsFall]
   );
+  // Delete on a marquee block: the selection tumbles off as one staggered burst
+  // rather than blinking out — same move as toggling each of its cells off.
+  const handleClearCells = useCallback(
+    (cells: CellRef[]) => {
+      spawnCellsFall(cells);
+      actions.clearCells(cells);
+    },
+    [actions.clearCells, spawnCellsFall]
+  );
 
   // Launch the guided tutorial when How to play is pressed (App bumps the nonce).
   useEffect(() => {
@@ -229,10 +257,13 @@ export function Puzzle({
     phase === "building" &&
     config.level === guidedLevel;
   const tourOpen = showHowToPlay || guidedTourOpen;
-  // L1–L3: always the horizontal scroll bar (never auto-wrap 8+8). Phone always;
-  // how-to also forces it on wider viewports so landscape/tablet match. Feature:
-  // early how-to teaches one timeline before L4 introduces the layout toggle.
+  // Practice L1–L3: always the horizontal scroll bar (never auto-wrap 8+8). Phone
+  // always; how-to also forces it on wider viewports so landscape/tablet match.
+  // Feature: early how-to teaches one timeline before L4 introduces the layout
+  // toggle. Daily/personal use `level: 0` as a sentinel — require >= 1 so that
+  // sentinel doesn't pin their toggle to scroll (challenge puzzles show it).
   const forceEarlyScroll =
+    config.level >= 1 &&
     config.level <= 3 &&
     barSlotsFor(config.steps) >= 16 &&
     (isMobile || guidedTourOpen || tourOpen);
@@ -247,7 +278,7 @@ export function Puzzle({
   const blockCheck = showHowToPlay || guidedTourOpen;
 
   const launchHowToPlay = useCallback(() => {
-    if (isDaily) {
+    if (isChallenge) {
       onStartTutorial?.();
       return;
     }
@@ -259,7 +290,7 @@ export function Puzzle({
       setTourStartAtFocus(false);
       setShowHowToPlay(true);
     }
-  }, [isDaily, onStartTutorial, config.level, actions]);
+  }, [isChallenge, onStartTutorial, config.level, actions]);
 
   // From the daily feedback tooltip: jump straight to the "Focus a layer" step.
   const openHowToPlayAtFocus = useCallback(() => {
@@ -335,6 +366,25 @@ export function Puzzle({
     onRemix(code);
   }, [onRemix, resultPlayer, config.genre, config.steps, config.bpm]);
 
+  // Where the result card points next: the daily hands off to the Personal
+  // Challenge it just unlocked, the personal hands off to multiplayer. The daily
+  // needs no unlock check — its result modal only ever opens once the puzzle is
+  // finished, which is the unlock itself.
+  const nextStep = useMemo(() => {
+    if (isPersonal) {
+      return onGoVersus
+        ? { label: "Beat Battle ▸", onGo: onGoVersus }
+        : undefined;
+    }
+    if (isDaily && onSwitchChallenge) {
+      return {
+        label: "Personal Challenge",
+        onGo: () => onSwitchChallenge("personal"),
+      };
+    }
+    return undefined;
+  }, [isPersonal, isDaily, onGoVersus, onSwitchChallenge]);
+
   // Tour must not overlap the result screen (e.g. if Check was clicked mid-tour).
   useEffect(() => {
     if (phase === "result") setShowHowToPlay(false);
@@ -356,7 +406,7 @@ export function Puzzle({
   }, [attemptFeedback]);
   const [dailyRowResults, setDailyRowResults] = useState<CellResult[]>();
   useEffect(() => {
-    if (!isDaily) return;
+    if (!isChallenge) return;
     if (attemptFeedback) {
       setDailyRowResults(attemptFeedback.perCell);
     } else if (phase === "result" && score) {
@@ -364,22 +414,32 @@ export function Puzzle({
       // edits, Clear, and tip dismissal until Check supplies a replacement score.
       setDailyRowResults(score.perCell);
     }
-  }, [isDaily, attemptFeedback, phase, score]);
+  }, [isChallenge, attemptFeedback, phase, score]);
 
   return (
     <>
       <Header
-        mode={isDaily ? "daily" : "practice"}
+        mode={isPersonal ? "personal" : isDaily ? "daily" : "practice"}
         onHome={onHome}
         onHowToPlay={
-          isDaily || helpInBuildRow ? undefined : launchHowToPlay
+          isChallenge || helpInBuildRow ? undefined : launchHowToPlay
         }
         levelSelect={
-          !isDaily && phase !== "result"
+          !isChallenge && phase !== "result"
             ? {
                 currentLevel: config.level,
                 completedLevels,
                 onSelect: actions.selectLevel,
+              }
+            : null
+        }
+        challengeSwitch={
+          isChallenge && personalUnlocked && onSwitchChallenge
+            ? {
+                current: isPersonal ? "personal" : "daily",
+                onSwitch: () =>
+                  onSwitchChallenge(isPersonal ? "daily" : "personal"),
+                pulse: !isPersonal && !personalVisited,
               }
             : null
         }
@@ -402,6 +462,14 @@ export function Puzzle({
                 >
                   How to play
                 </button>
+                {/* Personal Challenge feature: unique daily beat + no streak
+                    credit, sharing the How to play row. */}
+                {isPersonal && (
+                  <p className="personal-challenge-note">
+                    A new beat every day, unique to you. It doesn&apos;t count
+                    toward your streak.
+                  </p>
+                )}
               </div>
             ) : (
               <>
@@ -422,14 +490,14 @@ export function Puzzle({
               onStop={actions.stop}
               onCheck={handleCheck}
               dailyTries={
-                isDaily
+                isChallenge
                   ? { remaining: triesRemaining, max: DAILY_MAX_TRIES }
                   : undefined
               }
             />
           </div>
 
-          {isDaily && shownFeedback && (
+          {isChallenge && shownFeedback && (
             <div className={`attempt-tip attempt-tip--${tipState}`} role="status">
               <span className="attempt-tip__text">
                 {shownFeedback.accuracy}% match
@@ -494,7 +562,7 @@ export function Puzzle({
                 <span className="grid-note">{gridResolutionLabel(config.steps)}</span>
               </div>
               <div className="panel__head-right">
-                {isDaily && (
+                {isChallenge && (
                   <span className="build-prompt__tries">
                     {triesRemaining} of {DAILY_MAX_TRIES} tries left
                   </span>
@@ -551,12 +619,12 @@ export function Puzzle({
                 // The how-to tour owns the grid while it runs, so it wins here.
                 selectable={phase !== "result" && !tourBlocksGridPlacement}
                 onStampCells={actions.stampCells}
-                onClearCells={actions.clearCells}
+                onClearCells={handleClearCells}
                 onUndo={handleUndo}
                 onSoundPreview={phase === "result" ? undefined : handleSoundPreview}
                 readOnly={phase === "result" || tourBlocksGridPlacement}
                 cellResults={phase === "result" && score ? score.perCell : undefined}
-                rowResults={isDaily ? dailyRowResults : undefined}
+                rowResults={isChallenge ? dailyRowResults : undefined}
               />
             </GridWrap>
           </div>
@@ -632,15 +700,17 @@ export function Puzzle({
           level={config.level}
           score={score}
           config={config}
+          seed={seed}
           target={target}
           player={resultPlayer}
           melody={melody}
-          daily={isDaily}
-          onRetry={isDaily ? actions.continueDaily : actions.retry}
+          challenge={isPersonal ? "personal" : isDaily ? "daily" : undefined}
+          nextStep={nextStep}
+          onRetry={isChallenge ? actions.continueChallenge : actions.retry}
           onNext={actions.nextLevel}
           onHome={onHome}
-          onGoDaily={!isDaily ? onGoDaily : undefined}
-          onRemix={isDaily && onRemix ? handleRemix : undefined}
+          onGoDaily={!isChallenge ? onGoDaily : undefined}
+          onRemix={isChallenge && onRemix ? handleRemix : undefined}
           submittedPhoneLayout={submittedPhoneLayout}
         />
       )}

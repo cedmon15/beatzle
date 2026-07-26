@@ -4,11 +4,17 @@ import { startPracticeBuilding, expectBuildingGrid } from "./helpers";
 // Mobile layout audit: programmatic checks for step-grid regressions (label/cell
 // overlap, row alignment, horizontal overflow). Runs on the phone project only.
 test.describe("mobile step grid audit", () => {
-  test.beforeEach(({ }, testInfo) => {
+  // Reduced motion is not cosmetic here: the load-time swipe hint animates the
+  // scroll row's scrollLeft 600ms after it enters scroll mode (Grid.tsx
+  // scheduleSwipeHint), and a cell tap that lands mid-bounce slides out from
+  // under the pointer and never toggles. prefersReducedMotion() short-circuits
+  // the hint, same as every bench-*.spec.ts does.
+  test.beforeEach(async ({ page }, testInfo) => {
     test.skip(
       testInfo.project.name !== "phone",
       "phone-only layout audit",
     );
+    await page.emulateMedia({ reducedMotion: "reduce" });
   });
 
   async function openPracticeGrid(page: import("@playwright/test").Page) {

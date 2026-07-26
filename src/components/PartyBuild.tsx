@@ -97,6 +97,15 @@ export function PartyBuild({
     },
     [pattern, spawnCellFall, onToggle]
   );
+  // Delete on a marquee block: the selection tumbles off as one staggered burst
+  // rather than blinking out — same move as toggling each of its cells off.
+  const handleClearCells = useCallback(
+    (cells: CellRef[]) => {
+      spawnCellsFall(cells);
+      onClearCells(cells);
+    },
+    [onClearCells, spawnCellsFall]
+  );
 
   return (
     <>
@@ -193,7 +202,7 @@ export function PartyBuild({
             // Desktop marquee: select a block, drag it to move it, Ctrl+V to repeat it.
             selectable
             onStampCells={onStampCells}
-            onClearCells={onClearCells}
+            onClearCells={handleClearCells}
             onUndo={handleUndo}
             onToggle={handleToggle}
             onSoundPreview={onAudition}

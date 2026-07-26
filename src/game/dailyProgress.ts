@@ -1,17 +1,27 @@
-// Daily puzzle progress in localStorage. useGame hydrates today's grid, tries,
-// best score, and peek budget on mount so returning players resume free play.
+// Challenge progress in localStorage. useGame hydrates today's grid, tries, best
+// score, and peek budget on mount so returning players resume free play.
+//
+// Two puzzles share this format and this module, one save slot each: the shared
+// date-seeded "daily", and the per-device "personal" bonus puzzle it unlocks. Both
+// self-invalidate at local midnight, so the slots never need explicit clearing.
 
 import type { Pattern, Score, SoundId } from "../types";
 import { ALL_SOUND_IDS } from "./sounds";
 
-const STORAGE_KEY = "groovle-daily-progress";
+/** Which puzzle a save slot belongs to. */
+export type ChallengeSlot = "daily" | "personal";
+
+const STORAGE_KEYS: Record<ChallengeSlot, string> = {
+  daily: "groovle-daily-progress",
+  personal: "groovle-personal-progress",
+};
 
 /** Calendar key matching dailySeed in rng.ts — one save slot per puzzle day. */
 export function dailyDateKey(date = new Date()): string {
   return `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`;
 }
 
-export type DailyProgress = {
+export type ChallengeProgress = {
   dateKey: string;
   player: Pattern;
   attemptsUsed: number;
@@ -70,10 +80,13 @@ function sanitizeSounds(raw: unknown): SoundId[] {
 }
 
 function normalizeProgress(
-  parsed: Partial<DailyProgress> & { playerRows?: unknown; bestPlayerRows?: unknown },
+  parsed: Partial<ChallengeProgress> & {
+    playerRows?: unknown;
+    bestPlayerRows?: unknown;
+  },
   sounds: SoundId[],
   steps: number
-): DailyProgress | null {
+): ChallengeProgress | null {
   const dateKey =
     typeof parsed.dateKey === "string" && parsed.dateKey.length > 0
       ? parsed.dateKey
@@ -122,7 +135,7 @@ function normalizeProgress(
   };
 }
 
-export type DailyProgressSave = {
+export type ChallengeProgressSave = {
   player: Pattern;
   attemptsUsed: number;
   finalResultShown: boolean;
@@ -133,24 +146,22 @@ export type DailyProgressSave = {
   steps: number;
 };
 
-/** Read today's daily save; null if missing, corrupt, or from another day. */
-export function loadDailyProgress(
+/** Read today's save for one slot; null if missing, corrupt, or from another day. */
+export function loadChallengeProgress(
+  slot: ChallengeSlot,
   sounds: SoundId[],
   steps: number
-): DailyProgress | null {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return null;
-    const parsed: unknown = JSON.parse(raw);
-    if (typeof parsed !== "object" || parsed === null) return null;
-    return normalizeProgress(parsed as Partial<DailyProgress>, sounds, steps);
-  } catch {
-    return null;
-  }
+): ChallengeProgress | null {
+  const parsed = readSlot(slot);
+  if (!parsed) return null;
+  return normalizeProgress(parsed as Partial<ChallengeProgress>, sounds, steps);
 }
 
-/** Persist daily progress; no-ops if storage is unavailable. */
-export function saveDailyProgress(data: DailyProgressSave): void {
+/** Persist one slot's progress; no-ops if storage is unavailable. */
+export function saveChallengeProgress(
+  slot: ChallengeSlot,
+  data: ChallengeProgressSave
+): void {
   try {
     const payload = {
       dateKey: dailyDateKey(),
@@ -166,11 +177,55 @@ export function saveDailyProgress(data: DailyProgressSave): void {
       bestExtra: data.bestScore?.extra ?? 0,
       peekedSounds: [...data.peekedSounds],
     };
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+    localStorage.setItem(STORAGE_KEYS[slot], JSON.stringify(payload));
   } catch {
     // Progress simply won't stick for this session — game still plays normally.
   }
 }
 
-/** Storage key — useGame may listen for cross-tab updates on this key. */
-export const DAILY_PROGRESS_STORAGE_KEY = STORAGE_KEY;
+/** Raw parse of a slot, no kit needed — backs the two flag readers below. */
+function readSlot(slot: ChallengeSlot): Record<string, unknown> | null {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS[slot]);
+    if (!raw) return null;
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== "object" || parsed === null) return null;
+    return parsed as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Has today's daily produced its final result? This is the Personal Challenge's
+ * unlock gate, and it's exact: useGame only opens the daily result modal once
+ * tries are exhausted or an early perfect lands, and both set finalResultShown.
+ * Deliberately kit-free so callers (App's route guard) can ask without building
+ * today's config first.
+ */
+export function dailyComplete(date = new Date()): boolean {
+  const parsed = readSlot("daily");
+  return (
+    !!parsed &&
+    parsed.dateKey === dailyDateKey(date) &&
+    parsed.finalResultShown === true
+  );
+}
+
+/**
+ * Has this slot been opened today? A record is written on mount, so for the
+ * personal slot this answers "have they visited the Personal Challenge" — which
+ * is what stops the header switch pulsing after the first visit.
+ */
+export function challengeStarted(
+  slot: ChallengeSlot,
+  date = new Date()
+): boolean {
+  const parsed = readSlot(slot);
+  return !!parsed && parsed.dateKey === dailyDateKey(date);
+}
+
+/** Storage key for a slot — useGame listens for cross-tab updates on it. */
+export function challengeProgressKey(slot: ChallengeSlot): string {
+  return STORAGE_KEYS[slot];
+}

@@ -19,7 +19,13 @@ import {
   VERSUS_DEFAULT_BPM,
   VERSUS_MELODY_GENRE,
 } from "../game/versusTypes";
-import { PARTY_MIN_PLAYERS, type RedactedPartyRoom } from "../game/partyTypes";
+import {
+  PARTY_MIN_PLAYERS,
+  TELEPHONE_MAX_LISTENS,
+  TELEPHONE_REVEAL_ORIGIN,
+  type RedactedPartyRoom,
+  type TelephoneBeat,
+} from "../game/partyTypes";
 import { ALL_SOUND_IDS } from "../game/soundIds";
 import {
   buildPartyDraftState,
@@ -30,7 +36,7 @@ import { pickVersusKit } from "../game/versusKit";
 import { ApiError, getClockOffset } from "../lib/versusApi";
 import {
   isLocalPartyRoomId,
-  makeLocalPartyResult,
+  makeLocalPartyRoom,
 } from "../lib/partyLocalMock";
 import {
   createParty as apiCreateParty,
@@ -60,10 +66,17 @@ export type PartyScreen =
   | "voting"
   | "result"
   | "abandoned"
-  | "error";
+  | "error"
+  // Telephone
+  | "telephoneTurn"
+  | "telephoneWait"
+  | "telephoneReveal";
 
-/** Which loop is audible: my working grid, or a revealed beat by seat index. */
-export type PartyPlaying = "mine" | number | null;
+/**
+ * Which loop is audible: my working grid, a revealed beat by seat index, or —
+ * in telephone — the beat I'm copying / the chain's original.
+ */
+export type PartyPlaying = "mine" | "heard" | "origin" | number | null;
 
 const gridKey = (roomId: string) => `groovle-party-grid-${roomId}`;
 const bpmKey = (roomId: string) => `groovle-party-bpm-${roomId}`;
@@ -91,6 +104,19 @@ function saveLocalBpm(roomId: string, bpm: number): void {
 function emptyPattern(kit: SoundId[], steps: number): Pattern {
   const p: Pattern = {};
   for (const id of kit) p[id] = new Array(steps).fill(false);
+  return p;
+}
+
+/**
+ * versusCodec is strict — it wants every kit lane at the exact step length. A
+ * telephone grid only holds the rows the player chose to add, so pad the rest
+ * with silence before encoding.
+ */
+function padToKit(pattern: Pattern, kit: SoundId[], steps: number): Pattern {
+  const p: Pattern = {};
+  for (const id of kit) {
+    p[id] = pattern[id]?.slice() ?? new Array(steps).fill(false);
+  }
   return p;
 }
 function loadLocalGrid(roomId: string, kit: SoundId[], steps: number): Pattern | null {
@@ -459,11 +485,39 @@ export function useParty(roomId: string | undefined) {
   const you = room?.you ?? null;
   const me = you !== null ? room?.players[you] : undefined;
 
+  // ---------- telephone ----------
+
+  const isTelephone = room?.gameMode === "telephone";
+  const tele = room?.telephone;
+  /** The seat whose turn is live (telephone build phase only). */
+  const activeSeat =
+    isTelephone && room?.phase === "build"
+      ? (tele?.order[tele.turnIndex] ?? null)
+      : null;
+  const myTurn = activeSeat !== null && activeSeat === you;
+  const myLink = myTurn ? tele?.links[tele.turnIndex] : undefined;
+  const listensLeft = myLink
+    ? Math.max(0, TELEPHONE_MAX_LISTENS - myLink.listens)
+    : 0;
+
   const kit: SoundId[] = useMemo(() => {
     if (!room || you === null) return [];
+    // Telephone hands out a per-turn kit (real lanes + decoys) on the link, not
+    // on the player record — and only while it's actually your turn.
+    if (room.gameMode === "telephone") return myLink?.kit ?? [];
     // Draft/random kits ride on the player record; shared mode uses room.kit.
     return me?.kit ?? room.kit ?? [];
-  }, [room, you, me?.kit]);
+  }, [room, you, me?.kit, myLink?.kit]);
+
+  /**
+   * Telephone grids start empty and grow a lane at a time as the player taps
+   * kit chips — the Reveal Lab interaction, so a kit full of decoys doesn't
+   * land as a wall of rows to rule out. Tournament grids always show every lane.
+   */
+  const [telephoneRows, setTelephoneRows] = useState<SoundId[]>([]);
+  const telephoneRowsRef = useRef(telephoneRows);
+  telephoneRowsRef.current = telephoneRows;
+  const gridRows = isTelephone ? telephoneRows : kit;
 
   const melody = useMemo(
     () => (room ? makeMelody(VERSUS_MELODY_GENRE, room.steps, room.seed) : undefined),
@@ -479,15 +533,29 @@ export function useParty(roomId: string | undefined) {
         seqRef.current.updatePattern(next);
       }
       setPattern(next);
-      if (roomId && room) saveLocalGrid(roomId, next, kit, room.steps);
+      // Telephone: undo can resurrect a lane a chip-remove dropped — put the
+      // row back on the grid so the restored hits are visible and editable.
+      if (isTelephone && kit.length > 0) {
+        const rows = telephoneRowsRef.current;
+        if (kit.some((id) => next[id] != null && !rows.includes(id))) {
+          const nextRows = kit.filter(
+            (id) => rows.includes(id) || next[id] != null
+          );
+          telephoneRowsRef.current = nextRows;
+          setTelephoneRows(nextRows);
+        }
+      }
+      if (roomId && room) {
+        saveLocalGrid(roomId, padToKit(next, kit, room.steps), kit, room.steps);
+      }
     },
-    [kit, room, roomId]
+    [isTelephone, kit, room, roomId]
   );
 
   const history = usePatternHistory({
     read: () => patternRef.current,
     apply: applyPattern,
-    sounds: kit,
+    sounds: gridRows,
     steps: room?.steps ?? 0,
   });
 
@@ -513,7 +581,7 @@ export function useParty(roomId: string | undefined) {
   const local = isLocalPartyRoomId(roomId);
   useEffect(() => {
     if (!isLocalPartyRoomId(roomId) || roomRef.current) return;
-    setRoom(makeLocalPartyResult(roomId));
+    setRoom(makeLocalPartyRoom(roomId));
   }, [roomId]);
 
   // Phase-adaptive cadence (see useVersus): the lobby is a waiting room, so it
@@ -546,12 +614,45 @@ export function useParty(roomId: string | undefined) {
       ? decodeVersusPattern(room.myPattern, kit, room.steps)
       : null;
     const fromLocal = loadLocalGrid(roomId, kit, room.steps);
-    const initial = fromServer ?? fromLocal ?? emptyPattern(kit, room.steps);
+    // Telephone opens on a blank grid — the player adds lanes as they decide
+    // what they heard — so there is no all-lanes fallback here.
+    const blank = isTelephone ? {} : emptyPattern(kit, room.steps);
+    const initial = fromServer ?? fromLocal ?? blank;
     patternRef.current = initial;
     setPattern(initial);
+    if (isTelephone) {
+      // Restore only lanes that actually fire. A saved grid is padded to the
+      // whole kit for the codec, so "lane is present" would put every decoy row
+      // back on a rejoin — handing the player the answer they were narrowing to.
+      const rows = kit.filter((id) => initial[id]?.some(Boolean));
+      telephoneRowsRef.current = rows;
+      setTelephoneRows(rows);
+    }
     // Opening the grid (or rejoining onto one) isn't an edit.
     history.reset();
-  }, [room, roomId, you, kit, history]);
+  }, [room, roomId, you, kit, history, isTelephone]);
+
+  // Each telephone turn is a fresh grid — reset the ready latch when the turn
+  // (or the phase) moves on, or the next player would inherit the last one.
+  const turnCursor = isTelephone
+    ? `${room?.phase}-${tele?.turnIndex ?? -1}`
+    : null;
+  const turnCursorRef = useRef<string | null>(null);
+  useEffect(() => {
+    const prev = turnCursorRef.current;
+    if (prev === turnCursor) return;
+    turnCursorRef.current = turnCursor;
+    // Adopt the first cursor silently. This effect is declared after the
+    // grid-init effect above, so resetting on the null → first-turn transition
+    // would clear the latch that init had just set — and the next render would
+    // re-init from the padded localStorage save, resurrecting every decoy row.
+    if (prev === null || turnCursor === null) return;
+    gridReadyRef.current = false;
+    telephoneRowsRef.current = [];
+    setTelephoneRows([]);
+    patternRef.current = {};
+    setPattern({});
+  }, [turnCursor]);
 
   useEffect(() => {
     if (kit.length > 0 && !kit.includes(selected)) setSelected(kit[0]);
@@ -572,7 +673,9 @@ export function useParty(roomId: string | undefined) {
         ? room.draft?.deadline
         : room?.phase === "voting"
           ? room.tournament?.deadline
-          : undefined;
+          : room?.phase === "reveal"
+            ? room.telephone?.revealDeadline
+            : undefined;
 
   useEffect(() => {
     if (deadline === undefined) return;
@@ -588,7 +691,11 @@ export function useParty(roomId: string | undefined) {
       if (!roomId || !room || you === null) return;
       const submitLayout = layout ?? buildPhoneLayoutRef.current;
       setSubmittedPhoneLayout(submitLayout);
-      const code = encodeVersusPattern(patternRef.current, kit, room.steps);
+      const code = encodeVersusPattern(
+        padToKit(patternRef.current, kit, room.steps),
+        kit,
+        room.steps
+      );
       setBusy(true);
       try {
         const res = await partyAction(roomId, token, {
@@ -612,16 +719,34 @@ export function useParty(roomId: string | undefined) {
     [roomId, room, you, kit, token]
   );
 
+  // One shot per build — but telephone runs a build per turn, so the latch has
+  // to clear when the turn does or only the first player would ever auto-submit.
+  useEffect(() => {
+    autoSubmitRef.current = false;
+  }, [turnCursor]);
+
   useEffect(() => {
     if (!room || room.phase !== "build" || you === null) return;
-    if (me?.submitted || autoSubmitRef.current) return;
+    // Telephone: only the player on the clock has anything to submit.
+    if (isTelephone && !myTurn) return;
+    const alreadyIn = isTelephone ? myLink?.submitted : me?.submitted;
+    if (alreadyIn || autoSubmitRef.current) return;
     if (msLeft !== null && msLeft <= 0) {
       autoSubmitRef.current = true;
       void submit().catch(() => {
         /* server grace / forfeit resolves it */
       });
     }
-  }, [msLeft, room, you, me?.submitted, submit]);
+  }, [
+    msLeft,
+    room,
+    you,
+    me?.submitted,
+    submit,
+    isTelephone,
+    myTurn,
+    myLink?.submitted,
+  ]);
 
   // ---------- playback ----------
 
@@ -635,14 +760,21 @@ export function useParty(roomId: string | undefined) {
   // lands, or the timer expires), so an audition left running would keep looping
   // the previous heat's beat over the new one. Silence playback whenever the
   // heat we're looking at changes, and on the way out of voting.
+  // The same hazard applies to the telephone reveal, which advances on the
+  // host's Next (or its backstop timer) while a beat may be auditioning.
   const heatCursor =
-    room?.phase === "voting" ? `heat-${room.tournament?.heatIndex ?? 0}` : room?.phase;
+    room?.phase === "voting"
+      ? `heat-${room.tournament?.heatIndex ?? 0}`
+      : room?.phase === "reveal"
+        ? `reveal-${room.telephone?.revealIndex ?? TELEPHONE_REVEAL_ORIGIN}`
+        : room?.phase;
   const heatCursorRef = useRef(heatCursor);
   useEffect(() => {
     if (heatCursorRef.current === heatCursor) return;
-    const wasVoting = String(heatCursorRef.current ?? "").startsWith("heat-");
+    const prev = String(heatCursorRef.current ?? "");
+    const wasStepped = prev.startsWith("heat-") || prev.startsWith("reveal-");
     heatCursorRef.current = heatCursor;
-    if (wasVoting) stopPlayback();
+    if (wasStepped) stopPlayback();
   }, [heatCursor, stopPlayback]);
 
   const playMine = useCallback(async () => {
@@ -673,6 +805,37 @@ export function useParty(roomId: string | undefined) {
     [room]
   );
 
+  /** Decode a telephone beat payload (the heard beat, or the chain's original). */
+  const decodeTelephoneBeat = useCallback(
+    (beat: TelephoneBeat | undefined): Pattern | null => {
+      if (!room || !beat) return null;
+      return decodeVersusPattern(beat.pattern, beat.kit, room.steps);
+    },
+    [room]
+  );
+
+  /** The beat this player is copying — server sends it only on your own turn. */
+  const heardBeat = useMemo(
+    () => decodeTelephoneBeat(tele?.hearing),
+    [decodeTelephoneBeat, tele?.hearing]
+  );
+  /** The generated beat that started the chain; withheld until the reveal. */
+  const originBeat = useMemo(
+    () => decodeTelephoneBeat(tele?.origin),
+    [decodeTelephoneBeat, tele?.origin]
+  );
+
+  /** One seat's telephone recreation, decoded with the kit they were shown. */
+  const linkBeat = useCallback(
+    (index: number): { pattern: Pattern; kit: SoundId[] } | null => {
+      const link = tele?.links[index];
+      if (!room || !link?.pattern || !link.kit) return null;
+      const decoded = decodeVersusPattern(link.pattern, link.kit, room.steps);
+      return decoded ? { pattern: decoded, kit: link.kit } : null;
+    },
+    [room, tele?.links]
+  );
+
   const playBeat = useCallback(
     async (seat: number) => {
       if (!room) return;
@@ -691,10 +854,69 @@ export function useParty(roomId: string | undefined) {
     [room, revealedBeat, melody]
   );
 
+  /** Play a telephone beat. Tempo is the room's — it's part of what you copy. */
+  const playTelephone = useCallback(
+    async (which: PartyPlaying, pattern: Pattern, loop = true) => {
+      if (!room) return;
+      await audioEngine.resume();
+      seqRef.current?.stop();
+      setPlaying(which);
+      seqRef.current?.start(pattern, room.steps, room.bpm, {
+        loop,
+        onStep: setPlayhead,
+        // One-shot listens must flip the transport back to idle when the bar
+        // ends — otherwise Stop sticks until the player hits it by hand.
+        onDone: loop
+          ? undefined
+          : () => {
+              setPlayhead(-1);
+              setPlaying(null);
+            },
+        melody,
+      });
+    },
+    [room, melody]
+  );
+
+  /**
+   * Spend one of your three plays. Each play is a single pass (not a loop) —
+   * three listens means three full hearings, not three infinite audition starts.
+   * Playback starts immediately and the POST rides along: the server owns the
+   * count (so a refresh can't buy a fourth) but waiting on a round-trip before
+   * hearing would be worse than the rare rejected listen.
+   */
+  const playHeard = useCallback(async () => {
+    if (!roomId || !heardBeat || listensLeft <= 0) return;
+    void partyAction(roomId, token, { action: "listen" })
+      .then((res) => applyServerRoom(res.room))
+      .catch(() => {
+        /* poll loop reconciles the count */
+      });
+    await playTelephone("heard", heardBeat, false);
+  }, [roomId, token, heardBeat, listensLeft, playTelephone, applyServerRoom]);
+
+  const playOrigin = useCallback(async () => {
+    if (!originBeat) return;
+    await playTelephone("origin", originBeat);
+  }, [originBeat, playTelephone]);
+
+  const playLink = useCallback(
+    async (index: number) => {
+      const beat = linkBeat(index);
+      if (!beat) return;
+      await playTelephone(tele?.links[index]?.seat ?? index, beat.pattern);
+    },
+    [linkBeat, playTelephone, tele?.links]
+  );
+
   // ---------- grid editing ----------
 
   /** A submitted beat is frozen, and only the build phase is editable at all. */
-  const canEditGrid = !!room && !!roomId && room.phase === "build" && !me?.submitted;
+  const canEditGrid =
+    !!room &&
+    !!roomId &&
+    room.phase === "build" &&
+    (isTelephone ? myTurn && !myLink?.submitted : !me?.submitted);
 
   const toggleCell = useCallback(
     (sound: SoundId, step: number) => {
@@ -756,6 +978,40 @@ export function useParty(roomId: string | undefined) {
     history.record(patternRef.current);
     applyPattern(emptyPattern(kit, room.steps));
   }, [applyPattern, history, kit, room, roomId]);
+
+  /**
+   * Telephone kit chip: add that lane to the grid, or drop it and its hits.
+   * Rows stay in kit order so the grid never reshuffles as you narrow down.
+   */
+  const toggleKitSound = useCallback(
+    (id: SoundId) => {
+      if (!canEditGrid || !room) return;
+      const rows = telephoneRowsRef.current;
+      if (rows.includes(id)) {
+        if (patternRef.current[id]?.some(Boolean)) {
+          history.record(patternRef.current);
+        }
+        const nextRows = rows.filter((s) => s !== id);
+        telephoneRowsRef.current = nextRows;
+        setTelephoneRows(nextRows);
+        const rest = { ...patternRef.current };
+        delete rest[id];
+        applyPattern(rest);
+        setSelected(nextRows[0] ?? id);
+        return;
+      }
+      const nextRows = kit.filter((s) => s === id || rows.includes(s));
+      telephoneRowsRef.current = nextRows;
+      setTelephoneRows(nextRows);
+      applyPattern({
+        ...patternRef.current,
+        [id]: new Array(room.steps).fill(false),
+      });
+      setSelected(id);
+      void audioEngine.preview(id);
+    },
+    [applyPattern, canEditGrid, history, kit, room]
+  );
 
   const selectSound = useCallback((id: SoundId) => setSelected(id), []);
   const setBpm = useCallback(
@@ -870,6 +1126,12 @@ export function useParty(roomId: string | undefined) {
 
   const forceVote = useCallback(() => void doAction({ action: "forceVote" }), [doAction]);
 
+  /** Telephone: host walks the group on to the next beat in the chain. */
+  const revealNext = useCallback(
+    () => void doAction({ action: "revealNext" }),
+    [doAction]
+  );
+
   const pick = useCallback(
     (sound: SoundId) => {
       void runOptimisticAction(
@@ -981,6 +1243,18 @@ export function useParty(roomId: string | undefined) {
 
   // ---------- screen ----------
 
+  // Telephone branches off before the tournament ladder so the tested
+  // tournament path is untouched.
+  const telephoneScreen: PartyScreen | null = !isTelephone
+    ? null
+    : room?.phase === "build"
+      ? myTurn && !myLink?.submitted
+        ? "telephoneTurn"
+        : "telephoneWait"
+      : room?.phase === "reveal"
+        ? "telephoneReveal"
+        : null;
+
   const screen: PartyScreen = !roomId
     ? "home"
     : error
@@ -989,17 +1263,18 @@ export function useParty(roomId: string | undefined) {
         ? "connecting"
         : room.phase === "lobby"
           ? "lobby"
-          : room.phase === "draft"
-            ? "draft"
-            : room.phase === "build"
-              ? you !== null && !me?.submitted
-                ? "build"
-                : "waiting"
-              : room.phase === "voting"
-                ? "voting"
-                : room.phase === "abandoned"
-                  ? "abandoned"
-                  : "result";
+          : (telephoneScreen ??
+            (room.phase === "draft"
+              ? "draft"
+              : room.phase === "build"
+                ? you !== null && !me?.submitted
+                  ? "build"
+                  : "waiting"
+                : room.phase === "voting"
+                  ? "voting"
+                  : room.phase === "abandoned"
+                    ? "abandoned"
+                    : "result"));
 
   return {
     screen,
@@ -1012,6 +1287,8 @@ export function useParty(roomId: string | undefined) {
     you,
     me,
     kit,
+    /** Lanes actually on the grid — the whole kit, except in telephone. */
+    gridRows,
     pattern,
     selected,
     bpm,
@@ -1021,6 +1298,17 @@ export function useParty(roomId: string | undefined) {
     countdown,
     joinLink,
     revealedBeat,
+    // ---- telephone ----
+    isTelephone,
+    telephone: tele,
+    /** True while this player is the one on the clock. */
+    myTurn,
+    myLink,
+    listensLeft,
+    /** The beat to copy (own turn only) and the chain's original (reveal only). */
+    heardBeat,
+    originBeat,
+    linkBeat,
     actions: {
       create,
       join,
@@ -1043,6 +1331,12 @@ export function useParty(roomId: string | undefined) {
       stopPlayback,
       submit,
       leave,
+      // ---- telephone ----
+      toggleKitSound,
+      playHeard,
+      playOrigin,
+      playLink,
+      revealNext,
     },
   };
 }

@@ -12,6 +12,10 @@ import { PartyDraft } from "./PartyDraft";
 import { PartyBuild } from "./PartyBuild";
 import { PartyVoting } from "./PartyVoting";
 import { PartyResult } from "./PartyResult";
+import { TelephoneTurn } from "./TelephoneTurn";
+import { TelephoneWait } from "./TelephoneWait";
+import { TelephoneReveal } from "./TelephoneReveal";
+import { TelephoneResult } from "./TelephoneResult";
 
 // Top-level Beat Party screen (mode === "party"): one hook drives the whole
 // match; this component switches on the current screen. App keys it by room id,
@@ -50,7 +54,9 @@ export function Party({ roomId, onHome }: PartyProps) {
   const gridNeedsToggle =
     room != null && (wideGrid || (isMobile && barSlotsFor(room.steps) >= 16));
   // Voting locks the step row (no horizontal pan), so the toggle is build-only.
-  const showGridToggle = screen === "build" && gridNeedsToggle;
+  const showGridToggle =
+    (screen === "build" || screen === "telephoneTurn" || screen === "telephoneWait") &&
+    gridNeedsToggle;
   const buildLayout = showGridToggle ? gridLayout : undefined;
 
   useEffect(() => {
@@ -163,6 +169,84 @@ export function Party({ roomId, onHome }: PartyProps) {
           />
         )}
 
+        {screen === "telephoneTurn" && room && (
+          <TelephoneTurn
+            room={room}
+            kit={party.kit}
+            rows={party.gridRows}
+            pattern={party.pattern}
+            selected={party.selected}
+            playhead={party.playhead}
+            playing={party.playing}
+            countdown={party.countdown}
+            listensLeft={party.listensLeft}
+            canHear={party.heardBeat != null}
+            busy={party.busy}
+            turnNumber={(party.telephone?.turnIndex ?? 0) + 1}
+            turnTotal={party.telephone?.order.length ?? room.players.length}
+            phoneLayout={buildLayout}
+            layoutToggle={
+              showGridToggle ? (
+                <GridLayoutToggle
+                  mode={gridLayout}
+                  onToggle={toggleGridLayout}
+                  className="build-prompt__layout-toggle"
+                />
+              ) : undefined
+            }
+            onPlayHeard={() => void actions.playHeard()}
+            onStop={actions.stopPlayback}
+            onToggle={actions.toggleCell}
+            onStampCells={actions.stampCells}
+            onClearCells={actions.clearCells}
+            onUndo={actions.undo}
+            onToggleKitSound={actions.toggleKitSound}
+            onAudition={actions.auditionSound}
+            onClear={actions.clearGrid}
+            onSubmit={() => void actions.submit(buildLayout)}
+          />
+        )}
+
+        {screen === "telephoneWait" && room && (
+          <TelephoneWait
+            room={room}
+            activeName={
+              party.telephone
+                ? (room.players[
+                    party.telephone.order[party.telephone.turnIndex] ?? -1
+                  ]?.name ?? null)
+                : null
+            }
+            turnNumber={(party.telephone?.turnIndex ?? 0) + 1}
+            turnTotal={party.telephone?.order.length ?? room.players.length}
+            countdown={party.countdown}
+            done={
+              party.telephone != null &&
+              you !== null &&
+              party.telephone.order.indexOf(you) < party.telephone.turnIndex
+            }
+            phoneLayout={buildLayout}
+          />
+        )}
+
+        {screen === "telephoneReveal" && room && (
+          <TelephoneReveal
+            room={room}
+            you={you}
+            isHost={you === 0}
+            playing={party.playing}
+            playhead={party.playhead}
+            countdown={party.countdown}
+            busy={party.busy}
+            originBeat={party.originBeat}
+            linkBeat={party.linkBeat}
+            onPlayOrigin={() => void actions.playOrigin()}
+            onPlayLink={(i) => void actions.playLink(i)}
+            onStop={actions.stopPlayback}
+            onNext={actions.revealNext}
+          />
+        )}
+
         {screen === "waiting" && room && (
           <StatusCard
             title={you === null ? "Party in progress" : "Beat locked in ✓"}
@@ -192,7 +276,23 @@ export function Party({ roomId, onHome }: PartyProps) {
           />
         )}
 
-        {screen === "result" && room && (
+        {screen === "result" && room && party.isTelephone && (
+          <TelephoneResult
+            room={room}
+            you={you}
+            playing={party.playing}
+            playhead={party.playhead}
+            originBeat={party.originBeat}
+            linkBeat={party.linkBeat}
+            onPlayOrigin={() => void actions.playOrigin()}
+            onPlayLink={(i) => void actions.playLink(i)}
+            onStop={actions.stopPlayback}
+            onHome={onHome}
+            onNewParty={newParty}
+          />
+        )}
+
+        {screen === "result" && room && !party.isTelephone && (
           <PartyResult
             room={room}
             you={you}

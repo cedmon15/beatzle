@@ -6,7 +6,15 @@ import {
   VERSUS_STEPS,
   type BuildSeconds,
 } from "../src/game/versusTypes.js";
-import type { PartyKitMode } from "../src/game/partyTypes.js";
+import {
+  TELEPHONE_STEPS,
+  TELEPHONE_TURN_SECONDS_OPTIONS,
+  type PartyGameMode,
+  type PartyKitMode,
+  type PartySeconds,
+  type TelephoneTurnSeconds,
+} from "../src/game/partyTypes.js";
+import { buildTelephoneSource } from "../src/game/telephone.js";
 import { fail, isValidToken, ok, sanitizeName } from "./_lib/http.js";
 import { hasRedisEnv } from "./_lib/redis.js";
 import { allowRate, allowRateSampled } from "./_lib/rateLimit.js";
@@ -54,13 +62,26 @@ async function create(req: VercelRequest, res: VercelResponse): Promise<void> {
     fail(res, 400, "Invalid device token");
     return;
   }
+  const gameMode = (body.gameMode ?? "tournament") as PartyGameMode;
+  if (gameMode !== "tournament" && gameMode !== "telephone") {
+    fail(res, 400, "Invalid game mode");
+    return;
+  }
+  const telephone = gameMode === "telephone";
+
   const kitMode = body.kitMode as PartyKitMode;
-  if (kitMode !== "shared" && kitMode !== "randomEach" && kitMode !== "draft") {
+  if (!telephone && kitMode !== "shared" && kitMode !== "randomEach" && kitMode !== "draft") {
     fail(res, 400, "Invalid kit mode");
     return;
   }
-  const buildSeconds = Number(body.buildSeconds) as BuildSeconds;
-  if (!BUILD_SECONDS_OPTIONS.includes(buildSeconds)) {
+
+  // The two game modes run different timer ladders — telephone is sequential,
+  // so its turns are much shorter (see TELEPHONE_TURN_SECONDS_OPTIONS).
+  const buildSeconds = Number(body.buildSeconds) as PartySeconds;
+  const timerOk = telephone
+    ? TELEPHONE_TURN_SECONDS_OPTIONS.includes(buildSeconds as TelephoneTurnSeconds)
+    : BUILD_SECONDS_OPTIONS.includes(buildSeconds as BuildSeconds);
+  if (!timerOk) {
     fail(res, 400, "Invalid build timer");
     return;
   }
@@ -76,11 +97,15 @@ async function create(req: VercelRequest, res: VercelResponse): Promise<void> {
     const room = buildPartyRoom({
       id,
       seed,
-      kitMode,
+      gameMode,
+      // Telephone assigns kits per turn, so kitMode is inert there.
+      kitMode: telephone ? "shared" : kitMode,
       kitSize,
       picksPerPlayer,
-      bpm: VERSUS_DEFAULT_BPM,
-      steps: VERSUS_STEPS,
+      // Telephone's tempo is the source beat's own — it is part of what you are
+      // copying, so there is no per-player slider and no default to seed.
+      bpm: telephone ? buildTelephoneSource(seed).bpm : VERSUS_DEFAULT_BPM,
+      steps: telephone ? TELEPHONE_STEPS : VERSUS_STEPS,
       buildSeconds,
       host: { token: body.token, name },
       now,

@@ -9,7 +9,8 @@ import type { SoundId } from "../types";
 //  - handleClear: wraps clear() with the classic everything-tumbles burst.
 //  - spawnCellFall: every stamped glyph in a note drops on toggle-off (span-N
 //    notes burst N shapes — they all share data-step=onset).
-//  - spawnCellsFall: the same for a set of notes at once (undo of a bulk edit).
+//  - spawnCellsFall: the same for a set of notes at once (marquee Delete, or an
+//    undo that takes a bulk edit away).
 //  - collectLaunch/spawnLaunch: shapes rocket upward (submit celebration).
 // Each spawn is an independent burst so several can be in flight at once.
 

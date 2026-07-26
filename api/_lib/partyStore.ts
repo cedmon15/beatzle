@@ -1,24 +1,40 @@
-import type { SoundId } from "../../src/types.js";
+import type { Pattern, SoundId } from "../../src/types.js";
 import { ALL_SOUND_IDS } from "../../src/game/soundIds.js";
-import { decodeVersusPattern } from "../../src/game/versusCodec.js";
+import {
+  decodeVersusPattern,
+  encodeVersusPattern,
+} from "../../src/game/versusCodec.js";
 import { qualityScore } from "../../src/game/quality.js";
 import { pickVersusKit } from "../../src/game/versusKit.js";
 import {
   BUILD_GRACE_MS,
   CONNECTED_WINDOW_MS,
-  type BuildSeconds,
 } from "../../src/game/versusTypes.js";
 import {
   PARTY_MIN_PLAYERS,
+  TELEPHONE_REVEAL_ORIGIN,
+  TELEPHONE_REVEAL_SECONDS,
+  type PartyGameMode,
   type PartyKitMode,
   type PartyPlayer,
   type PartyRoom,
+  type PartySeconds,
   type PartyTournament,
   type RedactedPartyHeat,
   type RedactedPartyPlayer,
   type RedactedPartyRoom,
   type RedactedPartyTournament,
+  type RedactedTelephone,
+  type RedactedTelephoneLink,
+  type TelephoneState,
 } from "../../src/game/partyTypes.js";
+import {
+  buildTelephoneSource,
+  scoreLink,
+  telephoneOrder,
+  telephoneTurnKit,
+  usedLanes,
+} from "../../src/game/telephone.js";
 import {
   advancePartyTournament,
   computeStandings,
@@ -62,6 +78,22 @@ export function partySeatOf(room: PartyRoom, token: string): number | null {
   return idx >= 0 ? idx : null;
 }
 
+/** Rooms predating the telephone feature stored no gameMode — they're tournaments. */
+export function partyGameMode(room: PartyRoom): PartyGameMode {
+  return room.gameMode ?? "tournament";
+}
+
+export function isTelephone(room: PartyRoom): boolean {
+  return partyGameMode(room) === "telephone";
+}
+
+/** The seat whose telephone turn is live, or null outside a turn. */
+export function telephoneActiveSeat(room: PartyRoom): number | null {
+  const t = room.telephone;
+  if (!t || room.phase !== "build") return null;
+  return t.order[t.turnIndex] ?? null;
+}
+
 /** The kit a given seat builds with (shared kit or that player's own kit). */
 export function partyKitForSeat(room: PartyRoom, seat: number): SoundId[] {
   if (room.kitMode === "shared") return room.kit ?? [];
@@ -75,9 +107,142 @@ const canonicalKit = (picks: SoundId[]): SoundId[] => {
 
 // ---------- phase transitions ----------
 
+// ---------- telephone ----------
+
+/**
+ * The beat the player taking turn `turnIndex` has to reproduce: the previous
+ * link's recreation, or the generated original for turn 0.
+ *
+ * Walks *backwards* past any silent link. A player who disconnects or runs the
+ * clock out contributes an empty grid, and handing that to the next player
+ * would end the chain — everyone after them would be copying silence. Skipping
+ * to the last link that actually played something keeps the game alive.
+ */
+export function telephoneHeard(
+  room: PartyRoom,
+  turnIndex: number
+): { pattern: Pattern; kit: SoundId[] } {
+  const t = room.telephone!;
+  for (let i = turnIndex - 1; i >= 0; i--) {
+    const link = t.links[i];
+    if (!link?.pattern) continue;
+    const decoded = decodeVersusPattern(link.pattern, link.kit, room.steps);
+    if (!decoded) continue;
+    const lanes = usedLanes(decoded, link.kit);
+    if (lanes.length > 0) return { pattern: decoded, kit: lanes };
+  }
+  return {
+    pattern: decodeVersusPattern(t.origin, t.originKit, room.steps) ?? {},
+    kit: t.originKit,
+  };
+}
+
+/** Open turn `turnIndex`: build its presented kit and start the clock. */
+function openTelephoneTurn(room: PartyRoom, turnIndex: number, now: number): void {
+  const t = room.telephone!;
+  const heard = telephoneHeard(room, turnIndex);
+  t.turnIndex = turnIndex;
+  t.links[turnIndex] = {
+    seat: t.order[turnIndex],
+    // Real lanes + seeded confusable decoys. Derived from what the previous
+    // player actually played, so a decoy they fell for is real from here on.
+    kit: telephoneTurnKit(heard.kit, t.genre, room.seed, turnIndex),
+    listens: 0,
+  };
+  room.buildDeadline = now + room.buildSeconds * 1000;
+}
+
+/** Enter the reveal walkthrough (or finish outright if nobody played). */
+function openTelephoneReveal(room: PartyRoom, now: number): void {
+  const t = room.telephone!;
+  room.buildDeadline = undefined;
+  if (t.links.length === 0) {
+    room.phase = "done";
+    return;
+  }
+  room.phase = "reveal";
+  t.revealIndex = TELEPHONE_REVEAL_ORIGIN;
+  t.revealDeadline = now + TELEPHONE_REVEAL_SECONDS * 1000;
+}
+
+/**
+ * Score the link that just finished and hand off to the next player, or open
+ * the reveal once the chain runs out. Called both by an explicit submit (early
+ * lock-in) and by the lazy deadline in advanceParty (forfeit).
+ */
+export function settleTelephoneTurn(room: PartyRoom, now: number): void {
+  const t = room.telephone;
+  if (!t) return;
+  const link = t.links[t.turnIndex];
+  if (link) {
+    const heard = telephoneHeard(room, t.turnIndex);
+    const played =
+      (link.pattern && decodeVersusPattern(link.pattern, link.kit, room.steps)) || {};
+    link.accuracy = scoreLink(
+      heard.pattern,
+      played,
+      heard.kit,
+      link.kit,
+      room.steps
+    );
+  }
+  const next = t.turnIndex + 1;
+  if (next < t.order.length) {
+    openTelephoneTurn(room, next, now);
+    return;
+  }
+  openTelephoneReveal(room, now);
+}
+
+/**
+ * Move the reveal on one beat. Returns false once the walkthrough is over (the
+ * room lands in `done`). Shared by the host's Next button and the backstop timer.
+ */
+export function stepTelephoneReveal(room: PartyRoom, at: number): boolean {
+  const t = room.telephone;
+  if (!t || room.phase !== "reveal") return false;
+  const next = t.revealIndex + 1;
+  if (next >= t.links.length) {
+    t.revealIndex = Math.max(0, t.links.length - 1);
+    t.revealDeadline = undefined;
+    room.phase = "done";
+    return false;
+  }
+  t.revealIndex = next;
+  t.revealDeadline = at + TELEPHONE_REVEAL_SECONDS * 1000;
+  return true;
+}
+
+/** Apply expired reveal steps. A stale room fast-forwards through all of them. */
+function advanceTelephoneReveal(room: PartyRoom, now: number): boolean {
+  const t = room.telephone;
+  if (!t) return false;
+  let changed = false;
+  let guard = t.links.length + 2;
+  while (
+    room.phase === "reveal" &&
+    t.revealDeadline !== undefined &&
+    now > t.revealDeadline &&
+    guard-- > 0
+  ) {
+    const at = t.revealDeadline;
+    stepTelephoneReveal(room, at);
+    changed = true;
+  }
+  return changed;
+}
+
 /** Host started the match: resolve kits (or open the draft) and leave the lobby. */
 export function startParty(room: PartyRoom, now: number): void {
   const n = room.players.length;
+  if (isTelephone(room)) {
+    const t = room.telephone!;
+    t.order = telephoneOrder(n, room.seed);
+    t.links = [];
+    room.phase = "build";
+    openTelephoneTurn(room, 0, now);
+    return;
+  }
   if (room.kitMode === "draft") {
     const draft = buildPartyDraftState(n, room.picksPerPlayer, room.seed);
     draft.deadline = now + partyPickSeconds(n) * 1000;
@@ -161,6 +326,23 @@ export function settleToVoting(room: PartyRoom, now: number): void {
 export function advanceParty(room: PartyRoom, now: number): boolean {
   let changed = false;
 
+  if (isTelephone(room)) {
+    // Chain each forfeited turn off its own expired deadline (like the draft
+    // auto-pick), so a room nobody polled for ten minutes catches all the way up.
+    let guard = (room.telephone?.order.length ?? 0) + 1;
+    while (
+      room.phase === "build" &&
+      room.buildDeadline !== undefined &&
+      now > room.buildDeadline + BUILD_GRACE_MS &&
+      guard-- > 0
+    ) {
+      settleTelephoneTurn(room, room.buildDeadline + BUILD_GRACE_MS);
+      changed = true;
+    }
+    if (advanceTelephoneReveal(room, now)) changed = true;
+    return changed;
+  }
+
   if (room.phase === "draft" && room.draft) {
     let guard = room.draft.order.length + 1;
     while (room.phase === "draft" && room.draft && now > room.draft.deadline && guard-- > 0) {
@@ -190,14 +372,33 @@ export function advanceParty(room: PartyRoom, now: number): boolean {
 export interface BuildPartyRoomOpts {
   id: string;
   seed: number;
+  gameMode: PartyGameMode;
   kitMode: PartyKitMode;
   kitSize: number;
   picksPerPlayer: number;
   bpm: number;
   steps: number;
-  buildSeconds: BuildSeconds;
+  buildSeconds: PartySeconds;
   host: { token: string; name: string };
   now: number;
+}
+
+/**
+ * The source beat is fixed at room creation — it's a pure function of the room
+ * seed, so it can't drift as players come and go. Only the play order and the
+ * per-turn kits wait for startParty, since those depend on the final roster.
+ */
+function buildTelephoneState(seed: number, steps: number): TelephoneState {
+  const source = buildTelephoneSource(seed);
+  return {
+    genre: source.genre,
+    origin: encodeVersusPattern(source.pattern, source.kit, steps),
+    originKit: source.kit,
+    order: [],
+    turnIndex: 0,
+    links: [],
+    revealIndex: TELEPHONE_REVEAL_ORIGIN,
+  };
 }
 
 export function buildPartyRoom(opts: BuildPartyRoomOpts): PartyRoom {
@@ -206,11 +407,13 @@ export function buildPartyRoom(opts: BuildPartyRoomOpts): PartyRoom {
     name: opts.host.name,
     lastSeen: opts.now,
   };
+  const telephone = opts.gameMode === "telephone";
   return {
     id: opts.id,
     v: 1,
     createdAt: opts.now,
     phase: "lobby",
+    gameMode: opts.gameMode,
     kitMode: opts.kitMode,
     kitSize: opts.kitSize,
     picksPerPlayer: opts.picksPerPlayer,
@@ -218,8 +421,12 @@ export function buildPartyRoom(opts: BuildPartyRoomOpts): PartyRoom {
     steps: opts.steps,
     buildSeconds: opts.buildSeconds,
     seed: opts.seed,
-    kit: opts.kitMode === "shared" ? pickVersusKit(opts.kitSize, opts.seed) : undefined,
+    kit:
+      !telephone && opts.kitMode === "shared"
+        ? pickVersusKit(opts.kitSize, opts.seed)
+        : undefined,
     players: [host],
+    telephone: telephone ? buildTelephoneState(opts.seed, opts.steps) : undefined,
   };
 }
 
@@ -303,6 +510,73 @@ function redactTournament(
   };
 }
 
+/**
+ * Re-encode the heard beat against the *presented* kit (real lanes + decoys),
+ * with the decoy lanes silent. Every turn's `hearing` payload is then the same
+ * shape whatever the real kit was, so its size gives nothing away, and the
+ * client can decode and play it with the exact kit it already has on screen.
+ *
+ * This does hand the active player's own browser the beat it's copying — it has
+ * to, because playback is local Web Audio synthesis. That matches the rest of
+ * the app (the daily puzzle generates its target client-side too). What the
+ * gating below buys is that nobody *else* — a waiting player, a spectator, or
+ * someone who already had their turn — is sent the chain ahead of them.
+ */
+function heardForWire(
+  heard: { pattern: Pattern; kit: SoundId[] },
+  presentedKit: SoundId[],
+  steps: number
+): string {
+  const padded: Pattern = {};
+  for (const id of presentedKit) {
+    padded[id] = heard.pattern[id]?.slice() ?? new Array(steps).fill(false);
+  }
+  return encodeVersusPattern(padded, presentedKit, steps);
+}
+
+function redactTelephone(
+  room: PartyRoom,
+  t: TelephoneState,
+  you: number | null
+): RedactedTelephone {
+  const revealed = room.phase === "reveal" || room.phase === "done";
+  const activeSeat = telephoneActiveSeat(room);
+
+  const links: RedactedTelephoneLink[] = t.links.map((l) => ({
+    seat: l.seat,
+    kit: revealed || l.seat === you ? l.kit : undefined,
+    listens: l.listens,
+    submitted: Boolean(l.pattern),
+    pattern: revealed ? l.pattern : undefined,
+    accuracy: revealed ? l.accuracy : undefined,
+  }));
+
+  const out: RedactedTelephone = {
+    order: t.order,
+    turnIndex: t.turnIndex,
+    links,
+    revealIndex: t.revealIndex,
+    revealDeadline: t.revealDeadline,
+  };
+
+  if (revealed) {
+    out.origin = { pattern: t.origin, kit: t.originKit };
+  } else if (you !== null && you === activeSeat) {
+    const link = t.links[t.turnIndex];
+    if (link) {
+      out.hearing = {
+        pattern: heardForWire(
+          telephoneHeard(room, t.turnIndex),
+          link.kit,
+          room.steps
+        ),
+        kit: link.kit,
+      };
+    }
+  }
+  return out;
+}
+
 export function redactPartyRoom(
   room: PartyRoom,
   token: string | null,
@@ -329,6 +603,7 @@ export function redactPartyRoom(
     // resurrect a ballot after unvote already bumped `v`.
     v: room.v,
     phase: room.phase,
+    gameMode: partyGameMode(room),
     kitMode: room.kitMode,
     kitSize: room.kitSize,
     picksPerPlayer: room.picksPerPlayer,
@@ -344,5 +619,8 @@ export function redactPartyRoom(
     myPattern: you !== null ? room.players[you]?.pattern : undefined,
     patterns: showPatterns ? room.players.map((p) => p.pattern ?? null) : undefined,
     tournament: room.tournament ? redactTournament(room.tournament, you) : undefined,
+    telephone: room.telephone
+      ? redactTelephone(room, room.telephone, you)
+      : undefined,
   };
 }

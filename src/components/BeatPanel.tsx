@@ -5,6 +5,7 @@ import {
   type QualityBreakdown,
   type QualityComponentKey,
 } from "../game/quality";
+import { SLOTS_PER_BAR } from "../game/grid";
 import { useCountUp } from "../hooks/useCountUp";
 import { Grid } from "./Grid";
 
@@ -117,12 +118,19 @@ export function AlgoScore({
 }
 
 /**
- * A submitted beat's grid, always the horizontal scroll view (never the 16+16
- * stack) on every viewport — one continuous 32-step row that scrolls. The frame
- * wraps the scroll container so a non-scrolling beige strip (frame ::before) can
- * cover the gutter left of the sticky row labels — external to overflow:auto, so
- * scrolled cells can't peek. Span capsules are sized from the real cell box (see
+ * A submitted beat's grid.
+ *
+ * A two-bar (32-step) beat is always shown as the horizontal scroll view, never
+ * the 16+16 stack, on every viewport — one continuous row. The frame wraps the
+ * scroll container so a non-scrolling beige strip (frame ::before) can cover the
+ * gutter left of the sticky row labels — external to overflow:auto, so scrolled
+ * cells can't peek. Span capsules are sized from the real cell box (see
  * .cell--span-start::before) so they stay aligned regardless of cell width.
+ *
+ * A one-bar beat (telephone) needs none of that: it fits without scrolling, and
+ * forcing scroll mode on it pushed the row labels under the frame's beige strip
+ * and left dead space where the second bar would have been. Passing no
+ * phoneLayout lets Grid lay it out normally, labels and all.
  */
 export function BeatGrid({
   kit,
@@ -135,6 +143,7 @@ export function BeatGrid({
   steps: number;
   playhead: number;
 }) {
+  const scrolls = steps > SLOTS_PER_BAR;
   return (
     <div className="versus-result__grid-frame">
       <div className="grid-wrap versus-result__grid">
@@ -144,9 +153,9 @@ export function BeatGrid({
           steps={steps}
           playhead={playhead}
           readOnly
-          phoneLayout="scroll"
+          phoneLayout={scrolls ? "scroll" : undefined}
           // Results should track the playhead across the 32-step row.
-          followPlayhead
+          followPlayhead={scrolls}
           // Passive mirror — no swipe hint / edge-fade chrome.
           hidePhoneScrollChrome
         />
