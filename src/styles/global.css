@@ -559,7 +559,13 @@ button {
 }
 .intro__title {
   font-family: var(--font-display);
-  font-size: clamp(2.6rem, 7vw, 4.6rem);
+  /* The 2.6rem floor is wider than the column on a small phone: uppercased
+     "RECREATE" is one unbreakable word ~8.9x the font size, so at <=390px it
+     overran the stage and gave the page a sideways scroll. The second term
+     caps the floor to the column actually available (100vw less the phone
+     stage's 14px side padding); above ~414px the 7vw term is smaller and this
+     is inert. */
+  font-size: min(clamp(2.6rem, 7vw, 4.6rem), calc((100vw - 28px) / 9.2));
   font-weight: 800;
   line-height: 0.92;
   letter-spacing: -0.045em;
@@ -589,6 +595,27 @@ button {
   }
   .intro__title em {
     white-space: nowrap;
+  }
+}
+/* Fallback for engines without container-query units (Safari < 16 — i.e. the
+   Safari that macOS Big Sur and Monterey are frozen on). There the `9cqi`
+   declaration above is invalid and dropped, so .intro__title keeps the base
+   clamp — 73.6px at desktop, where the nowrap "RECREATE IT." measures ~797px
+   inside a 662px column and printed straight across the home kit tiles.
+   Both host layouts derive their column from the 920px .stage cap, so a
+   viewport-based cap tracks them closely enough. Each value is the measured
+   worst-case safe size (column width / 10.824, Syne 800's advance ratio for
+   "RECREATE IT." including letter-spacing) less a ~5% margin; .intro's column
+   is the narrower of the two, hence the separate pair. Modern engines skip
+   this block entirely and are unaffected. */
+@supports not (font-size: 1cqi) {
+  @media (min-width: 761px) {
+    .home-hero .intro__title {
+      font-size: min(6.1vw, 58px);
+    }
+    .intro .intro__title {
+      font-size: min(4.5vw, 42px);
+    }
   }
 }
 .intro__hint {
