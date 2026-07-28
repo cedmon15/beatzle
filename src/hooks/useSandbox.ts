@@ -57,12 +57,17 @@ export function useSandbox(remixCode?: string) {
   const seqRef = useRef<Sequencer>();
   if (!seqRef.current) seqRef.current = new Sequencer();
   // Advancing seed gives each Generate/Fill/Variation a fresh-but-deterministic
-  // result rather than repeating the same beat.
-  const seedRef = useRef(Math.floor(Math.random() * 0xffffffff));
-  const nextSeed = useCallback(
-    () => (seedRef.current = (seedRef.current + 0x9e3779b1) >>> 0),
-    []
-  );
+  // result rather than repeating the same beat. Also feeds makeMelody so the
+  // listen-share link can recreate the pitches the player heard.
+  const [seed, setSeed] = useState(() => Math.floor(Math.random() * 0xffffffff));
+  const seedRef = useRef(seed);
+  seedRef.current = seed;
+  const nextSeed = useCallback(() => {
+    const n = (seedRef.current + 0x9e3779b1) >>> 0;
+    seedRef.current = n;
+    setSeed(n);
+    return n;
+  }, []);
 
   const [genre, setGenre] = useState<Genre>("boombap");
   const [bpm, setBpm] = useState(100);
@@ -89,6 +94,12 @@ export function useSandbox(remixCode?: string) {
   const dailyMelody = useMemo(
     () => makeMelody(daily.genre, daily.steps, daily.seed),
     [daily]
+  );
+  // Player loop + WAV/listen shares use the sandbox genre + seed so pitches
+  // match what "Play yours" / Share encode — not today's daily key.
+  const playerMelody = useMemo(
+    () => makeMelody(genre, STEPS, seed),
+    [genre, seed]
   );
 
   // Load a shared beat from the remix code (parsed from the URL by the router)
@@ -125,8 +136,8 @@ export function useSandbox(remixCode?: string) {
     setSource(null);
   }, []);
 
-  // Play the player's remix at the slider tempo (with the daily melody so the
-  // melodic voices match how they sounded in the puzzle).
+  // Play the player's remix at the slider tempo (sandbox genre+seed melody so
+  // Share's listen link / WAV match what they hear here).
   const playPlayer = useCallback(async () => {
     await audioEngine.resume();
     seqRef.current?.stop();
@@ -134,9 +145,9 @@ export function useSandbox(remixCode?: string) {
     seqRef.current?.start(pattern, STEPS, bpm, {
       loop: true,
       onStep: setPlayhead,
-      melody: dailyMelody,
+      melody: playerMelody,
     });
-  }, [pattern, bpm, dailyMelody]);
+  }, [pattern, bpm, playerMelody]);
 
   // Play today's daily beat for comparison, at its own canonical tempo.
   const playTarget = useCallback(async () => {
@@ -294,8 +305,8 @@ export function useSandbox(remixCode?: string) {
     genre,
     bpm,
     steps: STEPS,
-    // Melodic voices use the daily melody (matches "Play yours") — share the same.
-    melody: dailyMelody,
+    seed,
+    melody: playerMelody,
     pattern,
     selected,
     playhead,

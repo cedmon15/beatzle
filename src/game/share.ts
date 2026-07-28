@@ -1,10 +1,12 @@
-import type { Genre, LevelConfig, Pattern, SoundId } from "../types";
-import { ALL_SOUND_IDS } from "./sounds";
+import type { Genre, LevelConfig, Pattern, SoundId } from "../types.js";
+// soundIds (not sounds) — encode/decode must stay DOM-free so api/share can
+// validate listen payloads without pulling Web Audio voices.
+import { ALL_SOUND_IDS } from "./soundIds.js";
 
 // Shareable result. The share artifact is an actual audio clip of the player's
 // beat (rendered offline — see audio/renderBeat.ts), handed to the native share
-// sheet as a file. This caption rides alongside that file so recipients know
-// what it is and can open the app.
+// sheet as a file. Caption + site link ride in the share text; we avoid
+// ShareData.url so chat apps don't attach the Beatzle OG preview tile.
 
 export const GENRE_LABEL: Record<Genre, string> = {
   boombap: "Boom Bap",
@@ -16,9 +18,8 @@ export const GENRE_LABEL: Record<Genre, string> = {
   drill: "Drill",
 };
 
-/** App URL passed in the native sheet's `url` field, separate from the caption
- * text — so Messages renders it as its own link-preview card after the audio
- * clip rather than inline text. */
+/** Canonical site origin — appended to native-share caption text (and used for
+ * feedback remix links). Kept out of ShareData.url to skip the OG preview tile. */
 export const SHARE_URL = "https://playbeatzle.com/";
 
 export interface CaptionParams {

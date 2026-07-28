@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CellResult, SoundId } from "../types";
 import type { Puzzle as PuzzleDescriptor } from "../hooks/useGame";
 import type { CellRef } from "../game/patternEdit";
-import { useGame, DAILY_MAX_TRIES } from "../hooks/useGame";
+import { useGame } from "../hooks/useGame";
 import { useClearAnimation } from "../hooks/useClearAnimation";
 import { useMobileLayout } from "../hooks/useMobileLayout";
 import { usePhoneGridLayout, type PhoneGridLayout } from "../hooks/usePhoneGridLayout";
@@ -110,6 +110,7 @@ export function Puzzle({
     score,
     resultPlayer,
     triesRemaining,
+    maxTries,
     attemptFeedback,
     peekedSounds,
     maxPeeks,
@@ -484,7 +485,7 @@ export function Puzzle({
               onCheck={handleCheck}
               dailyTries={
                 isChallenge
-                  ? { remaining: triesRemaining, max: DAILY_MAX_TRIES }
+                  ? { remaining: triesRemaining, max: maxTries }
                   : undefined
               }
             />
@@ -557,7 +558,8 @@ export function Puzzle({
               <div className="panel__head-right">
                 {isChallenge && (
                   <span className="build-prompt__tries">
-                    {triesRemaining} of {DAILY_MAX_TRIES} tries left
+                    {triesRemaining} of {maxTries}{" "}
+                    {maxTries === 1 ? "try" : "tries"} left
                   </span>
                 )}
                 {showPhoneGridToggle && (

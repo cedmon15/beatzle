@@ -532,6 +532,66 @@ button {
   gap: var(--s-3);
 }
 
+/* Feature: short listen links — a live spectrum meter in the panel body. */
+.stage--listen {
+  max-width: 720px;
+}
+.listen__player {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  /* Clip the meter's recessed fill to the card radius; no gap between the head
+     and the body, so the head's border-bottom is the only rule between them. */
+  overflow: hidden;
+}
+.listen__player .panel__head .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 7.5rem;
+  justify-content: center;
+}
+/* Recessed lane, same paper as the result grids. Height is fixed in aspect so
+   the meter keeps its proportions from phone to desktop. The bars are mirrored
+   about the lane's centre line, so this has to be tall enough that HALF of it
+   still reads as a bar — hence a deeper lane than a bottom-anchored meter needs. */
+.beat-viz {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 6;
+  min-height: 150px;
+  max-height: 260px;
+  padding: var(--s-3);
+  background: var(--paper-2);
+}
+.beat-viz__canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+@media (max-width: 559px) {
+  .beat-viz {
+    aspect-ratio: 16 / 7;
+    padding: var(--s-2);
+  }
+}
+.listen__actions {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--s-2);
+  width: 100%;
+}
+.listen__actions .btn {
+  width: 100%;
+}
+.listen__cta-hint {
+  margin: 0;
+  text-align: center;
+  color: var(--ink-soft);
+  font-size: 0.88rem;
+}
+
 /* ---------- Intro (asymmetric, left-anchored - not a centered hero) ---------- */
 .intro {
   display: grid;

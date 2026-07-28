@@ -43,8 +43,10 @@ import { scorePattern } from "../game/scoring";
 import { markSubmitted } from "../game/firstVisit";
 import { usePatternHistory } from "./usePatternHistory";
 export type PlaySource = "target" | "player" | null;
-/** Daily puzzle: number of submits allowed before the final result locks in. */
-export const DAILY_MAX_TRIES = 3;
+/** Daily puzzle: one submit before the final result locks in. */
+export const DAILY_MAX_TRIES = 1;
+/** Personal Challenge: three submits with between-try feedback. */
+export const PERSONAL_MAX_TRIES = 3;
 /** A scored attempt plus the grid that produced it (used to keep the player's best). */
 interface AttemptResult {
   score: Score;
@@ -104,8 +106,10 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
   if (!seqRef.current) seqRef.current = new Sequencer();
   const isDaily = puzzle.kind === "daily";
   const isPersonal = puzzle.kind === "personal";
-  /** Daily and personal run the identical 3-try flow — this gates all of it. */
+  /** Challenge chrome (peeks, best-attempt, result modal) — try budget differs below. */
   const isChallenge = isDaily || isPersonal;
+  // Daily is one-shot; personal keeps the 3-try between-submit feedback loop.
+  const maxTries = isPersonal ? PERSONAL_MAX_TRIES : DAILY_MAX_TRIES;
   /** Which save slot this run reads and writes (null for practice levels). */
   const slot: ChallengeSlot | null = isDaily
     ? "daily"
@@ -190,8 +194,9 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
   // Grid shown on the result screen: the live grid for practice, the best attempt
   // for a challenge (which may differ from the current grid).
   const [resultPlayer, setResultPlayer] = useState<Pattern>({});
-  // Challenge 3-try flow: attempts spent, the best attempt so far, and the inline
-  // feedback for the most recent (non-final) submit.
+  // Challenge try flow: attempts spent, the best attempt so far, and the inline
+  // feedback for the most recent (non-final) submit. Personal can show tip
+  // between tries; daily exhausts on the first Check.
   const [attemptsUsed, setAttemptsUsed] = useState(() =>
     isChallenge && savedDaily ? savedDaily.attemptsUsed : 0
   );
@@ -526,11 +531,11 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
       return { opensResult: true, accuracy: s.accuracy };
     }
     // Challenge: track best attempt. Early perfect opens the full result once
-    // (Share). After 3 official tries, every submit reopens the comparison modal.
+    // (Share). After the official try budget, every submit reopens the comparison.
     const used = attemptsUsed + 1;
     setAttemptsUsed(used);
-    // Streak counts only within the 3 official tries — post-result free play can
-    // be resubmitted without limit, which would make a 90%+ day trivial to farm.
+    // Streak counts only within the official daily try(s) — post-result free play
+    // can be resubmitted without limit, which would make a 90%+ day trivial to farm.
     // Fires on every official try (not just the last) so a strong first attempt
     // banks the day even if the player keeps tinkering; recordDailyResult is
     // idempotent per calendar day, so the extra calls are harmless.
@@ -538,23 +543,23 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
     // Daily only: the streak is about the shared puzzle, and the Personal
     // Challenge is a second gradeable beat on the same day — counting it too
     // would let one day bank the streak twice.
-    if (isDaily && used <= DAILY_MAX_TRIES) recordDailyResult(s.accuracy);
+    if (isDaily && used <= maxTries) recordDailyResult(s.accuracy);
     const prevBest = bestResultRef.current;
     const best =
       !prevBest || s.accuracy > prevBest.score.accuracy
         ? { score: s, player }
         : prevBest;
     setBestResult(best);
-    const exhausted = used >= DAILY_MAX_TRIES;
+    const exhausted = used >= maxTries;
     const earlyPerfect =
       s.accuracy === 100 &&
-      used < DAILY_MAX_TRIES &&
+      used < maxTries &&
       !finalResultShownRef.current;
     if (exhausted) {
       if (!finalResultShownRef.current) setFinalResultShown(true);
-      // Official 3rd try shows the best grid; free-play submits show the current one.
+      // Last official try shows the best grid; free-play submits show the current one.
       const display =
-        used === DAILY_MAX_TRIES ? best : { score: s, player };
+        used === maxTries ? best : { score: s, player };
       setResultPlayer(display.player);
       setScore(display.score);
       setPhase("result");
@@ -572,7 +577,7 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
       perCell: s.perCell,
     });
     return { opensResult: false, accuracy: s.accuracy };
-  }, [stop, target, player, config, isChallenge, isDaily, attemptsUsed]);
+  }, [stop, target, player, config, isChallenge, isDaily, attemptsUsed, maxTries]);
   const dismissAttemptFeedback = useCallback(() => setAttemptFeedback(null), []);
   const clear = useCallback(() => {
     stop();
@@ -708,7 +713,8 @@ export function useGame(puzzle: Puzzle = { kind: "level", level: 1 }) {
     score,
     resultPlayer,
     attemptsUsed,
-    triesRemaining: Math.max(0, DAILY_MAX_TRIES - attemptsUsed),
+    maxTries,
+    triesRemaining: Math.max(0, maxTries - attemptsUsed),
     finalResultShown,
     attemptFeedback,
     isPlaying: source !== null,

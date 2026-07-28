@@ -86,7 +86,9 @@ export function TransportControls({
             disabled={!canCheck}
             aria-label={
               dailyTries
-                ? `Check it. ${dailyTries.remaining} of ${dailyTries.max} tries left`
+                ? `Check it. ${dailyTries.remaining} of ${dailyTries.max} ${
+                    dailyTries.max === 1 ? "try" : "tries"
+                  } left`
                 : "Check it"
             }
           >

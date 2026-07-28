@@ -37,10 +37,9 @@ async function mockWeb3Forms(page: Page, sent: Record<string, unknown>[]) {
 async function exhaustTries(page: Page) {
   const cells = stepCells(page);
   const check = page.getByRole("button", { name: /check it/i });
-  for (let i = 0; i < 3; i++) {
-    await cells.nth(i).click();
-    await check.click();
-  }
+  // Daily is one official try.
+  await cells.first().click();
+  await check.click();
   await expect(page.getByRole("dialog", { name: /results/i })).toBeVisible();
 }
 

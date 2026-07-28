@@ -12,11 +12,14 @@ test.beforeEach(async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
 });
 
-/** Spend all three tries on whichever challenge grid is showing. */
-async function exhaustTries(page: import("@playwright/test").Page) {
+/** Spend the official try budget on the current challenge grid. */
+async function exhaustTries(
+  page: import("@playwright/test").Page,
+  count: number
+) {
   const cells = stepCells(page);
   const check = page.getByRole("button", { name: /check it/i });
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < count; i++) {
     await cells.nth(i).click();
     await check.click();
   }
@@ -41,7 +44,7 @@ test("finishing the daily offers the Personal Challenge above your beat", async 
   page,
 }) => {
   await gotoDaily(page);
-  await exhaustTries(page);
+  await exhaustTries(page, 1);
 
   const result = page.getByRole("dialog", { name: /results/i });
   const cta = result.getByRole("button", { name: /personal challenge/i });
@@ -66,7 +69,7 @@ test("finishing the daily offers the Personal Challenge above your beat", async 
 
 test("the header switch moves both ways once unlocked", async ({ page }) => {
   await gotoDaily(page);
-  await exhaustTries(page);
+  await exhaustTries(page, 1);
   await page.getByRole("dialog", { name: /results/i }).getByRole("button", {
     name: /keep playing/i,
   }).click();
@@ -91,7 +94,7 @@ test("the header switch moves both ways once unlocked", async ({ page }) => {
 
 test("each challenge keeps its own grid and tries", async ({ page }) => {
   await gotoDaily(page);
-  await exhaustTries(page);
+  await exhaustTries(page, 1);
   await page.getByRole("dialog", { name: /results/i }).getByRole("button", {
     name: /personal challenge/i,
   }).click();
@@ -107,22 +110,39 @@ test("each challenge keeps its own grid and tries", async ({ page }) => {
   // Switching back finds the daily exactly as it was left (spent, still placed).
   await page.locator(".tag--switch").click();
   await expectBuilding(page);
-  await expect(page.locator(".cell--on")).toHaveCount(3);
+  await expect(page.locator(".cell--on")).toHaveCount(1);
   await expect(
-    page.getByRole("button", { name: /check it\. 0 of 3 tries left/i })
+    page.getByRole("button", { name: /check it\. 0 of 1 try left/i })
   ).toBeVisible();
+});
+
+test("a non-final personal attempt reports a match percentage", async ({
+  page,
+}) => {
+  await gotoDaily(page);
+  await exhaustTries(page, 1);
+  await page.getByRole("dialog", { name: /results/i }).getByRole("button", {
+    name: /personal challenge/i,
+  }).click();
+  await expectBuilding(page);
+
+  await stepCells(page).first().click();
+  await page.getByRole("button", { name: /check it/i }).click();
+  const tip = page.locator(".attempt-tip");
+  await expect(tip).toBeVisible();
+  await expect(tip).toContainText(/%\s*match/i);
 });
 
 test("finishing the personal challenge hands off to Beat Battle", async ({
   page,
 }) => {
   await gotoDaily(page);
-  await exhaustTries(page);
+  await exhaustTries(page, 1);
   await page.getByRole("dialog", { name: /results/i }).getByRole("button", {
     name: /personal challenge/i,
   }).click();
   await expectBuilding(page);
-  await exhaustTries(page);
+  await exhaustTries(page, 3);
 
   const result = page.getByRole("dialog", { name: /results/i });
   await expect(result).toContainText(/personal/i);

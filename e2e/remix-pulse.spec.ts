@@ -1,21 +1,19 @@
 import { expect, test } from "@playwright/test";
 import path from "node:path";
 
-/** Reach the daily result modal with the Remix CTA (4th submit). */
+/** Reach the daily result modal with the Remix CTA (free-play re-check). */
 async function openDailyRemixResult(page: import("@playwright/test").Page) {
   await page.goto("/");
   await page.getByRole("button", { name: /daily puzzle/i }).click();
 
   const cells = page.getByRole("button", { name: /step/i });
-  for (let i = 0; i < 3; i++) {
-    await cells.nth(i).click();
-    await page.getByRole("button", { name: /check it/i }).click();
-    if (i < 2) await expect(page.locator(".attempt-tip")).toBeVisible();
-  }
+  // One official try opens results; keep playing + re-check keeps Remix in view.
+  await cells.first().click();
+  await page.getByRole("button", { name: /check it/i }).click();
 
   const result = page.getByRole("dialog", { name: /results/i });
   await result.getByRole("button", { name: /keep playing/i }).click();
-  await cells.nth(3).click();
+  await cells.nth(1).click();
   await page.getByRole("button", { name: /check it/i }).click();
   await expect(result).toBeVisible();
   await expect(result.getByRole("button", { name: /^remix$/i })).toBeVisible();

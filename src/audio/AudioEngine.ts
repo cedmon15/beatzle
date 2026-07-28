@@ -23,6 +23,8 @@ export class AudioEngine {
   private kickOut: GainNode | null = null;
   /** All other kit voices; briefly ducked when a kick fires (kick clarity pass). */
   private kitBus: GainNode | null = null;
+  /** Observation-only tap off master for visualizers; dropped on rebuild. */
+  private analyser: AnalyserNode | null = null;
   private warming = false;
   /** Last audio/wall clock pair — detects iOS "running" contexts with a frozen currentTime. */
   private clockSample: { wall: number; audio: number } | null = null;
@@ -113,6 +115,7 @@ export class AudioEngine {
       this.master = null;
       this.kickOut = null;
       this.kitBus = null;
+      this.analyser = null;
     }
     this.clockSample = null;
     this.pendingRebuild = false;
@@ -200,6 +203,41 @@ export class AudioEngine {
 
   get context(): AudioContext {
     return this.ensure();
+  }
+
+  /**
+   * Analyser tapped off master, for visualizers. Observation only — nothing is
+   * connected downstream of it, so the audible graph is unchanged and a
+   * visualizer can never disturb the scheduler.
+   *
+   * Deliberately does NOT call `ensure()`: creating an AudioContext outside a
+   * user gesture is what the whole resume() dance exists to avoid, so this
+   * returns null until something has actually started audio. `rebuild()` drops
+   * the node with the context, so callers must re-request on AUDIO_WAKE_EVENT
+   * rather than holding a reference across an iOS recovery.
+   */
+  analyserTap(): AnalyserNode | null {
+    if (!this.ctx || !this.master) return null;
+    if (!this.analyser) {
+      this.analyser = this.ctx.createAnalyser();
+      // 1024 bins (~23Hz each at 48k). 256 bins was too coarse for a wide
+      // meter: below ~400Hz a log-spaced row of 60 bars had a dozen bars all
+      // reading the same one or two bins, so the whole bottom end moved as a
+      // single block on every kick. Light time-smoothing only — the visualizer
+      // runs its own per-band ballistics and heavy smoothing here just makes
+      // every band decay at the same mushy rate.
+      this.analyser.fftSize = 2048;
+      this.analyser.smoothingTimeConstant = 0.72;
+      // The default byte-data window is -100..-30 dBFS, and master sits at 0.9
+      // gain — so on any real hit a wide swathe of bins is louder than -30 and
+      // clips to 255 at once. That is a hard visual ceiling: the meter pins
+      // flat across its whole width on every loud step. Open the top end up so
+      // drum transients land inside the window instead of on its lid.
+      this.analyser.minDecibels = -92;
+      this.analyser.maxDecibels = -10;
+      this.master.connect(this.analyser);
+    }
+    return this.analyser;
   }
 
   /**

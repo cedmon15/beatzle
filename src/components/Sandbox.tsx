@@ -6,7 +6,7 @@ import { useClearAnimation } from "../hooks/useClearAnimation";
 import { useBeatShare } from "../hooks/useBeatShare";
 import { useMobileLayout } from "../hooks/useMobileLayout";
 import { usePhoneGridLayout } from "../hooks/usePhoneGridLayout";
-import { buildRemixCaption, SHARE_URL } from "../game/share";
+import { buildRemixCaption } from "../game/share";
 import { barSlotsFor } from "../game/grid";
 import { ClearBurst } from "./ClearBurst";
 import { Grid } from "./Grid";
@@ -34,6 +34,7 @@ export function Sandbox({ onHome, remix }: SandboxProps) {
     genre,
     bpm,
     steps,
+    seed,
     melody,
     pattern,
     selected,
@@ -76,8 +77,8 @@ export function Sandbox({ onHome, remix }: SandboxProps) {
     bpm,
     genre,
     melody,
+    seed,
     caption: buildRemixCaption(genre, bpm),
-    url: SHARE_URL,
   });
   const isMobile = useMobileLayout();
   const { mode: phoneGridLayout, toggle: togglePhoneGridLayout } = usePhoneGridLayout();

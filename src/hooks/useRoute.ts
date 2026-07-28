@@ -12,8 +12,8 @@ import type { Mode } from "../types";
 // event for free) and sync React state from the `hashchange` listener.
 
 /** Current screen plus any payload carried in the URL (sandbox remix code,
- * or a versus/vote room id). */
-export type Route = { mode: Mode; remix?: string; room?: string };
+ * versus/vote/party room id, or a listen-share beat id). */
+export type Route = { mode: Mode; remix?: string; room?: string; beat?: string };
 
 const SLUGS: Record<Exclude<Mode, "menu">, string> = {
   daily: "daily",
@@ -23,6 +23,7 @@ const SLUGS: Record<Exclude<Mode, "menu">, string> = {
   versus: "versus",
   vote: "vote",
   party: "party",
+  listen: "listen",
   about: "about",
   soundlab: "soundlab",
   dailylab: "dailylab",
@@ -48,6 +49,7 @@ export function parseHash(hash: string): Route {
     "versus",
     "vote",
     "party",
+    "listen",
     "about",
     "soundlab",
     "dailylab",
@@ -73,6 +75,11 @@ export function parseHash(hash: string): Route {
         const room = new URLSearchParams(query).get("room");
         return room ? { mode, room } : { mode };
       }
+      // Feature: short listen links — `b` keeps the shared URL compact.
+      if (mode === "listen") {
+        const beat = new URLSearchParams(query).get("b");
+        return beat ? { mode, beat } : { mode };
+      }
       return { mode };
     }
   }
@@ -91,6 +98,9 @@ export function formatHash(route: Route): string {
     route.room
   ) {
     return `#/${slug}?room=${route.room}`;
+  }
+  if (route.mode === "listen" && route.beat) {
+    return `#/${slug}?b=${route.beat}`;
   }
   return `#/${slug}`;
 }
@@ -131,6 +141,11 @@ export function analyticsPageview(current: Route): AnalyticsPageview {
   }
   if (current.room) {
     return { path: `/${slug}/${current.room}`, route: `/${slug}/[room]` };
+  }
+  if (current.mode === "listen") {
+    return current.beat
+      ? { path: `/${slug}/${current.beat}`, route: `/${slug}/[beat]` }
+      : { path: `/${slug}`, route: `/${slug}` };
   }
   return { path: `/${slug}`, route: `/${slug}` };
 }

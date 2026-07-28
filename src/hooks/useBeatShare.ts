@@ -3,28 +3,29 @@ import type { Genre, Pattern } from "../types";
 import type { MelodyResolver } from "../game/melody";
 import { encodeRemix } from "../game/share";
 import { canRenderBeat, renderBeatToWav } from "../audio/renderBeat";
+import { mintListenShare } from "../lib/shareApi";
 import { formatHash } from "./useRoute";
 
 // Shared "share this beat" behaviour for the result modal and the sandbox.
 //
-// On phones the share artifact is an actual audio clip of the beat (rendered
-// offline by audio/renderBeat), handed to the native share sheet as a file so it
-// drops straight into Messages with no download. Everywhere else (desktop, or a
-// browser without file-share) it falls back to copying a self-contained #remix=
-// link that opens the sandbox and plays the beat — no server either way.
+// Phones: native share sheet with the WAV file. The short listen URL rides in
+// `text` (not ShareData.url) so Copy in the sheet gets a playable link, while
+// Messages still gets the audio — ShareData.url was what forced the OG tile.
+//
+// Desktop / no file-share: caption + short `#/listen?b=` on the clipboard.
 
 interface BeatShareParams {
   pattern: Pattern;
   steps: number;
   bpm: number;
-  /** Encoded into the fallback remix link so it round-trips to the same genre. */
+  /** Encoded into the listen/remix payload so it round-trips to the same genre. */
   genre: Genre;
   /** Per-step note (Hz) for melodic voices, so the clip matches playback. */
   melody?: MelodyResolver;
-  /** Caption shared next to the audio file in the native sheet. */
+  /** Puzzle/sandbox seed — listen page rebuilds makeMelody from this. */
+  seed: number;
+  /** Caption shared next to the audio file / in the clipboard text. */
   caption: string;
-  /** App URL shared as a separate link field (renders as a preview card). */
-  url?: string;
   /** Times to repeat the bar back-to-back in the clip. */
   loops?: number;
 }
@@ -68,8 +69,8 @@ export function useBeatShare({
   bpm,
   genre,
   melody,
+  seed,
   caption,
-  url,
   loops = 3,
 }: BeatShareParams) {
   const [toast, setToast] = useState("");
@@ -78,16 +79,13 @@ export function useBeatShare({
     window.setTimeout(() => setToast(""), 2400);
   }, []);
 
-  // Pre-render the beat to a WAV whenever the inputs change, so the Share tap can
-  // hand the file to navigator.share() synchronously. Awaiting the render inside
-  // the tap handler would spend the iOS user-activation and break file-share, so
-  // the finished File is kept ready in a ref. Only touch devices (where file-share
-  // works) pay the render cost; desktop uses the link fallback.
+  // Pre-render WAV on touch devices so Share can call navigator.share() without
+  // awaiting (iOS drops user-activation after an await and file-share dies).
   const fileRef = useRef<File | null>(null);
-  const promiseRef = useRef<Promise<File | null> | null>(null);
+  const filePromiseRef = useRef<Promise<File | null> | null>(null);
   useEffect(() => {
     fileRef.current = null;
-    promiseRef.current = null;
+    filePromiseRef.current = null;
     if (!prefersNativeShare() || !canRenderBeat()) return;
     let cancelled = false;
     const p = renderBeatToWav({ pattern, steps, bpm, melody, loops })
@@ -97,68 +95,109 @@ export function useBeatShare({
         return file;
       })
       .catch(() => null);
-    promiseRef.current = p;
+    filePromiseRef.current = p;
     return () => {
       cancelled = true;
     };
   }, [pattern, steps, bpm, melody, loops]);
 
-  /** Self-contained link that opens the sandbox and plays this beat (no server). */
+  // Pre-mint listen id on every device — phones need it in the share `text` so
+  // the sheet's Copy action gets a playable link; desktop copies it directly.
+  const listenIdRef = useRef<string | null>(null);
+  const listenPromiseRef = useRef<Promise<string | null> | null>(null);
+  useEffect(() => {
+    listenIdRef.current = null;
+    listenPromiseRef.current = null;
+    let cancelled = false;
+    const p = mintListenShare({ genre, steps, bpm, pattern, seed })
+      .then((id) => {
+        if (!cancelled) listenIdRef.current = id;
+        return id;
+      })
+      .catch(() => null);
+    listenPromiseRef.current = p;
+    return () => {
+      cancelled = true;
+    };
+  }, [genre, steps, bpm, pattern, seed]);
+
   const buildRemixUrl = useCallback(() => {
     const code = encodeRemix({ genre, steps, bpm, pattern });
     const hash = formatHash({ mode: "sandbox", remix: code });
     return `${window.location.origin}${window.location.pathname}${hash}`;
   }, [genre, steps, bpm, pattern]);
 
-  const share = useCallback(async () => {
-    // Phones: share the rendered audio clip straight into Messages — no download.
-    if (prefersNativeShare()) {
-      let file = fileRef.current;
-      if (!file && promiseRef.current) {
-        // Pre-render not finished yet (rare — it's a few ms). Waiting here may
-        // spend the iOS activation; if so it simply degrades to the link copy.
-        file = await promiseRef.current;
+  const buildListenUrl = useCallback((id: string) => {
+    const hash = formatHash({ mode: "listen", beat: id });
+    return `${window.location.origin}${window.location.pathname}${hash}`;
+  }, []);
+
+  /** Prefer short listen URL; remix only if mint never landed. Sync when possible. */
+  const resolveShareUrl = useCallback(async (): Promise<string> => {
+    let id = listenIdRef.current;
+    if (!id && listenPromiseRef.current) id = await listenPromiseRef.current;
+    if (!id) {
+      try {
+        id = await mintListenShare({ genre, steps, bpm, pattern, seed });
+        listenIdRef.current = id;
+      } catch {
+        return buildRemixUrl();
       }
-      if (file && typeof navigator.canShare === "function") {
-        // Link rides in the `url` field, not the caption, so Messages renders it
-        // as its own preview card after the audio rather than inline text. If a
-        // platform won't take files + url together, still share the audio without
-        // the url (rather than dropping all the way to the link-copy fallback).
-        const withUrl: ShareData = { files: [file], text: caption, url };
-        const noUrl: ShareData = { files: [file], text: caption };
-        const data =
-          url && navigator.canShare(withUrl)
-            ? withUrl
-            : navigator.canShare(noUrl)
-              ? noUrl
-              : null;
+    }
+    return buildListenUrl(id);
+  }, [genre, steps, bpm, pattern, seed, buildRemixUrl, buildListenUrl]);
+
+  const copyLink = useCallback(
+    async (shareUrl: string) => {
+      const clipboardText = `${caption}\n${shareUrl}`;
+      try {
+        await navigator.clipboard.writeText(clipboardText);
+        flashToast("Link copied");
+        return;
+      } catch {
+        /* legacy below */
+      }
+      flashToast(legacyCopy(clipboardText) ? "Link copied" : "Couldn't copy");
+    },
+    [caption, flashToast]
+  );
+
+  const share = useCallback(async () => {
+    // Phones: open the native sheet with the WAV. Do not await mint/render
+    // before navigator.share — that burns iOS user-activation and skips the sheet.
+    if (prefersNativeShare() && typeof navigator.canShare === "function") {
+      const file = fileRef.current;
+      if (file) {
+        // Listen URL only if already minted (sync). Copy in the sheet picks up
+        // `text`; Messages still gets the file. Never ShareData.url (OG tile).
+        const listenId = listenIdRef.current;
+        const text = listenId
+          ? `${caption}\n${buildListenUrl(listenId)}`
+          : caption;
+        const withText: ShareData = { files: [file], text };
+        const filesOnly: ShareData = { files: [file] };
+        const data = navigator.canShare(withText)
+          ? withText
+          : navigator.canShare(filesOnly)
+            ? filesOnly
+            : null;
         if (data) {
           try {
             await navigator.share(data);
             return;
           } catch (err) {
-            // User dismissed the sheet — not an error, don't toast.
+            // User dismissed the sheet — not an error.
             if (err instanceof DOMException && err.name === "AbortError") return;
-            // Anything else (payload unsupported): fall back to the link copy.
+            // Payload rejected: fall through to link copy.
           }
         }
       }
     }
 
-    // Fallback (desktop / no file-share): caption + playable remix link so the
-    // clipboard carries the score brag line, not just the URL.
-    const remixUrl = buildRemixUrl();
-    const clipboardText = `${caption}\n${remixUrl}`;
-    try {
-      await navigator.clipboard.writeText(clipboardText);
-      flashToast("Link copied");
-      return;
-    } catch {
-      // fall through to legacy copy
-    }
-
-    flashToast(legacyCopy(clipboardText) ? "Link copied" : "Couldn't copy");
-  }, [caption, url, buildRemixUrl, flashToast]);
+    // Desktop, or phone with no ready WAV / share unsupported: listen link.
+    const shareUrl = await resolveShareUrl();
+    await copyLink(shareUrl);
+  }, [caption, buildListenUrl, resolveShareUrl, copyLink]);
 
   return { toast, share };
 }

@@ -11,6 +11,7 @@ import { RevealLab } from "./components/RevealLab";
 import { Versus } from "./components/Versus";
 import { VotePage } from "./components/VotePage";
 import { Party } from "./components/Party";
+import { Listen } from "./components/Listen";
 import { About } from "./components/About";
 import { DiagOverlay, diagRequested } from "./components/DiagOverlay";
 import { dailyComplete } from "./game/dailyProgress";
@@ -118,6 +119,15 @@ export default function App() {
       {route.mode === "party" && (
         // Keyed by room so entering/leaving a party remounts with clean state.
         <Party key={route.room ?? "party-home"} roomId={route.room} onHome={home} />
+      )}
+      {route.mode === "listen" && (
+        // Keyed by beat id so opening another shared link remounts cleanly.
+        <Listen
+          key={route.beat ?? "listen"}
+          beatId={route.beat}
+          onHome={home}
+          onTryDaily={() => navigate("daily")}
+        />
       )}
       {route.mode === "about" && <About onHome={home} />}
       <SoundHint />

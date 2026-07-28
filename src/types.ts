@@ -152,6 +152,8 @@ export type Mode =
   | "vote"
   // Beat Party: invite-only 3-to-9-player tournament (#/party?room=ID).
   | "party"
+  // Listen-only playback for short share links (#/listen?b=ID).
+  | "listen"
   // Freeform about / feedback page (#/about) — Home's fourth secondary card.
   | "about"
   // Dev-only full multiplayer-kit free-build (#/soundlab); ignored in prod hashes.

@@ -5,7 +5,7 @@ import { MAX_PRACTICE_LEVEL } from "../game/dev";
 import { gradeLabel } from "../game/scoring";
 import { useMobileLayout } from "../hooks/useMobileLayout";
 import { barSlotsFor } from "../game/grid";
-import { buildAudioCaption, SHARE_URL } from "../game/share";
+import { buildAudioCaption } from "../game/share";
 import { useBeatShare } from "../hooks/useBeatShare";
 import { useCountUp } from "../hooks/useCountUp";
 import type { PhoneGridLayout } from "../hooks/usePhoneGridLayout";
@@ -119,13 +119,14 @@ export function ResultModal({
     bpm: config.bpm,
     genre: config.genre,
     melody,
+    // Listen page rebuilds makeMelody from this — must match the puzzle clip.
+    seed: seed ?? 0,
     caption: buildAudioCaption({
       level,
       config,
       challenge,
       accuracy: score.accuracy,
     }),
-    url: SHARE_URL,
   });
   const [narrowLayout, setNarrowLayout] = useState(
     () =>

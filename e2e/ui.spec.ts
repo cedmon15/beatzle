@@ -144,14 +144,9 @@ test("daily result — keep playing returns to editable grid", async ({ page }) 
   await page.getByRole("button", { name: /daily puzzle/i }).click();
 
   const cells = page.getByRole("button", { name: /step/i });
-  // Burn through 3 official tries to trigger the full result modal.
-  for (let i = 0; i < 3; i++) {
-    await cells.nth(i).click();
-    await page.getByRole("button", { name: /check it/i }).click();
-    if (i < 2) {
-      await expect(page.locator(".attempt-tip")).toBeVisible();
-    }
-  }
+  // One official try opens the full result modal.
+  await cells.first().click();
+  await page.getByRole("button", { name: /check it/i }).click();
 
   const result = page.getByRole("dialog", { name: /results/i });
   await expect(result).toBeVisible();
@@ -166,8 +161,8 @@ test("daily result — keep playing returns to editable grid", async ({ page }) 
   await result.getByRole("button", { name: /keep playing/i }).click();
   await expect(result).not.toBeVisible();
 
-  // Grid is editable again; a 4th submit reopens the comparison modal.
-  await cells.nth(3).click();
+  // Grid is editable again; a free-play submit reopens the comparison modal.
+  await cells.nth(1).click();
   await page.getByRole("button", { name: /check it/i }).click();
   const result2 = page.getByRole("dialog", { name: /results/i });
   await expect(result2).toBeVisible();
@@ -177,38 +172,68 @@ test("daily result — keep playing returns to editable grid", async ({ page }) 
   }
 });
 
-test("result share copies a playable remix link on desktop", async ({
+test("result share copies a short listen link on desktop", async ({
   page,
   context,
 }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop", "desktop-only share copy");
 
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  // Mint without Redis — hermetic short id for the clipboard assertion.
+  await page.route("**/api/share", async (route) => {
+    if (route.request().method() === "POST") {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ ok: true, id: "LISTEN", serverNow: Date.now() }),
+      });
+      return;
+    }
+    await route.fulfill({
+      status: 404,
+      contentType: "application/json",
+      body: JSON.stringify({ ok: false, error: "Share not found" }),
+    });
+  });
 
   await startPracticeBuilding(page);
   await page.getByRole("button", { name: /step/i }).first().click();
+  const mint = page.waitForResponse(
+    (r) => r.url().includes("/api/share") && r.request().method() === "POST"
+  );
   await page.getByRole("button", { name: /check it/i }).click();
 
   const result = page.getByRole("dialog", { name: /results/i });
   await expect(result).toBeVisible();
+  await mint;
   await result.getByRole("button", { name: /^share$/i }).click();
 
   await expect(result.getByRole("status")).toHaveText("Link copied");
 
-  // Desktop (no file-share) falls back to caption + self-contained #remix= link.
   const text = await page.evaluate(() => navigator.clipboard.readText());
-  expect(text).toMatch(/#\/sandbox\?remix=/);
+  expect(text).toMatch(/#\/listen\?b=LISTEN/);
   expect(text).toContain("http");
   expect(text).toMatch(/\d+% match/);
 });
 
-test("sandbox share copies a playable remix link on desktop", async ({
+test("sandbox share copies a short listen link on desktop", async ({
   page,
   context,
 }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop", "desktop-only share copy");
 
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.route("**/api/share", async (route) => {
+    if (route.request().method() === "POST") {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ ok: true, id: "SBOX01", serverNow: Date.now() }),
+      });
+      return;
+    }
+    await route.continue();
+  });
 
   await page.goto("/#/sandbox");
 
@@ -216,13 +241,56 @@ test("sandbox share copies a playable remix link on desktop", async ({
   const shareBtn = page.getByRole("button", { name: /share beat/i });
   await expect(shareBtn).toBeDisabled();
 
+  const mint = page.waitForResponse(
+    (r) => r.url().includes("/api/share") && r.request().method() === "POST"
+  );
   await page.getByRole("button", { name: /step/i }).first().click();
   await expect(shareBtn).toBeEnabled();
+  await mint;
   await shareBtn.click();
 
   await expect(page.getByRole("status")).toHaveText("Link copied");
 
   const text = await page.evaluate(() => navigator.clipboard.readText());
-  expect(text).toMatch(/#\/sandbox\?remix=/);
+  expect(text).toMatch(/#\/listen\?b=SBOX01/);
   expect(text).toContain("http");
+});
+
+test("listen screen plays a shared beat", async ({ page }) => {
+  await page.route("**/api/share**", async (route) => {
+    const url = route.request().url();
+    if (route.request().method() === "GET" && url.includes("id=")) {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          ok: true,
+          serverNow: Date.now(),
+          beat: {
+            genre: "boombap",
+            steps: 16,
+            bpm: 90,
+            seed: 1,
+            pattern: {
+              bass: Array.from({ length: 16 }, (_, i) => i % 4 === 0),
+            },
+          },
+        }),
+      });
+      return;
+    }
+    await route.fulfill({
+      status: 404,
+      contentType: "application/json",
+      body: JSON.stringify({ ok: false, error: "Share not found" }),
+    });
+  });
+
+  await page.goto("/#/listen?b=LISTEN");
+  await expect(page.getByRole("button", { name: /play beat/i })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /try it yourself/i })
+  ).toBeVisible();
+  await page.getByRole("button", { name: /play beat/i }).click();
+  await expect(page.getByRole("button", { name: /stop beat/i })).toBeVisible();
 });
