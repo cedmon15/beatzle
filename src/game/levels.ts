@@ -613,7 +613,7 @@ export function getLevel(level: number): LevelConfig {
     sounds: pickPracticeKit(profile, extrasCount, levelSeed(level)),
     genre,
     bpm: profile.bpm,
-    hint: `${profile.hint} Trust your ears — tap a shape in Your kit to focus one layer, then play the beat.`,
+    hint: `${profile.hint} Trust your ears — tap a shape in Hear your kit to focus one layer, then play the beat.`,
   };
 }
 

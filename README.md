@@ -88,7 +88,8 @@ npm run dev        # start the dev server at http://localhost:5173
 1. From the menu pick **Daily Puzzle**, **Practice**, or **Sandbox**.
 2. In a puzzle, press **Start**, then **Play the beat** to hear the target loop.
 3. Tap grid cells to place each sound's shape on the steps where you hear it.
-   Each row is one sound; the **Your kit** palette auditions them.
+   Each row is one sound; the **Hear your kit** palette auditions them (chips
+   never place anything — notes only go down by tapping a cell).
 4. Press **Play yours** to compare, then **Check it** to score.
 5. Review your accuracy and emoji result, **Share**, and (in Practice) move to
    the **Next level**. The grid and palette grow as you progress.

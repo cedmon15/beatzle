@@ -212,7 +212,7 @@ function layerPeekStep(): TourStep {
     waitForLayerPeek: true,
     body: (
       <>
-        Stuck? Tap a shape in <strong>Your kit</strong> to focus that shape — it
+        Stuck? Tap a shape in <strong>Hear your kit</strong> to focus that shape — it
         lights up. Then press <strong>Play the beat</strong> to hear it solo.
         Peeks are only used when you play with a shape focused.
       </>
@@ -490,7 +490,7 @@ const GUIDED_L3_STEPS: TourStep[] = [
     gateHint: "Focus Boom, then play the beat",
     body: (
       <>
-        Tap <strong>Boom</strong> in <strong>Your kit</strong> to focus that sound,
+        Tap <strong>Boom</strong> in <strong>Hear your kit</strong> to focus that sound,
         then press <strong>Play the beat</strong> to hear it on its own.
       </>
     ),
@@ -516,7 +516,7 @@ const GUIDED_L3_STEPS: TourStep[] = [
     gateHint: "Tap Boom again to unfocus",
     body: (
       <>
-        Tap <strong>Boom</strong> again in <strong>Your kit</strong> to clear the
+        Tap <strong>Boom</strong> again in <strong>Hear your kit</strong> to clear the
         focus — you&apos;ll hear the full beat again when you play.
       </>
     ),

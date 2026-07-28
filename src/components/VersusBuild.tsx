@@ -215,8 +215,8 @@ export function VersusBuild({
 
       <div className="panel">
         <div className="panel__head">
-          <span className="label">Your kit</span>
-          <span className="label">Tap a shape to hear it</span>
+          <span className="label label--kit">Hear your kit</span>
+          <span className="label">Tap the grid to place shapes</span>
         </div>
         <Palette sounds={kit} selected={selected} onSelect={onSelect} />
       </div>

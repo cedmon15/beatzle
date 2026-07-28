@@ -8,6 +8,7 @@ import { spanOf } from "../game/generator";
 import type { CellRef } from "../game/patternEdit";
 import type { StampMode } from "../hooks/useGridSelection";
 import { SOUNDS } from "../game/sounds";
+import { noteGridPlacement } from "../game/kitHint";
 import { Cell } from "./Cell";
 import { GridSelectionLayer } from "./GridSelectionLayer";
 import { Shape } from "./Shape";
@@ -909,7 +910,13 @@ export function Grid({
           isPlayhead={playhead === slot}
           isBeatStart={isBeatStart}
           readOnly={readOnly}
-          onClick={() => onToggle?.(id, step)}
+          onClick={() => {
+            // Feeds the "is this player using the kit as a brush?" watcher in
+            // kitHint. Only notes are counted, not removals — and only here, the
+            // one place every screen's cell taps pass through.
+            if (onToggle && !row[step]) noteGridPlacement();
+            onToggle?.(id, step);
+          }}
           label={`${sound.label} step ${step + 1}`}
           soundId={id}
           step={step}

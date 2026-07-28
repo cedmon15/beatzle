@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { gotoPracticeBuilding, stepCells } from "./bench-helpers";
+import { gotoPracticeBuilding, isPhone, stepCells } from "./bench-helpers";
 
 // Benchmark: Practice mode — the level ladder, its result → Next/Retry loop, the
 // header level picker, completion marks, and the isolation palette that arrives
@@ -33,7 +33,8 @@ test("checking a placement opens the practice result with Next", async ({
   const result = page.getByRole("dialog", { name: /results/i });
   await expect(result).toBeVisible();
   await expect(result.getByText(/%\s*match/i)).toBeVisible();
-  await expect(result.getByText(/matched/i)).toBeVisible();
+  // Phone drops the matched/missed/extra stats row to buy vertical space.
+  await expect(result.getByText(/matched/i)).toHaveCount(isPhone(page) ? 0 : 1);
   await expect(result.getByRole("button", { name: /retry/i })).toBeVisible();
   await expect(result.getByRole("button", { name: /next/i })).toBeVisible();
 });

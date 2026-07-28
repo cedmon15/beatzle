@@ -153,7 +153,8 @@ export function Puzzle({
   // 9–16 back to the start of the bar. Only follow the player's own playback.
   const followPlayhead = source === "player";
   const paletteHint = (() => {
-    if (!canPeek) return "Tap a shape to hear it";
+    // Chips only audition — the one persistent line points at where notes go.
+    if (!canPeek) return "Tap the grid to place shapes";
     if (canArmMore) {
       return `Tap a shape to focus that layer · ${peeksRemaining} peek${
         peeksRemaining === 1 ? "" : "s"
@@ -624,7 +625,7 @@ export function Puzzle({
           {showKitPalette && (
             <div className="panel" data-tour="palette">
               <div className="panel__head">
-                <span className="label">Your kit</span>
+                <span className="label label--kit">Hear your kit</span>
                 <span className="label palette-hint">
                   {paletteHint}
                   {canPeek && (

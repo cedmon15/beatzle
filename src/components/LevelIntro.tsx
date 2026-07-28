@@ -35,7 +35,7 @@ export function LevelIntro({ config, onStart }: LevelIntroProps) {
       <div className="intro__side">
         {showKit && (
           <>
-            <span className="intro__footnote">Your kit</span>
+            <span className="intro__footnote">Hear your kit</span>
             <div className="chip-row">
               {config.sounds.map((id) => {
                 const s = SOUNDS[id];

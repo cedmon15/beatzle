@@ -12,6 +12,7 @@ import { Versus } from "./components/Versus";
 import { VotePage } from "./components/VotePage";
 import { Party } from "./components/Party";
 import { About } from "./components/About";
+import { DiagOverlay, diagRequested } from "./components/DiagOverlay";
 import { dailyComplete } from "./game/dailyProgress";
 import { analyticsPageview, useRoute, formatHash } from "./hooks/useRoute";
 
@@ -120,6 +121,9 @@ export default function App() {
       )}
       {route.mode === "about" && <About onHome={home} />}
       <SoundHint />
+      {/* Opt-in field diagnostic (?diag=1). Read once at module scope, not from
+          the router — it must work on every screen and survive hash changes. */}
+      {diagRequested() && <DiagOverlay />}
       <Analytics route={page.route} path={page.path} />
     </div>
   );

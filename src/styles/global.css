@@ -570,6 +570,13 @@ button {
   line-height: 0.92;
   letter-spacing: -0.045em;
   text-transform: uppercase;
+  /* Last-resort guard. Every size cap here is arithmetic over the display
+     font's advance width, so anything that makes the text wider than
+     predicted — Safari's text-only zoom or minimum-font-size settings, a
+     substituted display font, a stale/again-unsupported cap — would print
+     "RECREATE" straight across whatever sits beside it. Let the word break
+     instead; it only ever engages when the line would otherwise overflow. */
+  overflow-wrap: break-word;
 }
 .intro__title em {
   font-style: normal;
@@ -585,16 +592,20 @@ button {
     0 0.04em 0 var(--ink),
     0.04em 0.04em 0 var(--ink);
 }
-/* Two-column intros: "RECREATE IT." must never split across lines. It spans
-   ~10.9x the font size in the display font, so cap the size at 9% of the
-   headline column (9cqi) and forbid wrapping inside the em. Below 761px the
-   intro stacks to one column and keeps the big stacked-word treatment. */
+/* Two-column intros: "RECREATE IT." should not split across lines. It spans
+   ~10.8x the font size in the display font, so cap the size against the
+   headline column and let that keep it on one line. Below 761px the intro
+   stacks to one column and keeps the big stacked-word treatment.
+
+   The cap is what holds the line together — deliberately NOT `white-space:
+   nowrap`. nowrap made a too-large line physically unable to wrap, so any
+   miscalculation became text printed over the neighbouring kit tiles rather
+   than a wrapped line. Wrapping is the strictly better failure. 8.7cqi (was
+   9cqi, an exact fit with only 2.6% slack) buys ~6% headroom for rounding and
+   font-metric drift, at a ~3% smaller headline. */
 @media (min-width: 761px) {
   .intro__title {
-    font-size: min(clamp(2.6rem, 7vw, 4.6rem), 9cqi);
-  }
-  .intro__title em {
-    white-space: nowrap;
+    font-size: min(clamp(2.6rem, 7vw, 4.6rem), 8.7cqi);
   }
 }
 /* Fallback for engines without container-query units (Safari < 16 — i.e. the
@@ -1175,6 +1186,64 @@ button {
   display: flex;
   align-items: stretch;
   gap: var(--s-3);
+}
+/* Answer to "the kit picks my shape" (see Palette): every lane washes in its own
+   sound's colour at once, so the grid itself says a row and a shape are one thing.
+   --kit-nudge-color is set inline per row from SOUNDS[id].colorVar. The class is
+   applied unconditionally and only the animation is motion-gated, so it stays
+   assertable in the e2e suite (which runs prefers-reduced-motion: reduce). */
+.grid__row--kit-nudge .cell {
+  animation: kit-nudge-wash 0.85s ease-in-out 3;
+}
+.grid__row--kit-nudge .grid__label {
+  border-color: var(--kit-nudge-color, var(--accent));
+  animation: kit-nudge-label 0.85s ease-in-out 3;
+}
+@keyframes kit-nudge-wash {
+  0%,
+  100% {
+    background: var(--card);
+  }
+  50% {
+    background: color-mix(
+      in srgb,
+      var(--kit-nudge-color, var(--accent)) 34%,
+      var(--card)
+    );
+  }
+}
+@keyframes kit-nudge-label {
+  0%,
+  100% {
+    background: var(--paper-2);
+  }
+  50% {
+    background: color-mix(
+      in srgb,
+      var(--kit-nudge-color, var(--accent)) 42%,
+      var(--paper-2)
+    );
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .grid__row--kit-nudge .cell,
+  .grid__row--kit-nudge .grid__label {
+    animation: none;
+  }
+  .grid__row--kit-nudge .cell {
+    background: color-mix(
+      in srgb,
+      var(--kit-nudge-color, var(--accent)) 34%,
+      var(--card)
+    );
+  }
+  .grid__row--kit-nudge .grid__label {
+    background: color-mix(
+      in srgb,
+      var(--kit-nudge-color, var(--accent)) 42%,
+      var(--paper-2)
+    );
+  }
 }
 /* Fit layouts keep the label as the row's direct flex item. Scroll layouts turn
    this into a square sticky backing, hiding cells through rounded label corners. */
@@ -2218,6 +2287,11 @@ body.is-grid-selecting {
   letter-spacing: 0.03em;
   box-shadow: var(--sh-sm);
   transition: transform 0.05s linear, box-shadow 0.05s linear;
+  /* Chips are auditioned, never dragged onto the grid. Chrome's UA sheet already
+     blocks button-text selection; these stop Firefox/Safari starting a native
+     drag on the swatch svg and dressing the wrong gesture up as the right one. */
+  -webkit-user-drag: none;
+  user-select: none;
 }
 .chip:hover {
   transform: translate(-1px, -1px);
@@ -2234,6 +2308,11 @@ body.is-grid-selecting {
   place-items: center;
   background: var(--paper-2);
   border: 2px solid var(--ink);
+  /* The swatch is what people grab when they try to drag a shape onto the grid.
+     Owning the gesture here (rather than letting the page scroller claim it and
+     fire pointercancel) is what lets Palette answer that drag on touch. Scoped to
+     the 28px square so a finger anywhere else on the chip still pans the page. */
+  touch-action: none;
 }
 .chip__swatch svg {
   width: 18px;
@@ -2265,6 +2344,13 @@ body.is-grid-selecting {
   transform: none;
   box-shadow: var(--sh-sm);
 }
+/* Kit panel title. "Hear your kit" is long enough to wrap on a phone next to the
+   peek counter, and a title broken across two lines reads as a layout bug — let
+   the hint beside it take the wrapping instead. */
+.label--kit {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
 .palette-hint {
   display: inline-flex;
   align-items: center;
@@ -2285,6 +2371,29 @@ body.is-grid-selecting {
 }
 .peek-pip--spent {
   background: transparent;
+}
+/* Correction shown when a chip is dragged onto the grid — sits between the panel
+   head and the chips, i.e. right where the finger just was, while the sound's own
+   grid row flashes above (.grid__row--kit-nudge). */
+.palette-nudge {
+  margin: 0;
+  padding: 9px var(--s-3);
+  border-bottom: var(--border-thin);
+  background: color-mix(in srgb, var(--accent) 16%, var(--card));
+  font-size: 0.8rem;
+  font-weight: 500;
+  line-height: 1.35;
+}
+.palette-nudge strong {
+  font-weight: 700;
+}
+/* Points at the chips directly below, so it sits on the text baseline as a word. */
+.palette-nudge__arrow {
+  display: inline-block;
+  width: 0.95em;
+  height: 0.95em;
+  vertical-align: -0.14em;
+  color: var(--ink);
 }
 /* ---------- Result overlay ---------- */
 .overlay {

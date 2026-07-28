@@ -49,9 +49,15 @@ test("a non-final attempt marks exact and incorrect instrument rows", async ({
     grid.locator('.grid__label[data-row-result="incorrect"]').first(),
   ).toBeVisible();
 
+  // The legend names the verdicts; the colour itself is the ::before swatch on
+  // each key, so assert the colour-carrying class rather than the word.
   const tip = page.locator(".attempt-tip");
-  await expect(tip).toContainText(/green = row correct/i);
-  await expect(tip).toContainText(/red = row needs changes/i);
+  await expect(tip.locator(".attempt-tip__key--correct")).toHaveText(
+    /row correct/i,
+  );
+  await expect(tip.locator(".attempt-tip__key--incorrect")).toHaveText(
+    /needs changes/i,
+  );
 
   // Editing dismisses the popup, but the prior verdict remains until the next Check.
   await grid
