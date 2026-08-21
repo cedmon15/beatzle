@@ -330,7 +330,8 @@ export const SOUNDS: Record<SoundId, Sound> = {
   },
   noiseWash: {
     id: "noiseWash",
-    label: "Wash",
+    // Distinct from crash's "Wash" splash — this is the long air bed.
+    label: "Haze",
     shape: "haze",
     colorVar: "--c-noiseWash",
     voice: VOICES.noiseWash,

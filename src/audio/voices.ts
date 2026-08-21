@@ -263,7 +263,9 @@ const crash: Voice = (ctx, t, out) => {
   f.type = "highpass";
   f.frequency.value = 5000;
   const g = ctx.createGain();
-  g.gain.setValueAtTime(0.5, t);
+  // Peak was 0.5 — the 1.1s tail plus 5 kHz noise band sat on top of every
+  // other voice; sit it under the kit like Ride/China rather than a splash bomb.
+  g.gain.setValueAtTime(0.26, t);
   g.gain.exponentialRampToValueAtTime(0.0001, t + 1.1);
   noise.connect(f).connect(g).connect(out);
   noise.start(t);
@@ -1706,10 +1708,12 @@ const hatFill: Voice = (ctx, t, out, _freq, durSec = 0.3) => {
   }
 };
 
-/** "Wash": span-4 air bed — looped noise with slow LPF open, flat gain (not a climb). */
+/** "Haze": span-4 air bed — looped noise with a slow LPF open, flat gain (not a climb). */
 const noiseWash: Voice = (ctx, t, out, _freq, durSec = 0.6) => {
   const master = ctx.createGain();
-  master.gain.value = 0.35;
+  // Close enough to sit in the kit; the 5 kHz shelf is what stops the icepick
+  // without the muffled "next room" bed the dual-LPF pass made.
+  master.gain.value = 0.16;
   master.connect(out);
   const end = t + durSec;
 
@@ -1717,14 +1721,18 @@ const noiseWash: Voice = (ctx, t, out, _freq, durSec = 0.6) => {
   noise.loop = true;
   const lp = ctx.createBiquadFilter();
   lp.type = "lowpass";
-  lp.frequency.setValueAtTime(2200, t);
-  lp.frequency.linearRampToValueAtTime(5200, end); // gentle open, no pitched saw
+  lp.frequency.setValueAtTime(1600, t);
+  lp.frequency.linearRampToValueAtTime(3400, end); // presence open, not 5.2 kHz hiss
+  const shelf = ctx.createBiquadFilter();
+  shelf.type = "highshelf";
+  shelf.frequency.value = 4500;
+  shelf.gain.value = -12; // shave sibilance, leave the mid air forward
   const g = ctx.createGain();
   g.gain.setValueAtTime(0.0001, t);
-  g.gain.linearRampToValueAtTime(0.38, t + durSec * 0.12);
-  g.gain.setValueAtTime(0.38, end - durSec * 0.12);
+  g.gain.linearRampToValueAtTime(0.32, t + durSec * 0.12);
+  g.gain.setValueAtTime(0.32, end - durSec * 0.12);
   g.gain.exponentialRampToValueAtTime(0.0001, end + 0.04);
-  noise.connect(lp).connect(g).connect(master);
+  noise.connect(lp).connect(shelf).connect(g).connect(master);
   noise.start(t);
   noise.stop(end + 0.05);
 };

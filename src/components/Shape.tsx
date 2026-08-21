@@ -301,7 +301,7 @@ export function Shape({ kind, color, className }: ShapeProps) {
           {...common}
         />
       )}
-      {/* Haze (Wash): soft cloud of overlapping lobes. */}
+      {/* Haze: soft cloud of overlapping lobes (the long air-bed voice). */}
       {kind === "haze" && (
         <path
           d="M28 58 A18 18 0 0 1 50 38 A20 20 0 0 1 78 52 A16 16 0 0 1 72 78 L28 78 A16 16 0 0 1 28 58 Z"
