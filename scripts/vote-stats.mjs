@@ -1,7 +1,7 @@
-// One-off batch aggregate for a daily-votes file. Usage: node scripts/vote-stats.mjs daily-votes-4.txt
+// One-off batch aggregate for a daily-votes file. Usage: node scripts/vote-stats.mjs data/daily-votes/daily-votes-4.txt
 import { readFileSync } from "node:fs";
 
-const file = process.argv[2] ?? "daily-votes-4.txt";
+const file = process.argv[2] ?? "data/daily-votes/daily-votes-4.txt";
 const rows = readFileSync(file, "utf8")
   .split(/\r?\n/)
   .filter((l) => l.trim() && !l.startsWith("#"))

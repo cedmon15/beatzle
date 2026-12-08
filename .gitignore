@@ -13,3 +13,7 @@ tsconfig.tsbuildinfo
 /e2e/screenshots/
 .vercel
 .env*
+
+# Editor/agent debug output and stray Playwright run state
+.cursor/*.log
+/none/

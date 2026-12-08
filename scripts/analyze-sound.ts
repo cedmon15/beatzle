@@ -26,7 +26,9 @@ const arg = process.argv[2] ?? "brush";
 const genreMode = arg.startsWith("genre=");
 const target = genreMode ? arg.slice(6) : arg;
 
-const files = ["daily-votes.txt", "daily-votes-2.txt", "daily-votes-3.txt"];
+const files = ["daily-votes.txt", "daily-votes-2.txt", "daily-votes-3.txt"].map(
+  (f) => `data/daily-votes/${f}`
+);
 const all: Row[] = [];
 for (const f of files) {
   let txt: string;

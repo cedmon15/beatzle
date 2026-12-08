@@ -2,7 +2,7 @@
  * Reconstruct and print the grid for voted dailies from seed + genre + sounds.
  * Usage:
  *   npx tsx scripts/show-beat.ts
- *   npx tsx scripts/show-beat.ts daily-votes-2.txt
+ *   npx tsx scripts/show-beat.ts data/daily-votes/daily-votes-2.txt
  *   npx tsx scripts/show-beat.ts bad
  *   npx tsx scripts/show-beat.ts 2026-08-06
  */
@@ -25,7 +25,7 @@ interface VoteRecord {
 }
 
 const args = process.argv.slice(2);
-const file = args.find((a) => a.endsWith(".txt")) ?? "daily-votes.txt";
+const file = args.find((a) => a.endsWith(".txt")) ?? "data/daily-votes/daily-votes.txt";
 const filter = args.find((a) => !a.endsWith(".txt"));
 
 const rows = readFileSync(resolve(process.cwd(), file), "utf8")

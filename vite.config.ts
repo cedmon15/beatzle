@@ -25,7 +25,7 @@ interface DailyVoteRecord {
 // Vote pass 5 — first fully un-voted window (batch 4 covered offsets 100..199
 // densely and wandered sparsely to ~299, so offset 300 = 2027-05-13 is fresh).
 // Kept in its own file so each annotation round stays separable.
-const DAILY_VOTES_PATH = resolve(__dirname, "daily-votes-7.txt");
+const DAILY_VOTES_PATH = resolve(__dirname, "data/daily-votes/daily-votes-7.txt");
 const DAILY_VOTES_ROUTE = "/__daily-lab/votes";
 const DAILY_VOTES_HEADER =
   "# Daily Lab votes — one JSON record per date; updated by the dev-only Daily Lab.\n";

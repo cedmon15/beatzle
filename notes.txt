@@ -1,5 +1,0 @@
-remove synthwave, lofi, and reggae. The generation is not making things that sound good or recognizable
-Genreation for the other genres is great. Trap I think has some issues with the sub voice, I think because I tinkered with it too much.  I think its being generated in the right spot, but the actual pitch or noise or something is off. 
-Add in drill, it has recognizable sounds, and enough music theory for us to have a good generation.
-
-Look for other genres like boom bap, house, techo that we can reliably generate without reliying on just sounds alone. Synthwave in particular was not sounding good. 
